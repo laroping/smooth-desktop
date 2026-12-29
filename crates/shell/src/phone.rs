@@ -15,7 +15,26 @@ pub enum Phone {
     Unreachable,
     /// No phone is paired.
     None,
-    There { id: String, name: String, online: bool, battery: Option<u8>, charging: bool, ringing: bool },
+    /// Never empty.
+    Paired(Vec<Device>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Device {
+    pub id: String,
+    pub name: String,
+    pub online: bool,
+    pub battery: Option<u8>,
+    pub charging: bool,
+    pub ringing: bool,
+}
+
+impl Phone {
+    /// The one the user picked, else the first that is online, else the first paired one.
+    pub fn chosen(&self, wanted: &str) -> Option<&Device> {
+        let Phone::Paired(list) = self else { return None };
+        list.iter().find(|d| d.id == wanted).or_else(|| list.iter().find(|d| d.online)).or_else(|| list.first())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -54,25 +73,33 @@ fn parse(answer: &[u8]) -> Option<Value> {
     serde_json::from_str(body).ok()
 }
 
-/// The first phone that is online, else the first paired one.
-fn pick(devices: &Value) -> Phone {
+fn paired(devices: &Value) -> Phone {
     let Some(list) = devices["devices"].as_array() else { return Phone::Unreachable };
-    let Some(d) = list.iter().find(|d| d["online"] == true).or_else(|| list.first()) else { return Phone::None };
     let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
-    let online = d["online"] == true;
-    Phone::There {
-        id: text(&d["id"]),
-        name: d["nickname"].as_str().map_or_else(|| text(&d["name"]), str::to_string),
-        online,
-        battery: d["battery"]["level"].as_u64().filter(|_| online).map(|n| n.min(100) as u8),
-        charging: d["battery"]["charging"] == true,
-        ringing: d["ringing"] == true,
+    let list: Vec<Device> = list
+        .iter()
+        .map(|d| {
+            let online = d["online"] == true;
+            Device {
+                id: text(&d["id"]),
+                name: d["nickname"].as_str().map_or_else(|| text(&d["name"]), str::to_string),
+                online,
+                battery: d["battery"]["level"].as_u64().filter(|_| online).map(|n| n.min(100) as u8),
+                charging: d["battery"]["charging"] == true,
+                ringing: d["ringing"] == true,
+            }
+        })
+        .collect();
+    if list.is_empty() {
+        Phone::None
+    } else {
+        Phone::Paired(list)
     }
 }
 
 /// Slow: not for the thread of the interface.
 pub fn look() -> Phone {
-    request("GET", "/v1/devices", None).map_or(Phone::Unreachable, |v| pick(&v))
+    request("GET", "/v1/devices", None).map_or(Phone::Unreachable, |v| paired(&v))
 }
 
 /// Slow as well. `device`: the phone's id.
@@ -94,10 +121,14 @@ pub fn ask(what: Ask, device: &str) {
 mod tests {
     use super::*;
     #[test]
-    fn the_online_phone_is_shown() {
+    fn the_picked_device_is_shown_else_the_online_one() {
         let v = parse(b"HTTP/1.0 200 OK\r\nX: y\r\n\r\n{\"devices\":[{\"id\":\"a\",\"name\":\"Old\",\"online\":false},{\"id\":\"b\",\"name\":\"Pixel\",\"nickname\":null,\"online\":true,\"battery\":{\"level\":84,\"charging\":true}}]}").unwrap();
-        assert_eq!(pick(&v), Phone::There { id: "b".into(), name: "Pixel".into(), online: true, battery: Some(84), charging: true, ringing: false });
-        assert_eq!(pick(&json!({ "devices": [] })), Phone::None);
+        let phone = paired(&v);
+        let online = Device { id: "b".into(), name: "Pixel".into(), online: true, battery: Some(84), charging: true, ringing: false };
+        assert_eq!(phone.chosen(""), Some(&online));
+        assert_eq!(phone.chosen("gone"), Some(&online));
+        assert_eq!(phone.chosen("a").map(|d| d.name.as_str()), Some("Old"));
+        assert_eq!(paired(&json!({ "devices": [] })), Phone::None);
         assert!(parse(b"HTTP/1.0 401 Unauthorized\r\n\r\n{}").is_none());
     }
 }

@@ -161,17 +161,9 @@ impl App {
             }
             Act::ShowDesktop => self.show_desktop(),
             Act::Phone(what) => {
-                if let crate::phone::Phone::There { id, .. } = &self.st.phone {
-                    crate::jobs::phone(&self.link, Some((what, id.clone())));
+                if let Some(d) = self.st.phone.chosen(&self.st.cfg.bar.phone) {
+                    crate::jobs::phone(&self.link, Some((what, d.id.clone())));
                 }
-            }
-            Act::Flux(what) => {
-                use windows::Win32::UI::Input::KeyboardAndMouse::{VK_END, VK_NEXT, VK_PRIOR};
-                smooth_platform::keys::alt(match what {
-                    crate::state::Flux::OffForAnHour => VK_END,
-                    crate::state::Flux::Dimmer => VK_NEXT,
-                    crate::state::Flux::Brighter => VK_PRIOR,
-                });
             }
             Act::CloseWindow(h) => {
                 self.genie_window(h, at.monitor, wins::close);

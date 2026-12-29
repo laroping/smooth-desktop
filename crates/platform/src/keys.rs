@@ -386,12 +386,6 @@ fn press(v: VIRTUAL_KEY, up: bool) -> INPUT {
     INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: v, dwFlags: if up { KEYEVENTF_KEYUP } else { Default::default() }, dwExtraInfo: OURS, ..Default::default() } } }
 }
 /// Press Ctrl+V for the user.
-/// Alt and a key, as if typed: how other programs are told what their shortcuts do.
-pub fn alt(key: VIRTUAL_KEY) {
-    unsafe {
-        SendInput(&[press(VK_MENU, false), press(key, false), press(key, true), press(VK_MENU, true)], size_of::<INPUT>() as i32);
-    }
-}
 pub fn paste() {
     unsafe {
         SendInput(&[press(VK_CONTROL, false), press(VK_V, false), press(VK_V, true), press(VK_CONTROL, true)], size_of::<INPUT>() as i32);

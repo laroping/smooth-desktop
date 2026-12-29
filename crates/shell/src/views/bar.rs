@@ -161,8 +161,6 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Network => w("Network"),
         Island::Github => w("GitHub"),
         Island::Phone => w("Phone"),
-        Island::Flux => w("f.lux"),
-        Island::Metrolist => w("Metrolist"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
@@ -400,10 +398,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         Island::Phone => {
             f.gap(12.0);
-            let (battery, online) = match &st.phone {
-                crate::phone::Phone::There { battery, online, .. } => (*battery, *online),
-                _ => (None, false),
-            };
+            let (battery, online) = st.phone.chosen(&st.cfg.bar.phone).map_or((None, false), |d| (d.battery, d.online));
             f.icon('\u{E8EA}', 15.0, if online { c.text } else { c.faint });
             if let Some(b) = battery {
                 f.gap(6.0);
@@ -411,8 +406,6 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             }
             f.gap(12.0);
         }
-        Island::Flux => return f.add(low(st), |ui, r| ui.p.icon('\u{E708}', r, 16.0, c.text)),
-        Island::Metrolist => return f.add(low(st), |ui, r| ui.p.icon('\u{E8D6}', r, 16.0, c.text)),
         Island::Github => {
             let today = st.github.iter().find(|d| d.0 == day).map_or(0, |d| d.2);
             f.icon(g::CODE, 14.0, c.dim);

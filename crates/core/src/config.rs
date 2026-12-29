@@ -90,10 +90,6 @@ pub enum Island {
     ShowDesktop,
     /// The paired phone, through NectarLink.
     Phone,
-    /// The controls of f.lux.
-    Flux,
-    /// The controls of the Metrolist player.
-    Metrolist,
 }
 
 impl Island {
@@ -111,8 +107,6 @@ impl Island {
         Island::Tray,
         Island::ShowDesktop,
         Island::Phone,
-        Island::Flux,
-        Island::Metrolist,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
@@ -214,6 +208,8 @@ pub struct Bar {
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
     pub all_tray_icons: bool,
+    /// The id of the device the phone island is about. Empty: whichever is online.
+    pub phone: String,
 }
 
 impl Bar {
@@ -358,7 +354,7 @@ impl Default for Bar {
             icons: BTreeMap::new(),
             start_pins: None,
             tray_pins: vec![],
-            all_tray_icons: false,
+            all_tray_icons: false, phone: String::new(),
         }
     }
 }
@@ -399,7 +395,7 @@ impl Config {
         let Ok(mut t) = text.parse::<toml::Table>() else { return Config::default() };
         // An island that is no more must not cost the order of the others.
         if let Some(order) = t.get_mut("bar").and_then(|b| b.get_mut("order")).and_then(|o| o.as_array_mut()) {
-            order.retain(|i| i.as_str() != Some("ai"));
+            order.retain(|i| !matches!(i.as_str(), Some("ai" | "flux" | "metrolist")));
         }
         fn section<T: for<'a> Deserialize<'a> + Default + Serialize>(t: &toml::Table, k: &str) -> T {
             let Some(v) = t.get(k) else { return T::default() };
@@ -551,6 +547,11 @@ mod tests {
         let copy = p.with_extension("broken.toml");
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "[look\ntint = 0.5");
         let _ = (std::fs::remove_file(p), std::fs::remove_file(copy));
+    }
+    #[test]
+    fn removed_islands_keep_the_order_of_the_others() {
+        let c = Config::parse("[bar]\norder = [\"status\", \"flux\", \"pill\", \"metrolist\", \"apps\", \"phone\"]\n");
+        assert_eq!(c.bar.order, [Island::Status, Island::Pill, Island::Apps, Island::Phone]);
     }
     #[test]
     fn values_are_clamped() {

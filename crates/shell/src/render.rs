@@ -90,6 +90,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
+        // With the phone island, a badge on the first open app, and a taller bar.
+        "bar-badge" | "bar-tall" => {
+            st.cfg.bar.order.retain(|i| !matches!(i, Island::Wallpaper | Island::Github));
+            st.cfg.bar.order.push(Island::Phone);
+            if name == "bar-tall" {
+                st.cfg.bar.extra_height = smooth_core::config::Bar::HEIGHT_MAX;
+            }
+            if let Some(&w) = st.tasks.iter().find_map(|t| t.windows.first()) {
+                st.badges.insert(w, dot());
+            }
+            return Some(vec![]);
+        }
         "home" => What::Home,
         "home-exact" => {
             (st.timer, st.timer_exact) = (None, true);
@@ -256,6 +268,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             _ => return None,
         },
     }])
+}
+
+/// A red dot, as a chat program marks unread messages.
+fn dot() -> Rc<Bitmap> {
+    let mut bgra = Vec::with_capacity(32 * 32 * 4);
+    for y in 0..32 {
+        for x in 0..32 {
+            let inside = (x as f32 - 15.5).hypot(y as f32 - 15.5) <= 15.5;
+            bgra.extend(if inside { [0x42, 0x2f, 0xe5, 0xff] } else { [0; 4] });
+        }
+    }
+    Bitmap::new(32, 32, bgra)
 }
 
 /// Somebody has been copying for a while; the pictures are the ones Windows comes with.
@@ -496,6 +520,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let day = Date::new(2026, 5, 14);
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
     st.user = "Ada Nowak".into();
+    let device = |id: &str, name: &str, online, battery| crate::phone::Device { id: id.into(), name: name.into(), online, battery, charging: false, ringing: false };
+    st.phone = crate::phone::Phone::Paired(vec![device("a", "Pixel", true, Some(84)), device("b", "Tablet", false, None)]);
     let picture = match wall {
         Some(f) => os::image::load(f, if accent.is_some() { 4096 } else { 480 }).ok(),
         None => None,

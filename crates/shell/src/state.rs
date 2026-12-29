@@ -138,14 +138,6 @@ pub enum Session {
 /// A change to the settings.
 pub type Change = Rc<dyn Fn(&mut Config)>;
 
-/// What f.lux can be told, by its own shortcuts.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Flux {
-    OffForAnHour,
-    Dimmer,
-    Brighter,
-}
-
 /// What happens when something is clicked.
 #[derive(Clone)]
 pub enum Act {
@@ -171,7 +163,6 @@ pub enum Act {
     Window(isize),
     ShowDesktop,
     Phone(crate::phone::Ask),
-    Flux(Flux),
     CloseWindow(isize),
     OpenPlayer,
     Media(os::media::Cmd),
