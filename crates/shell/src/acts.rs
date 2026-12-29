@@ -333,6 +333,14 @@ impl App {
                 let _ = self.to.net.send(net::Cmd::BluetoothPower(on));
                 self.dirty |= topic::NET;
             }
+            Act::Link(name, on) => {
+                self.st.net.linking = Some(name.clone());
+                let _ = self.to.net.send(net::Cmd::Link(name, on));
+                self.dirty |= topic::NET;
+            }
+            Act::Prefer(name) => {
+                let _ = self.to.net.send(net::Cmd::Prefer(name));
+            }
             Act::Connect(ssid, ask) => {
                 if ask {
                     self.st.drafts.insert(Field::WifiPassword, TextBox::default());

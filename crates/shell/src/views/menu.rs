@@ -135,6 +135,20 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             }
             rows
         }
+        Menu::Bluetooth(name) => {
+            let mut v = vec![];
+            if let Some(d) = st.net.devices.iter().find(|d| d.name == *name && d.audio) {
+                if d.connected {
+                    v.push(i(g::CLOSE, tr("Disconnect"), Act::Link(name.clone(), false)));
+                    v.push(i(g::SPEAKER, tr("Play through this device"), Act::Prefer(name.clone())));
+                } else {
+                    v.push(i(g::BLUETOOTH, tr("Connect"), Act::Link(name.clone(), true)));
+                }
+                v.push(None);
+            }
+            v.push(i(g::SETTINGS, tr("Open Windows settings"), Act::Url("ms-settings:bluetooth".into())));
+            v
+        }
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };
             let mut v = vec![

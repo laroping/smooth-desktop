@@ -590,3 +590,7 @@ Open Windows settings = Open Windows settings
 Touchpad window switching = Touchpad window switching
 In Advanced gestures, assign Ctrl+Alt+Tab or Ctrl+Alt+Shift+Tab to switch in either direction = In Advanced gestures, assign Ctrl+Alt+Tab or Ctrl+Alt+Shift+Tab to switch in either direction
 Open touchpad settings = Open touchpad settings
+Connecting… = 연결 중…
+Disconnecting… = 연결 끊는 중…
+Disconnect = 연결 끊기
+Play through this device = 이 장치로 재생

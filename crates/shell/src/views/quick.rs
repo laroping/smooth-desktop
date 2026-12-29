@@ -421,14 +421,27 @@ pub fn body(ui: &mut Ui, q: Quick) {
         }
         Quick::Bluetooth => {
             for d in &st.net.devices {
-                let mut r = a.cut_top(48.0).inset(12.0, 2.0);
+                let row = a.cut_top(48.0).inset(0.0, 2.0);
+                // Sound devices can be connected from here; for the rest there are the settings of Windows.
+                let act = if d.audio { Act::Link(d.name.clone(), !d.connected) } else { Act::Url("ms-settings:bluetooth".into()) };
+                let spot = ui.spot(row, &d.name, 12.0, act);
+                spot.role = Role::Toggle(d.connected);
+                spot.alt = Act::Open(What::Menu(Menu::Bluetooth(d.name.clone())));
+                let mut r = row.inset(12.0, 0.0);
                 ui.p.icon(g::BLUETOOTH, r.cut_left(20.0), 15.0, if d.connected { c.accent } else { c.dim });
                 r.cut_left(12.0);
                 if let Some(b) = d.battery {
                     ui.right(&smooth_core::i18n::percent(b), r.cut_right(44.0), 12.5, 600, c.dim);
                 }
                 ui.text(&d.name, rect(r.x, r.y + 4.0, r.w, 20.0), 13.0, 600, c.text);
-                ui.text(if d.connected { tr("Connected") } else { tr("Paired") }, rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, c.dim);
+                let (state, color) = if st.net.linking.as_deref() == Some(&d.name) {
+                    (if d.connected { tr("Disconnecting…") } else { tr("Connecting…") }, c.dim)
+                } else if !d.connected && st.net.unlinked.as_deref() == Some(&d.name) {
+                    (tr("Could not connect"), c.warn)
+                } else {
+                    (if d.connected { tr("Connected") } else { tr("Paired") }, c.dim)
+                };
+                ui.text(state, rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, color);
             }
         }
         Quick::Sound => {

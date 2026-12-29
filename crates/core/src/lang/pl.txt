@@ -588,3 +588,7 @@ Open Windows settings = Otwórz ustawienia Windows
 Touchpad window switching = Przełączanie okien gestami
 In Advanced gestures, assign Ctrl+Alt+Tab or Ctrl+Alt+Shift+Tab to switch in either direction = W zaawansowanych gestach przypisz Ctrl+Alt+Tab lub Ctrl+Alt+Shift+Tab do przełączania w obu kierunkach
 Open touchpad settings = Otwórz ustawienia płytki dotykowej
+Connecting… = Łączenie…
+Disconnecting… = Rozłączanie…
+Disconnect = Rozłącz
+Play through this device = Odtwarzaj przez to urządzenie

@@ -70,6 +70,8 @@ pub enum Menu {
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
+    /// A paired device, by its name.
+    Bluetooth(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -205,6 +207,10 @@ pub enum Act {
     Wifi(bool),
     RefreshWifi,
     Bluetooth(bool),
+    /// Connect the paired audio device of this name, or let it go.
+    Link(String, bool),
+    /// Play through this connected device.
+    Prefer(String),
     Connect(String, bool),
     Disconnect,
     Output(String),

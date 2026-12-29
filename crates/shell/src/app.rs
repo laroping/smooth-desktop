@@ -738,8 +738,12 @@ impl App {
                     Some(What::Quick(Quick::Bluetooth)) => net::Cmd::Devices,
                     _ => return,
                 };
+                // Networks have to be looked for again; Windows says by itself when a Bluetooth device changes.
+                let again = matches!(cmd, net::Cmd::Scan);
                 let _ = self.to.net.send(cmd);
-                self.after(Tick::Rescan, 10_000);
+                if again {
+                    self.after(Tick::Rescan, 10_000);
+                }
             }
             Tick::Weather => {
                 if let Some(t) = &self.st.cfg.weather.town {
