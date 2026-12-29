@@ -121,6 +121,7 @@ pub enum Slide {
     Seek,
     Tint,
     IconSize,
+    BarHeight,
     WorkAreaGap,
     EdgeGap,
 }
@@ -136,6 +137,14 @@ pub enum Session {
 
 /// A change to the settings.
 pub type Change = Rc<dyn Fn(&mut Config)>;
+
+/// What f.lux can be told, by its own shortcuts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Flux {
+    OffForAnHour,
+    Dimmer,
+    Brighter,
+}
 
 /// What happens when something is clicked.
 #[derive(Clone)]
@@ -161,6 +170,8 @@ pub enum Act {
     EndProcess(u32),
     Window(isize),
     ShowDesktop,
+    Phone(crate::phone::Ask),
+    Flux(Flux),
     CloseWindow(isize),
     OpenPlayer,
     Media(os::media::Cmd),
@@ -341,6 +352,9 @@ pub struct State {
     pub names: HashMap<String, String>,
     pub active: isize,
     pub attention: HashSet<isize>,
+    /// The badges programs put on their windows.
+    pub badges: HashMap<isize, Rc<Bitmap>>,
+    pub phone: crate::phone::Phone,
     pub tasks: Vec<Task>,
     pub order: Vec<String>,
     pub taskbar_pins: Vec<String>,
@@ -472,6 +486,8 @@ impl State {
             names: Default::default(),
             active: 0,
             attention: Default::default(),
+            badges: Default::default(),
+            phone: Default::default(),
             agents: None,
             tasks: vec![],
             order: vec![],
@@ -664,6 +680,10 @@ impl State {
     /// Does a program want the user?
     pub fn alert(&self, t: &Task) -> bool {
         t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id) && self.agents.iter().flatten().any(|a| a.phase.waits())
+    }
+    /// The badge of the first of its windows that has one.
+    pub fn badge(&self, t: &Task) -> Option<Rc<Bitmap>> {
+        t.windows.iter().find_map(|w| self.badges.get(w)).cloned()
     }
     /// The first event starting within the hour, own ones included.
     fn next_event(&self) -> Option<(i64, &str)> {

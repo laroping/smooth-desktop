@@ -39,6 +39,7 @@ pub mod topic {
     pub const WALL: u32 = 1 << 18;
     pub const EDIT: u32 = 1 << 19;
     pub const PRIVACY: u32 = 1 << 20;
+    pub const PHONE: u32 = 1 << 21;
     pub const PILL: u32 = 1 << 21;
     pub const VIEW: u32 = 1 << 22;
     pub const PLAYERS: u32 = 1 << 24;
@@ -81,6 +82,9 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::Memory | I::Cpu | I::Disk | I::Network) => STATS,
         What::Widget(I::Memory | I::Cpu | I::Disk | I::Network) => STATS | ICONS,
         What::Island(I::Github) | What::Widget(I::Github) => GITHUB,
+        What::Island(I::Phone) | What::Widget(I::Phone) => PHONE | VIEW,
+        What::Island(I::Flux | I::Metrolist) => 0,
+        What::Widget(I::Metrolist) => PLAYERS | MEDIA | VIEW,
         What::Island(I::ScreenTime) | What::Widget(I::ScreenTime) => SCREEN | ICONS | VIEW,
         What::Island(I::Wallpaper) | What::Widget(I::Wallpaper) => WALL | ICONS,
         What::Widget(_) => VIEW,

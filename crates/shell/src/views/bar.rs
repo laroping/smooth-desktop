@@ -13,6 +13,13 @@ use smooth_core::{rect, Rect};
 
 pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
+/// The height of the pill and of the other islands, with what the user has added.
+pub fn tall(st: &State) -> f32 {
+    PILL_H + f32::from(st.cfg.bar.extra_height)
+}
+pub fn low(st: &State) -> f32 {
+    H + f32::from(st.cfg.bar.extra_height)
+}
 pub const SLOT: f32 = 42.0;
 /// The sprite of the mark, among those of the apps.
 const START: &str = "start:";
@@ -29,10 +36,12 @@ struct Flow<'u, 'a, 'p> {
     c: Palette,
     x: f32,
     h: f32,
+    base: f32,
 }
 impl<'a, 'p> Flow<'_, 'a, 'p> {
     fn add(&mut self, w: f32, f: impl FnOnce(&mut Ui<'a, 'p>, Rect)) {
-        let r = rect(self.x, 0.0, w, self.h);
+        // What is in an island keeps its size, in the middle of a taller one.
+        let r = rect(self.x, ((self.h - self.base) / 2.0).max(0.0), w, self.h.min(self.base));
         if let Some(ui) = &mut self.ui {
             f(ui, r);
         }
@@ -55,15 +64,22 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
 }
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
-    let h = if i == Island::Pill { pill_height(st) } else { H };
-    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
+    let h = if i == Island::Pill { pill_height(st) } else { low(st) };
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h, base: base(st, i) };
     island(&mut f, st, ctx, i);
     (f.x.ceil(), h)
 }
 pub fn pill_height(st: &State) -> f32 {
     match st.pill() {
-        Pill::Toast => 62.0,
-        _ => PILL_H,
+        Pill::Toast => tall(st).max(62.0),
+        _ => tall(st),
+    }
+}
+fn base(st: &State, i: Island) -> f32 {
+    match i {
+        Island::Pill if st.pill() == Pill::Toast => 62.0,
+        Island::Pill => PILL_H,
+        _ => H,
     }
 }
 pub fn draw(ui: &mut Ui, i: Island) {
@@ -83,7 +99,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
             _ => None,
         };
     }
-    island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
+    island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h, base: base(st, i) }, st, ctx, i);
 }
 
 /// What an island says, in words.
@@ -144,6 +160,9 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Disk => w("Disks"),
         Island::Network => w("Network"),
         Island::Github => w("GitHub"),
+        Island::Phone => w("Phone"),
+        Island::Flux => w("f.lux"),
+        Island::Metrolist => w("Metrolist"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
@@ -274,7 +293,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Pill => return pill(f, st),
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
-        Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
+        Island::ShowDesktop => return f.add(low(st), |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {
             f.gap(4.0);
             let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
@@ -350,7 +369,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 while h.len() < 30 {
                     h.insert(0, 0.0);
                 }
-                ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &h[h.len() - 30..], 1.6, load_color(&c, v), true);
+                ui.p.chart(rect(r.x, r.y + 11.0, r.w, r.h - 22.0), &h[h.len() - 30..], 1.6, load_color(&c, v), true);
             });
         }
         Island::Disk => {
@@ -379,6 +398,21 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(if glyph == '↓' { 8.0 } else { 0.0 });
             }
         }
+        Island::Phone => {
+            f.gap(12.0);
+            let (battery, online) = match &st.phone {
+                crate::phone::Phone::There { battery, online, .. } => (*battery, *online),
+                _ => (None, false),
+            };
+            f.icon('\u{E8EA}', 15.0, if online { c.text } else { c.faint });
+            if let Some(b) = battery {
+                f.gap(6.0);
+                f.sized(&smooth_core::i18n::percent(u32::from(b)), "88%", 13.0, 600, if b <= 15 { c.warn } else { c.text });
+            }
+            f.gap(12.0);
+        }
+        Island::Flux => return f.add(low(st), |ui, r| ui.p.icon('\u{E708}', r, 16.0, c.text)),
+        Island::Metrolist => return f.add(low(st), |ui, r| ui.p.icon('\u{E8D6}', r, 16.0, c.text)),
         Island::Github => {
             let today = st.github.iter().find(|d| d.0 == day).map_or(0, |d| d.2);
             f.icon(g::CODE, 14.0, c.dim);
@@ -463,6 +497,10 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 Some(b) => Drawn::Icon(b, 1.0),
                 None => Drawn::Letter(name),
             };
+            let draw = match ui.st.badge(t) {
+                Some(badge) => Drawn::Badged(Box::new(draw), badge),
+                None => draw,
+            };
             ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: true });
             if !t.windows.is_empty() {
                 let w = if on {
@@ -527,7 +565,7 @@ pub fn music_color(st: &State) -> Color {
 pub fn shot_place(st: &State) -> Option<Rect> {
     let p = st.stash.get(st.shot?.id)?.picture?;
     let w = (SHOT_H * p.w as f32 / p.h.max(1) as f32).clamp(SHOT_H, 64.0).round();
-    Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
+    Some(rect(SHOT_GAP, (tall(st) - SHOT_H) / 2.0, w, SHOT_H))
 }
 
 fn pill(f: &mut Flow, st: &State) {
@@ -561,8 +599,8 @@ fn pill(f: &mut Flow, st: &State) {
                 if n > 1 {
                     return ui.text(&title, r, 13.0, 600, if waits { c.warn } else { c.text });
                 }
-                ui.text(&title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
-                ui.text(doing(a.phase), rect(r.x, 23.0, r.w, 16.0), 11.5, 400, if waits { c.warn } else { c.dim });
+                ui.text(&title, rect(r.x, r.y + 6.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(doing(a.phase), rect(r.x, r.y + 23.0, r.w, 16.0), 11.5, 400, if waits { c.warn } else { c.dim });
             });
             f.gap(18.0);
         }
@@ -581,7 +619,7 @@ fn pill(f: &mut Flow, st: &State) {
             let shown = w.clamp(60.0, 210.0);
             f.add(shown, |ui, r| {
                 let full = ui.p.measure(&t.title, 13.0, 600);
-                let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
+                let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, r.y + 6.0, r.w, 18.0), Some(rect(r.x, r.y + 23.0, r.w, 16.0))) };
                 let style = Ui::style(13.0, 600, c.text, Align::Left);
                 if full > r.w && st.cfg.look.marquee && st.look.animations {
                     ui.out.marquee = Some((title, t.title.clone(), style));
@@ -640,8 +678,8 @@ fn pill(f: &mut Flow, st: &State) {
             let body = n.body.replace('\n', " · ");
             let w = f.sh.measure(&n.title, 13.5, 600, None).0.max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
             f.add(w, |ui, r| {
-                ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
-                ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
+                ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, r.y + 11.0, r.w, 20.0), 13.5, 600, c.text);
+                ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, r.y + 31.0, r.w, 18.0), 12.5, 400, c.dim);
             });
             f.gap(8.0);
             f.add(30.0, |ui, r| {
@@ -667,8 +705,8 @@ fn pill(f: &mut Flow, st: &State) {
             let (title, sub) = (tr("Screenshot"), tr("Drag it anywhere"));
             let w = f.sh.measure(title, 13.0, 600, None).0.max(f.sh.measure(sub, 11.5, 400, None).0).ceil() + 2.0;
             f.add(w, |ui, r| {
-                ui.text(title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
-                ui.text(sub, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+                ui.text(title, rect(r.x, r.y + 6.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(sub, rect(r.x, r.y + 23.0, r.w, 16.0), 11.5, 400, c.dim);
             });
             f.gap(20.0);
         }

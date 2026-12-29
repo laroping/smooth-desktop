@@ -15,6 +15,7 @@ mod layout;
 mod overlay;
 mod parts;
 mod permanent;
+mod phone;
 mod pick;
 mod render;
 mod search;

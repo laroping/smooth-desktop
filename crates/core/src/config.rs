@@ -88,6 +88,12 @@ pub enum Island {
     Wallpaper,
     Tray,
     ShowDesktop,
+    /// The paired phone, through NectarLink.
+    Phone,
+    /// The controls of f.lux.
+    Flux,
+    /// The controls of the Metrolist player.
+    Metrolist,
 }
 
 impl Island {
@@ -104,6 +110,9 @@ impl Island {
         Island::Wallpaper,
         Island::Tray,
         Island::ShowDesktop,
+        Island::Phone,
+        Island::Flux,
+        Island::Metrolist,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
@@ -135,6 +144,8 @@ pub struct General {
     pub replace_taskbar: bool,
     pub win_key: bool,
     pub alt_tab: bool,
+    /// The switcher shows only the windows of the screen it is used on.
+    pub alt_tab_screen: bool,
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
@@ -187,6 +198,8 @@ pub struct Bar {
     pub reserve_space: bool,
     pub work_area_gap: u8,
     pub edge_gap: u8,
+    /// How much taller than usual the bar is, in device-independent pixels.
+    pub extra_height: u8,
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
     pub magnify: bool,
@@ -221,6 +234,7 @@ impl Bar {
     pub const ICON_SIZE_MIN: f32 = 16.0;
     pub const ICON_SIZE_MAX: f32 = 32.0;
     pub const GAP_MAX: u8 = 32;
+    pub const HEIGHT_MAX: u8 = 24;
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -289,6 +303,7 @@ impl Default for General {
             replace_taskbar: true,
             win_key: true,
             alt_tab: true,
+            alt_tab_screen: false,
             media_keys: true,
             clips_key: true,
             own_files: true,
@@ -332,6 +347,7 @@ impl Default for Bar {
             reserve_space: true,
             work_area_gap: 8,
             edge_gap: 8,
+            extra_height: 0,
             icon_size: 26.0,
             magnify: true,
             middle_click_closes: false,
@@ -434,6 +450,7 @@ impl Config {
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.work_area_gap = self.bar.work_area_gap.min(Bar::GAP_MAX);
         self.bar.edge_gap = self.bar.edge_gap.min(Bar::GAP_MAX);
+        self.bar.extra_height = self.bar.extra_height.min(Bar::HEIGHT_MAX);
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();

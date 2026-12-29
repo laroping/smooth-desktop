@@ -81,6 +81,7 @@ pub enum Tick {
     Calendars,
     Github,
     Agents,
+    Phone,
     /// Is there a new version?
     Update,
     /// The new version waits for nobody to be here.
@@ -397,7 +398,7 @@ impl App {
         // Starting takes more memory than running.
         a.after(Tick::Trim, 30_000);
         a.after(Tick::DragStrip, 200);
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Agents, Tick::Look, Tick::Phone] {
             a.at(t, now);
         }
         if !run.hands_off {
@@ -752,6 +753,12 @@ impl App {
                 if !urls.is_empty() {
                     jobs::calendars(&self.link, urls);
                     self.after(Tick::Calendars, 30 * 60_000);
+                }
+            }
+            Tick::Phone => {
+                if self.st.cfg.bar.order.contains(&Island::Phone) {
+                    jobs::phone(&self.link, None);
+                    self.after(Tick::Phone, 20_000);
                 }
             }
             Tick::Github => {
@@ -1246,6 +1253,12 @@ impl App {
             Msg::Events(v) => {
                 st.events = v;
                 self.dirty |= topic::AGENDA;
+            }
+            Msg::Phone(v) => {
+                if st.phone != v {
+                    st.phone = v;
+                    self.dirty |= topic::PHONE;
+                }
             }
             Msg::Github(v) => {
                 st.github = v;
@@ -2227,6 +2240,18 @@ impl App {
                     self.dirty |= topic::TRAY;
                 }
             }
+            tray::Event::Badge { hwnd, image } => {
+                match image {
+                    Some(p) => {
+                        self.st.badges.insert(hwnd, Bitmap::new(p.w, p.h, p.bgra.clone()));
+                    }
+                    None if self.st.badges.remove(&hwnd).is_none() => return,
+                    None => {}
+                }
+                // Those of windows that are gone. Ones on another desktop are kept.
+                self.st.badges.retain(|h, _| wins::exists(*h));
+                self.dirty |= topic::APPS;
+            }
             tray::Event::Balloon { hwnd, title, body } => {
                 let exe = self.st.tray.iter().find(|i| i.hwnd == hwnd).and_then(|i| util::process_path(tray::owner_pid(i))).unwrap_or_default();
                 let id = self.st.apps.iter().find(|a| a.target.eq_ignore_ascii_case(&exe)).map_or(exe, |a| a.id.clone());
@@ -2396,7 +2421,7 @@ impl App {
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
-        } else if was.bar.work_area_gap != now.bar.work_area_gap || was.bar.edge_gap != now.bar.edge_gap {
+        } else if was.bar.work_area_gap != now.bar.work_area_gap || was.bar.edge_gap != now.bar.edge_gap || was.bar.extra_height != now.bar.extra_height {
             self.reserve();
         }
         if !now.alerts.shots || !now.feeds.clipboard {
@@ -2432,6 +2457,9 @@ impl App {
         }
         if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins {
             crate::search::pins_changed(&mut self.st);
+        }
+        if was.bar.order != now.bar.order && now.bar.order.contains(&Island::Phone) {
+            self.later(Tick::Phone, 0);
         }
         if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {
             self.later(Tick::Stats, 0);

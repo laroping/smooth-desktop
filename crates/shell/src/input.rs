@@ -590,6 +590,7 @@ impl App {
             Slide::Tint => self.set_tint(0.3 + 0.65 * v),
             Slide::WorkAreaGap => self.set(|c| c.bar.work_area_gap = (f32::from(Bar::GAP_MAX) * v).round() as u8),
             Slide::EdgeGap => self.set(|c| c.bar.edge_gap = (f32::from(Bar::GAP_MAX) * v).round() as u8),
+            Slide::BarHeight => self.set(|c| c.bar.extra_height = (f32::from(Bar::HEIGHT_MAX) * v).round() as u8),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
         }
     }
@@ -1158,7 +1159,7 @@ impl App {
             Key::Switch(back) => {
                 if self.st.switch.is_empty() {
                     self.windows();
-                    self.switch_all = self.st.wins.iter().map(|w| w.hwnd).collect();
+                    self.switch_all = self.switchable();
                     self.st.switch = self.switch_all.clone();
                     self.st.selected = self.st.switch.iter().position(|&h| h == self.st.active)
                         .unwrap_or_else(|| if back { 0 } else { self.st.switch.len().saturating_sub(1) });
@@ -1176,7 +1177,7 @@ impl App {
                 }
                 self.clear_switch();
                 self.windows();
-                self.switch_all = self.st.wins.iter().map(|w| w.hwnd).collect();
+                self.switch_all = self.switchable();
                 self.st.switch.clone_from(&self.switch_all);
                 if self.st.switch.is_empty() { return; }
                 self.st.selected = self.st.switch.iter().position(|&h| h == self.st.active).unwrap_or(0);
@@ -1231,6 +1232,11 @@ impl App {
         util::thread("open", move || {
             util::run(program, "", false);
         });
+    }
+    /// The windows the switcher offers, front to back.
+    fn switchable(&self) -> Vec<isize> {
+        let only = self.st.general().alt_tab_screen.then(|| self.here());
+        self.st.wins.iter().filter(|w| only.is_none_or(|m| w.monitor == m)).map(|w| w.hwnd).collect()
     }
     fn choose(&mut self, by: isize) {
         let n = self.st.switch.len();

@@ -11,7 +11,7 @@ use std::cmp::Ordering;
 pub const GAP: f32 = 8.0;
 pub const MARGIN: f32 = 8.0;
 pub fn bar_depth(st: &State) -> f32 {
-    bar::PILL_H + f32::from(st.cfg.bar.edge_gap)
+    bar::tall(st) + f32::from(st.cfg.bar.edge_gap)
 }
 
 /// The full strip that maximised windows leave clear.
@@ -68,17 +68,18 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     // Like everything next to a panel, it leaves when there is no room for both.
     placed.extend(corner.filter(|c| placed.last().is_none_or(|p| p.x + p.w + GAP <= c.x)));
     let bottom = st.cfg.bar.edge == Edge::Bottom;
-    let edge = f32::from(st.cfg.bar.edge_gap) + bar::PILL_H / 2.0;
+    let edge = f32::from(st.cfg.bar.edge_gap) + bar::tall(st) / 2.0;
+    let (pill_h, low) = (bar::tall(st), bar::low(st));
     let line = if bottom { ctx.h - edge } else { edge };
     let place = |p: Placed<Island>| {
-        let rest = if p.kind == Island::Pill { bar::PILL_H } else { bar::H };
+        let rest = if p.kind == Island::Pill { pill_h } else { low };
         let h = match grown {
             Some((i, s)) if i == p.kind => s.1,
             _ if p.kind == Island::Pill => bar::pill_height(st),
-            _ => bar::H,
+            _ => low,
         };
         // A taller pill, with a notification, keeps to the edge of its neighbours.
-        let rest = if p.kind == Island::Pill && h > rest && grown.is_none_or(|g| g.0 != p.kind) { bar::H } else { rest };
+        let rest = if p.kind == Island::Pill && h > rest && grown.is_none_or(|g| g.0 != p.kind) { low } else { rest };
         // Panels grow away from the edge.
         (p.kind, rect(p.x, if bottom { line + rest / 2.0 - h } else { line - rest / 2.0 }, p.w, h))
     };

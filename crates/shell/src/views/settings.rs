@@ -215,6 +215,9 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Disk => tr("Disks"),
         Island::Network => tr("Network"),
         Island::Github => "GitHub",
+        Island::Phone => tr("Phone"),
+        Island::Flux => "f.lux",
+        Island::Metrolist => "Metrolist",
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
@@ -375,6 +378,13 @@ fn rows(l: &mut List, p: Page) {
                 let color = l.ui.c.text;
                 l.ui.right(&format!("{} px", size as u32), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
             }
+            if let Some(q) = l.row(tr("Bar height"), "", 250.0) {
+                let extra = cfg.bar.extra_height;
+                let slider = rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0);
+                l.ui.slider(slider, f32::from(extra) / f32::from(Bar::HEIGHT_MAX), None, tr("Bar height"), Slide::BarHeight);
+                let color = l.ui.c.text;
+                l.ui.right(&format!("{} px", crate::views::bar::PILL_H as u32 + u32::from(extra)), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+            }
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             for id in &cfg.bar.hidden_apps {
@@ -436,6 +446,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Taken over from Windows"));
             l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+N, Win+B, Win+S"), cfg.general.win_key, |c| c.general.win_key ^= true);
             l.toggle("Alt+Tab", tr("Live window switcher; type to filter, Del closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true);
+            l.toggle(tr("Alt+Tab: this screen only"), tr("Leave out the windows on your other screens"), cfg.general.alt_tab_screen, |c| c.general.alt_tab_screen ^= true);
             l.button(tr("Touchpad window switching"), tr("In Advanced gestures, assign Ctrl+Alt+Tab or Ctrl+Alt+Shift+Tab to switch in either direction"), tr("Open touchpad settings"), Act::Url("ms-settings:devices-touchpad".into()));
             l.toggle("Alt+Space", tr("Quick search in the middle of the screen, in any program"), cfg.general.find_key, |c| c.general.find_key ^= true);
             l.toggle(tr("Volume keys"), tr("The pill shows the volume instead of the Windows bubble"), cfg.general.media_keys, |c| c.general.media_keys ^= true);

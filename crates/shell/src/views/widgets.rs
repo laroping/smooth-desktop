@@ -1,4 +1,6 @@
 //! The panels that open above the smaller islands.
+use crate::phone::{Ask, Phone};
+use crate::state::Flux;
 use super::bar::*;
 use crate::state::*;
 use crate::ui::*;
@@ -40,6 +42,9 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Github => (400.0, 260.0),
+            Island::Phone => (300.0, PAD * 2.0 + 30.0 + 24.0 + 3.0 * 40.0),
+            Island::Flux => (260.0, PAD * 2.0 + 30.0 + 4.0 * 40.0),
+            Island::Metrolist => (300.0, PAD * 2.0 + 30.0 + 42.0 + 4.0 * 40.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Apps => {
@@ -50,6 +55,74 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
         },
         _ => (300.0, 200.0),
     }
+}
+
+fn flux_exe() -> String {
+    format!("{}\\FluxSoftware\\Flux\\flux.exe", std::env::var("LOCALAPPDATA").unwrap_or_default())
+}
+
+fn metrolist(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let ours = |app: &str| app.to_ascii_lowercase().contains("metrolist");
+    title(ui, &mut a, "Metrolist", "");
+    let player = st.players.iter().find(|p| ours(&p.app));
+    let track = st.track.as_ref().filter(|t| ours(&t.app));
+    match track {
+        Some(t) => {
+            ui.text(&t.title, a.cut_top(20.0), 13.0, 600, c.text);
+            ui.text(&t.artist, a.cut_top(18.0), 12.0, 400, c.dim);
+        }
+        None => {
+            let said = match player {
+                Some(p) if p.playing => tr("Playing"),
+                Some(_) => tr("Paused"),
+                None => tr("Nothing is playing"),
+            };
+            ui.text(said, a.cut_top(38.0), 12.5, 400, c.dim);
+        }
+    }
+    a.cut_top(4.0);
+    if let Some(p) = player {
+        let toggle = if p.playing { (tr("Pause"), Button::Pause) } else { (tr("Play"), Button::Play) };
+        for (label, button, can) in [(toggle.0, toggle.1, p.can_play_pause), (tr("Next"), Button::Next, p.can_next), (tr("Previous"), Button::Previous, p.can_prev)] {
+            if can {
+                ui.button(a.cut_top(34.0), None, label, Kind::Normal, Act::Media(Cmd::Preview(p.key, button)));
+                a.cut_top(6.0);
+            }
+        }
+    }
+    let exe = format!("{}\\Programs\\Metrolist\\app\\Metrolist.exe", std::env::var("LOCALAPPDATA").unwrap_or_default());
+    ui.button(a.cut_top(34.0), None, tr("Open Metrolist"), Kind::Normal, Act::Url(exe));
+}
+
+fn phone(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let (name, state, ringing, online) = match &st.phone {
+        Phone::Unknown => (tr("Phone").to_string(), tr("Looking for NectarLink…").to_string(), false, false),
+        Phone::Unreachable => (tr("Phone").to_string(), tr("Turn on the local API in NectarLink").to_string(), false, false),
+        Phone::None => (tr("Phone").to_string(), tr("No phone is paired").to_string(), false, false),
+        Phone::There { name, online, battery, charging, ringing, .. } => {
+            let state = match (online, battery) {
+                (false, _) => tr("Offline").to_string(),
+                (true, Some(b)) if *charging => format!("{}, {}", smooth_core::i18n::percent(u32::from(*b)), tr("charging")),
+                (true, Some(b)) => smooth_core::i18n::percent(u32::from(*b)),
+                (true, None) => tr("Connected").to_string(),
+            };
+            (name.clone(), state, *ringing, *online)
+        }
+    };
+    title(ui, &mut a, &name, "");
+    ui.text(&state, a.cut_top(18.0), 12.5, 400, c.dim);
+    a.cut_top(6.0);
+    if online {
+        let ring = if ringing { tr("Stop ringing") } else { tr("Find phone") };
+        ui.button(a.cut_top(34.0), None, ring, Kind::Normal, Act::Phone(Ask::Ring(!ringing)));
+        a.cut_top(6.0);
+        ui.button(a.cut_top(34.0), None, tr("Send clipboard to phone"), Kind::Normal, Act::Phone(Ask::Clipboard));
+        a.cut_top(6.0);
+    }
+    let exe = format!("{}\\Nectarlink\\nectarlink-desktop.exe", std::env::var("ProgramFiles").unwrap_or_default());
+    ui.button(a.cut_top(34.0), None, tr("Open NectarLink"), Kind::Normal, Act::Url(exe));
 }
 
 fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
@@ -147,6 +220,17 @@ pub fn draw(ui: &mut Ui, w: &What) {
             ui.button(a.cut_top(34.0), None, tr("Free up space"), Kind::Normal, Act::Url("ms-settings:storagesense".into()));
         }
         Island::Github => github(ui, a),
+        Island::Phone => phone(ui, a),
+        Island::Metrolist => metrolist(ui, a),
+        Island::Flux => {
+            title(ui, &mut a, "f.lux", "");
+            let choices = [(tr("Off for an hour"), Flux::OffForAnHour), (tr("Dimmer"), Flux::Dimmer), (tr("Brighter"), Flux::Brighter)];
+            for (label, what) in choices {
+                ui.button(a.cut_top(34.0), None, label, Kind::Normal, Act::Flux(what));
+                a.cut_top(6.0);
+            }
+            ui.button(a.cut_top(34.0), None, tr("Open f.lux"), Kind::Normal, Act::Url(flux_exe()));
+        }
         Island::ScreenTime => screen(ui, a),
         Island::Wallpaper => {
             title(ui, &mut a, tr("Wallpaper"), "");

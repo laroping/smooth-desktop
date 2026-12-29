@@ -31,6 +31,7 @@ pub enum Msg {
     InUse(os::privacy::InUse),
     Notes(os::notify::Event),
     Tray(os::tray::Event),
+    Phone(crate::phone::Phone),
     Windows(os::wins::Change),
     Stats(os::stats::Stats),
     Top(Vec<os::stats::Process>),
@@ -398,6 +399,15 @@ pub fn calendars(link: &Link, urls: Vec<String>) {
 }
 fn hash(s: &str) -> u64 {
     s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
+}
+pub fn phone(link: &Link, ask: Option<(crate::phone::Ask, String)>) {
+    let link = link.clone();
+    thread("phone", move || {
+        if let Some((what, device)) = ask {
+            crate::phone::ask(what, &device);
+        }
+        link.send(Msg::Phone(crate::phone::look()));
+    });
 }
 pub fn github(link: &Link, user: &str) {
     if user.is_empty() || !user.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
