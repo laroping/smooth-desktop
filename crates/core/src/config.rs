@@ -230,6 +230,7 @@ impl Bar {
 #[serde(default)]
 pub struct Home {
     pub media: bool,
+    pub media_pill: bool,
     pub timer: bool,
     pub stash: bool,
     pub todo: bool,
@@ -354,7 +355,7 @@ impl Default for Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
+        Self { media: true, media_pill: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
     }
 }
 impl Default for WeatherCfg {
@@ -464,6 +465,16 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn music_in_the_pill_keeps_the_old_default_and_remembers_the_choice() {
+        let mut c = Config::parse("[home]\nmedia = true");
+        assert!(c.home.media_pill);
+        c.home.media_pill = false;
+        let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert!(!saved.home.media_pill);
+        assert!(saved.home.media);
+    }
+
     #[test]
     fn middle_click_keeps_the_old_default_and_remembers_the_choice() {
         let mut c = Config::parse("[bar]\nmagnify = false");
