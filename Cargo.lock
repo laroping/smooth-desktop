@@ -656,6 +656,8 @@ version = "1.0.9"
 name = "smooth-platform"
 version = "1.0.9"
 dependencies = [
+ "serde",
+ "serde_json",
  "smooth-core",
  "windows",
  "windows-collections",

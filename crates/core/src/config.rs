@@ -86,6 +86,7 @@ pub enum Island {
     Status,
     Pill,
     Apps,
+    Phone,
     Memory,
     Cpu,
     Disk,
@@ -102,6 +103,7 @@ impl Island {
         Island::Status,
         Island::Pill,
         Island::Apps,
+        Island::Phone,
         Island::Memory,
         Island::Cpu,
         Island::Disk,
@@ -536,7 +538,7 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
-            order: vec![Disk, Memory, Cpu, Status, Pill, Apps],
+            order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Phone],
             all_screens: true,
             per_screen: false,
             without: BTreeMap::new(),
