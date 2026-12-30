@@ -99,7 +99,7 @@ pub fn draw(ui: &mut Ui) {
         + if listed(st).is_empty() { 0.0 } else { 34.0 + listed(st).len().div_ceil(COLS) as f32 * TILE };
     ui.out.body = Some((a, list));
 
-    let me = foot.cut_left(260.0);
+    let me = foot.cut_left(200.0);
     let pic = rect(me.x, me.cy() - 15.0, 30.0, 30.0);
     ui.p.fill(pic, 15.0, c.accent);
     let name = st.name();
@@ -117,6 +117,26 @@ pub fn draw(ui: &mut Ui) {
         let b = foot.cut_right(40.0).center(36.0, 36.0);
         ui.sign(gl, b, 16.0, c.dim);
         ui.spot(b, l, 18.0, act).tip = Some(l.into());
+    }
+    let s = &st.cfg.search;
+    let shortcuts: Vec<(char, &str, Act)> = [
+        (s.videos, g::VIDEO, tr("Videos"), Act::Url(smooth_platform::util::folder_target(smooth_platform::util::Folder::Videos))),
+        (s.pictures, g::PICTURE, tr("Pictures"), Act::Url(smooth_platform::util::folder_target(smooth_platform::util::Folder::Pictures))),
+        (s.documents, g::FILE, tr("Documents"), Act::Url(smooth_platform::util::folder_target(smooth_platform::util::Folder::Documents))),
+        (s.downloads, g::DOWN, tr("Downloads"), Act::Url(smooth_platform::util::folder_target(smooth_platform::util::Folder::Downloads))),
+        (s.explorer, g::FOLDER, tr("File Explorer"), Act::Files),
+    ]
+    .into_iter()
+    .filter_map(|(on, gl, l, act)| on.then_some((gl, l, act)))
+    .collect();
+    if !shortcuts.is_empty() {
+        let sep = foot.cut_right(12.0);
+        ui.p.fill(rect(sep.cx() - 0.5, sep.y + 10.0, 1.0, sep.h - 20.0), 0.5, c.line);
+        for (gl, l, act) in shortcuts {
+            let b = foot.cut_right(38.0).center(34.0, 34.0);
+            ui.sign(gl, b, 15.5, c.dim);
+            ui.spot(b, l, 17.0, act).tip = Some(l.into());
+        }
     }
 }
 fn recent(st: &State) -> usize {
