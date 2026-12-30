@@ -1,6 +1,6 @@
 This is an independent project, not affiliated with Smooth or WinRust.
 
-<p align="center"><img src="docs/images/banner.webp" width="100%" alt="Smooth Desktop: the glass of the bar takes the colours of four wallpapers"></p>
+<p align="center"><a href="https://discord.gg/6ndnTY7MUh"><img src="docs/images/discord-banner.webp" width="100%" alt="Smooth Desktop: the glass of the bar takes the colours of four wallpapers. Join us on Discord"></a></p>
 <h1 align="center">Smooth Desktop</h1>
 <p align="center">A calm, fast desktop for Windows 11: a floating glass bar, Start, quick search, a file explorer and a task manager.<br>One file. Everything is undone the moment you quit.</p>
 <p align="center">
