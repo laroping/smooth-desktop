@@ -91,7 +91,9 @@ type Pick<'x> = (&'x str, bool, Change);
 
 impl List<'_, '_, '_> {
     fn finish_row(&mut self) {
-        if std::mem::take(&mut self.clipped) { self.ui.p.unclip(); }
+        if std::mem::take(&mut self.clipped) {
+            self.ui.p.unclip();
+        }
     }
     fn section(&mut self, s: &str) {
         self.finish_row();
@@ -178,7 +180,9 @@ impl List<'_, '_, '_> {
         }
     }
     fn gap_slider(&mut self, title: &str, gap: u8, action: Slide) {
-        let Some(mut q) = self.row(title, "", 224.0) else { return; };
+        let Some(mut q) = self.row(title, "", 224.0) else {
+            return;
+        };
         let value = q.cut_right(52.0);
         q.cut_right(12.0);
         let slider = rect(q.right() - 152.0, q.cy() - 14.0, 152.0, 28.0);
@@ -210,6 +214,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Tray => tr("Tray icons"),
         Island::Pill => tr("Pill"),
         Island::Apps => tr("Apps"),
+        Island::Phone => tr("Phone"),
         Island::Memory => tr("Memory"),
         Island::Cpu => tr("Processor"),
         Island::Disk => tr("Disks"),
@@ -229,11 +234,7 @@ fn rows(l: &mut List, p: Page) {
             let p = st.permanent;
             if p.asks() {
                 l.section(tr("One more step"));
-                l.note(if p.on {
-                    tr("Smooth Desktop takes over at your next sign-in.")
-                } else {
-                    tr("Permanent mode is off. Windows Explorer comes back with the next sign-in.")
-                });
+                l.note(if p.on { tr("Smooth Desktop takes over at your next sign-in.") } else { tr("Permanent mode is off. Windows Explorer comes back with the next sign-in.") });
                 l.button(tr("Restart"), tr("Save your work first"), tr("Restart now"), Act::Session(Session::Restart));
                 l.button(tr("Sign out"), tr("Save your work first"), tr("Sign out now"), Act::Session(Session::SignOut));
                 l.button(tr("Keep working"), "", tr("Later"), Act::PermanentLater);
@@ -254,33 +255,33 @@ fn rows(l: &mut List, p: Page) {
                 l.note(tr("To recover Explorer, hold left Shift + left Ctrl at sign-in, or run rollback.bat from the Smooth folder in Program Files."));
             }
             if !p.fixed() {
-            l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
-            l.toggle(tr("Replace Start"), "", cfg.general.win_key, |c| c.general.win_key ^= true);
-            if !cfg.general.replace_taskbar {
-                l.note(tr("The bar is off. To get back here, start Smooth Desktop once more."));
-            }
-            l.toggle(tr("Replace File Explorer"), tr("Folders and Win+E open the built-in file manager"), cfg.general.own_files, |c| c.general.own_files ^= true);
+                l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
+                l.toggle(tr("Replace Start"), "", cfg.general.win_key, |c| c.general.win_key ^= true);
+                if !cfg.general.replace_taskbar {
+                    l.note(tr("The bar is off. To get back here, start Smooth Desktop once more."));
+                }
+                l.toggle(tr("Replace File Explorer"), tr("Folders and Win+E open the built-in file manager"), cfg.general.own_files, |c| c.general.own_files ^= true);
             }
             let snip = cfg.general.smooth_snip.unwrap_or(st.permanent.active);
-            l.toggle(tr("Smooth screenshots"), tr("Win+Shift+S without the Windows notification"), snip,
-                if snip { |c| c.general.smooth_snip = Some(false) } else { |c| c.general.smooth_snip = Some(true) });
+            l.toggle(
+                tr("Smooth screenshots"),
+                tr("Win+Shift+S without the Windows notification"),
+                snip,
+                if snip { |c| c.general.smooth_snip = Some(false) } else { |c| c.general.smooth_snip = Some(true) },
+            );
             let hold = crate::parts::hold_preview().exists();
             l.switch(tr("Hold Space for preview"), tr("Off: press Space again to close"), hold, Act::HoldPreview(!hold));
             l.switch(tr("Open archives here"), tr("Browse ZIP files as folders"), st.own_zip, Act::OwnZip(!st.own_zip));
             if !p.fixed() {
-            l.toggle(tr("Replace Task Manager"), tr("Ctrl+Shift+Esc and Ctrl+Alt+Del open the built-in one"), cfg.general.own_tasks, |c| c.general.own_tasks ^= true);
-            l.toggle(tr("Our menu on the desktop"), tr("A right click and Ctrl+V on the desktop work as in the built-in file manager"), cfg.general.own_desktop, |c| c.general.own_desktop ^= true);
+                l.toggle(tr("Replace Task Manager"), tr("Ctrl+Shift+Esc and Ctrl+Alt+Del open the built-in one"), cfg.general.own_tasks, |c| c.general.own_tasks ^= true);
+                l.toggle(tr("Our menu on the desktop"), tr("A right click and Ctrl+V on the desktop work as in the built-in file manager"), cfg.general.own_desktop, |c| c.general.own_desktop ^= true);
             }
             l.toggle(tr("Step aside for games"), tr("Hide the bar in full-screen games"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
         }
         Page::Look => {
             l.section(tr("Glass"));
             l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Dark") => Theme::Dark, tr("Light") => Theme::Light, tr("Like Windows") => Theme::Auto));
-            l.pick(
-                tr("Background"),
-                "",
-                picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid),
-            );
+            l.pick(tr("Background"), "", picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid));
             if let Some(q) = l.row(tr("Tint"), "", 230.0) {
                 let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
                 l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
@@ -325,11 +326,16 @@ fn rows(l: &mut List, p: Page) {
             if cfg.bar.hide == Hide::Never && cfg.bar.reserve_space {
                 l.gap_slider(tr("Gap between the bar and windows"), cfg.bar.work_area_gap, Slide::WorkAreaGap);
             }
-            l.button(tr("Bar gaps"), "", tr("Reset"), Act::Set(Rc::new(|c| {
-                let defaults = Bar::default();
-                c.bar.edge_gap = defaults.edge_gap;
-                c.bar.work_area_gap = defaults.work_area_gap;
-            })));
+            l.button(
+                tr("Bar gaps"),
+                "",
+                tr("Reset"),
+                Act::Set(Rc::new(|c| {
+                    let defaults = Bar::default();
+                    c.bar.edge_gap = defaults.edge_gap;
+                    c.bar.work_area_gap = defaults.work_area_gap;
+                })),
+            );
             l.section(tr("Islands"));
             l.note(tr("Drag islands along the bar to arrange them."));
             l.note(tr("Hold a file over empty bar space to show the desktop."));
@@ -347,12 +353,13 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("Island order"));
             for (index, &island) in cfg.bar.order.iter().enumerate() {
-                let Some(row) = l.row(island_name(island), "", 82.0) else { continue; };
-                for (offset, glyph, label, step) in [
-                    (70.0, g::UP, tr("Move left"), -1isize),
-                    (32.0, g::DOWN, tr("Move right"), 1isize),
-                ] {
-                    let Some(to) = index.checked_add_signed(step).filter(|&i| i < cfg.bar.order.len()) else { continue; };
+                let Some(row) = l.row(island_name(island), "", 82.0) else {
+                    continue;
+                };
+                for (offset, glyph, label, step) in [(70.0, g::UP, tr("Move left"), -1isize), (32.0, g::DOWN, tr("Move right"), 1isize)] {
+                    let Some(to) = index.checked_add_signed(step).filter(|&i| i < cfg.bar.order.len()) else {
+                        continue;
+                    };
                     let r = rect(row.right() - offset, row.cy() - 15.0, 32.0, 30.0);
                     let neighbor = cfg.bar.order[to];
                     let act = Act::Set(Rc::new(move |c| {
@@ -438,7 +445,12 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Taken over from Windows"));
             l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+N, Win+B, Win+S"), cfg.general.win_key, |c| c.general.win_key ^= true);
             l.toggle("Alt+Tab", tr("Live window switcher; type to filter, Del closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true);
-            l.button(tr("Touchpad window switching"), tr("Advanced gestures: swipe Ctrl+Alt+Tab (Shift to reverse), tap Win+S"), tr("Open touchpad settings"), Act::Url("ms-settings:devices-touchpad".into()));
+            l.button(
+                tr("Touchpad window switching"),
+                tr("Advanced gestures: swipe Ctrl+Alt+Tab (Shift to reverse), tap Win+S"),
+                tr("Open touchpad settings"),
+                Act::Url("ms-settings:devices-touchpad".into()),
+            );
             l.toggle("Alt+Space", tr("Quick search in the middle of the screen, in any program"), cfg.general.find_key, |c| c.general.find_key ^= true);
             l.toggle(tr("Volume keys"), tr("The pill shows the volume instead of the Windows bubble"), cfg.general.media_keys, |c| c.general.media_keys ^= true);
             l.toggle(

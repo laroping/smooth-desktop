@@ -147,6 +147,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
+        Island::Phone => w("Phone"),
         Island::Status | Island::Apps | Island::Tray => None,
     }
 }
@@ -229,9 +230,7 @@ fn room_for_tray(st: &State, ctx: Ctx) -> (Vec<usize>, usize) {
     let mut pins: Vec<_> = pinned_tray(st).collect();
     if st.cfg.bar.all_tray_icons {
         let pinned = pins.clone();
-        pins.extend(st.tray.iter().enumerate().filter_map(|(i, icon)| {
-            (icon.image.is_some() && !icon.of_windows() && !pinned.contains(&i)).then_some(i)
-        }));
+        pins.extend(st.tray.iter().enumerate().filter_map(|(i, icon)| (icon.image.is_some() && !icon.of_windows() && !pinned.contains(&i)).then_some(i)));
     }
     let slots = ((ctx.w * 0.18 / 32.0) as usize).max(2);
     let visible = if pins.len() > slots { slots - 1 } else { pins.len() };
@@ -326,6 +325,39 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.gap(4.0);
             return;
         }
+        Island::Phone => {
+            let n = phone_notes(st).len();
+            f.gap(11.0);
+            if let Some(nl) = &st.nectar {
+                let unread: u32 = nl.feed.iter().map(|i| i.unread).sum();
+                let col = if nl.ringing {
+                    c.warn
+                } else if unread > 0 || n > 0 {
+                    c.accent
+                } else if nl.online {
+                    c.text
+                } else {
+                    c.dim
+                };
+                f.icon(g::PHONE, 15.0, col);
+                if let Some(pct) = nl.battery {
+                    f.gap(6.0);
+                    f.sized(&format!("{pct}%"), "100%", 12.5, 600, if pct <= 15 && !nl.charging { c.bad } else { c.text });
+                } else if unread > 0 || n > 0 {
+                    f.gap(6.0);
+                    f.text(&(unread as usize + n).to_string(), 12.5, 600, c.accent);
+                }
+                f.gap(11.0);
+                return;
+            }
+            f.icon(g::PHONE, 15.0, if n > 0 { c.accent } else { c.text });
+            if n > 0 {
+                f.gap(6.0);
+                f.text(&n.to_string(), 12.5, 600, c.accent);
+            }
+            f.gap(11.0);
+            return;
+        }
         _ => {}
     }
     f.gap(10.0);
@@ -416,6 +448,18 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         _ => {}
     }
     f.gap(14.0);
+}
+
+/// Notifications belonging to Windows Phone Link or NectarLink.
+pub fn phone_notes(st: &State) -> Vec<&smooth_platform::notify::Note> {
+    st.notes
+        .iter()
+        .filter(|n| {
+            let a = n.aumid.to_ascii_lowercase();
+            let app = n.app.to_ascii_lowercase();
+            a.contains("yourphone") || a.contains("phonelink") || a.contains("nectarlink") || app.contains("phone link") || app.contains("phonelink") || app.contains("nectarlink")
+        })
+        .collect()
 }
 
 /// Seconds since 1970 in UTC; the state keeps local time.
