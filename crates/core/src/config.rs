@@ -610,9 +610,9 @@ impl Config {
     /// One bad value must not throw away the whole file, so each section is read on its own.
     pub fn parse(text: &str) -> Config {
         let Ok(mut t) = text.parse::<toml::Table>() else { return Config::default() };
-        // An island that is no more must not cost the order of the others.
+        // Unknown or retired islands must not wipe out the rest of the bar order.
         if let Some(order) = t.get_mut("bar").and_then(|b| b.get_mut("order")).and_then(|o| o.as_array_mut()) {
-            order.retain(|i| i.as_str() != Some("ai"));
+            order.retain(|i| i.clone().try_into::<Island>().is_ok());
         }
         fn section<T: for<'a> Deserialize<'a> + Default + Serialize>(t: &toml::Table, k: &str) -> T {
             let Some(v) = t.get(k) else { return T::default() };
