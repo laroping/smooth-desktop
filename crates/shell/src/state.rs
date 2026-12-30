@@ -139,6 +139,18 @@ pub enum Session {
 /// A change to the settings.
 pub type Change = Rc<dyn Fn(&mut Config)>;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NectarAct {
+    Ring,
+    Session(&'static str),
+    Camera(&'static str),
+    Toggle(&'static str),
+    CycleRinger,
+    SendFile,
+    SendClipboard,
+    OpenApp,
+}
+
 /// What happens when something is clicked.
 #[derive(Clone)]
 pub enum Act {
@@ -198,6 +210,7 @@ pub enum Act {
     Agent(String),
     NoteDismiss(u32),
     NotesClear,
+    PhoneNotesClear,
     CopyCode,
     Day(Date),
     Month,
@@ -246,6 +259,7 @@ pub enum Act {
     Update,
     Quit,
     RestartExplorer,
+    Nectar(NectarAct),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -397,6 +411,7 @@ pub struct State {
     pub todos: Vec<Todo>,
     pub stash: Stash,
     pub screen: ScreenTime,
+    pub nectar: Option<os::nectarlink::Snapshot>,
     pub github: Vec<(Date, u8, u32)>,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
@@ -457,7 +472,11 @@ impl State {
     /// The settings as they count: without Explorer there is nobody else for its work.
     pub fn general(&self) -> smooth_core::config::General {
         let g = self.cfg.general.clone();
-        if self.permanent.active { smooth_core::config::General { replace_taskbar: true, own_files: true, own_tasks: true, own_desktop: false, ..g } } else { g }
+        if self.permanent.active {
+            smooth_core::config::General { replace_taskbar: true, own_files: true, own_tasks: true, own_desktop: false, ..g }
+        } else {
+            g
+        }
     }
     /// What to call the user: the name from the settings, else the one Windows knows.
     pub fn name(&self) -> &str {
@@ -521,6 +540,7 @@ impl State {
             todos: vec![],
             stash: Default::default(),
             screen: Default::default(),
+            nectar: None,
             github: vec![],
             wallpaper: None,
             wallpapers: vec![],

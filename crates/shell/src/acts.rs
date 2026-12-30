@@ -36,7 +36,9 @@ impl App {
             use crate::permanent::{ask, back, Outcome};
             // The way back needs no question, as long as its task is there.
             let result = if !on && back() { Outcome::Done } else { ask(on) };
-            if on && matches!(result, Outcome::Done) { rust_explorer::capture_windows_layout(); }
+            if on && matches!(result, Outcome::Done) {
+                rust_explorer::capture_windows_layout();
+            }
             link.send(crate::jobs::Msg::Permanent(result));
         });
     }
@@ -309,6 +311,12 @@ impl App {
                 self.st.toast = None;
                 self.dirty |= topic::NOTES;
             }
+            Act::PhoneNotesClear => {
+                let ids: Vec<u32> = crate::views::bar::phone_notes(&self.st).into_iter().map(|n| n.id).collect();
+                for id in ids {
+                    self.dismiss(id);
+                }
+            }
             Act::CopyCode => {
                 if let Some(c) = self.st.code.clone() {
                     if self.copy(&c.digits) {
@@ -466,7 +474,10 @@ impl App {
                 let own = self.st.general().own_files;
                 let shot = u.starts_with("ms-screenclip:");
                 let smooth = self.st.general().smooth_snip.unwrap_or(self.st.permanent.active);
-                if shot && smooth { self.later(Tick::Snip, 350); return; }
+                if shot && smooth {
+                    self.later(Tick::Snip, 350);
+                    return;
+                }
                 util::thread("open", move || {
                     if shot {
                         // Our own panel should not be in the picture.
@@ -512,9 +523,13 @@ impl App {
             Act::HoldPreview(on) => {
                 let p = crate::parts::hold_preview();
                 if on {
-                    if let Some(dir) = p.parent() { let _ = std::fs::create_dir_all(dir); }
+                    if let Some(dir) = p.parent() {
+                        let _ = std::fs::create_dir_all(dir);
+                    }
                     let _ = std::fs::write(p, "");
-                } else { let _ = std::fs::remove_file(p); }
+                } else {
+                    let _ = std::fs::remove_file(p);
+                }
                 self.dirty |= topic::VIEW;
             }
             Act::OwnZip(on) => {
@@ -549,6 +564,65 @@ impl App {
                     util::run("explorer.exe", "", false);
                 }
             }),
+            Act::Nectar(a) => self.nectar(a),
+        }
+    }
+
+    fn nectar(&mut self, a: NectarAct) {
+        use smooth_platform::nectarlink::Action;
+        if a == NectarAct::OpenApp {
+            let target = smooth_platform::nectarlink::find_exe().unwrap_or_else(|| "ms-phone:".into());
+            self.expect();
+            self.close(false);
+            util::thread("open-phone", move || {
+                util::open(&target);
+            });
+            return;
+        }
+        let Some(n) = self.st.nectar.clone() else { return };
+        let id = n.device_id.clone();
+        match a {
+            NectarAct::Ring => jobs::nectar_act(&self.link, Action::Ring(id, !n.ringing)),
+            NectarAct::Session(kind) => {
+                let on = match kind {
+                    "screen" => !n.screen,
+                    "webcam" => !n.webcam,
+                    "pc_audio" => !n.pc_audio,
+                    "phone_audio" => !n.phone_audio,
+                    _ => true,
+                };
+                jobs::nectar_act(&self.link, Action::Session(id, kind.into(), on));
+            }
+            NectarAct::Camera(mode) => jobs::nectar_act(&self.link, Action::Camera(id, mode.into())),
+            NectarAct::Toggle(key) => {
+                let on = match key {
+                    "dnd" => !n.dnd.unwrap_or(false),
+                    "flashlight" => !n.flashlight.unwrap_or(false),
+                    _ => true,
+                };
+                jobs::nectar_act(&self.link, Action::Toggle(id, key.into(), on));
+            }
+            NectarAct::CycleRinger => {
+                let next = match n.ringer.as_str() {
+                    "ring" => "vibrate",
+                    "vibrate" => "silent",
+                    _ => "ring",
+                };
+                jobs::nectar_act(&self.link, Action::Ringer(id, next.into()));
+            }
+            NectarAct::SendFile => {
+                self.close(false);
+                jobs::nectar_send_file(&self.link, id);
+            }
+            NectarAct::SendClipboard => {
+                if let Some(clipboard::Clip::Text(text)) = clipboard::read(self.link_host()) {
+                    if !text.is_empty() {
+                        jobs::nectar_act(&self.link, Action::SendClipboard(id, text));
+                        self.say(tr("Sent to phone"), &n.device_name);
+                    }
+                }
+            }
+            NectarAct::OpenApp => {}
         }
     }
 
