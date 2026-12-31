@@ -652,6 +652,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Taken over from Windows"));
             l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+N, Win+B, Win+S"), cfg.general.win_key, |c| c.general.win_key ^= true);
             l.toggle("Alt+Tab", tr("Live window switcher; type to filter, Del closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true);
+            l.toggle(tr("Alt+Tab: this screen only"), tr("Leave out the windows on your other screens"), cfg.general.alt_tab_screen, |c| c.general.alt_tab_screen ^= true);
             let gestures = cfg.general.touchpad_gestures.unwrap_or(st.permanent.active);
             l.toggle(
                 tr("Touchpad gestures"),

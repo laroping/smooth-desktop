@@ -144,6 +144,8 @@ pub struct General {
     pub replace_taskbar: bool,
     pub win_key: bool,
     pub alt_tab: bool,
+    /// The switcher shows only the windows of the screen it is used on.
+    pub alt_tab_screen: bool,
     pub media_keys: bool,
     /// The pill shows the brightness when it changes.
     pub brightness: bool,
@@ -447,6 +449,7 @@ impl Default for General {
             replace_taskbar: true,
             win_key: true,
             alt_tab: true,
+            alt_tab_screen: false,
             media_keys: true,
             brightness: true,
             clips_key: true,
