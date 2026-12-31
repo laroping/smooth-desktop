@@ -457,6 +457,20 @@ impl App {
             Act::Wallpaper(p) => util::thread("set wallpaper", move || {
                 wallpaper::set(&p);
             }),
+            Act::BuiltinWallpaper(i) => {
+                let link = self.link.clone();
+                util::thread("set wallpaper", move || {
+                    if let Some(p) = crate::wallpapers::place(i) {
+                        if wallpaper::set(&p.to_string_lossy()) {
+                            // The picture fills the screen, whatever the one before it did.
+                            winrust_common::wallpaper::set_fit(winrust_common::wallpaper::Fit::Fill);
+                        }
+                    }
+                    // Windows writes the new picture a moment later.
+                    std::thread::sleep(Duration::from_millis(250));
+                    link.send(crate::jobs::Msg::OtherWallpaper);
+                });
+            }
             Act::ScreenDay(d) => {
                 self.st.screen_day = d.clamp(-59, 0);
                 self.dirty |= topic::VIEW | topic::SCREEN;

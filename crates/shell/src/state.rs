@@ -246,6 +246,8 @@ pub enum Act {
     Tray(usize),
     TrayMenu(usize),
     Wallpaper(String),
+    /// One of the pictures that come with Smooth Desktop, by number.
+    BuiltinWallpaper(usize),
     ScreenDay(i64),
     Url(String),
     /// A line as for the Run window, and whether as administrator.
@@ -442,6 +444,8 @@ pub struct State {
     pub phone_link: bool,
     pub github: Vec<(Date, u8, u32)>,
     pub wallpaper: Option<Rc<Bitmap>>,
+    /// The picture file Windows shows on the desktop, when it is one.
+    pub wallpath: Option<String>,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
@@ -586,6 +590,7 @@ impl State {
             phone_link: false,
             github: vec![],
             wallpaper: None,
+            wallpath: None,
             wallpapers: vec![],
             recent: vec![],
             timer: None,

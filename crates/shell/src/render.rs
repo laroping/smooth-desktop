@@ -302,7 +302,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 st.permanent = crate::state::Permanent { on: true, active: true, ..Default::default() };
                 What::Menu(Menu::Bar)
             }
-            Some(("settings", p)) => What::Settings(page(p)?),
+            Some(("settings", p)) => {
+                if p == "look" {
+                    st.wallpath = crate::wallpapers::path(0).map(|p| p.to_string_lossy().into_owned());
+                }
+                What::Settings(page(p)?)
+            }
             Some(("widget", i)) => What::Widget(island(i)?),
             Some(("pill", mode)) => {
                 if mode != "music" {

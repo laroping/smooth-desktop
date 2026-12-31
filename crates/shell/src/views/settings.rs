@@ -279,6 +279,48 @@ impl List<'_, '_, '_> {
         self.ui.right(&format!("{pixels} px"), value, 12.5, 400, self.ui.c.text);
     }
 
+    /// The built-in wallpapers as a grid of pictures. One click puts one on the desktop.
+    fn wallpapers(&mut self) {
+        self.finish_row();
+        if !self.wanted(tr("Wallpaper"), "") {
+            return;
+        }
+        let all = &crate::wallpapers::ALL;
+        let gap = 8.0;
+        let inner = (self.a.w - 2.0 * ROW_PAD).max(0.0);
+        let tile = ((inner - 2.0 * gap) / 3.0).floor().max(40.0);
+        let pic = (tile * 9.0 / 16.0).floor();
+        let step = pic + 4.0 + 18.0 + 10.0;
+        let rows = all.len().div_ceil(3);
+        let h = 12.0 + rows as f32 * step - 10.0 + 12.0;
+        let r = self.a.cut_top(h).inset(0.0, 3.0);
+        if self.dry {
+            return;
+        }
+        if self.viewport.is_some_and(|(top, bottom)| r.y < top || r.bottom() > bottom) {
+            self.ui.p.clip(rect(0.0, 0.0, 0.0, 0.0));
+            self.clipped = true;
+        }
+        let (st, c) = (self.ui.st, self.ui.c);
+        self.ui.p.fill(r, ROW_RADIUS, c.card);
+        let on = st.wallpath.as_deref().and_then(crate::wallpapers::showing);
+        for (i, wp) in all.iter().enumerate() {
+            let x = r.x + ROW_PAD + (i % 3) as f32 * (tile + gap);
+            let y = r.y + 12.0 + (i / 3) as f32 * step;
+            let q = rect(x, y, tile, pic);
+            match st.icon(&format!("wallpaper:{i}")) {
+                Some(b) => self.ui.p.image(&b, q, 10.0, 1.0),
+                None => self.ui.p.fill(q, 10.0, c.track),
+            }
+            let here = on == Some(i);
+            if here {
+                self.ui.p.stroke(q.inset(1.0, 1.0), 10.0, 2.0, c.accent);
+            }
+            self.ui.spot(q, wp.name, 12.0, Act::BuiltinWallpaper(i)).role = Role::Radio(here);
+            self.ui.text(wp.name, rect(x, y + pic + 4.0, tile, 18.0), 12.0, if here { 600 } else { 400 }, if here { c.text } else { c.dim });
+        }
+    }
+
     fn note(&mut self, s: &str) {
         self.finish_row();
         if self.find.is_some() {
@@ -393,6 +435,9 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Restore default settings"), tr("Your pins, folders, name, places and accounts stay"), if st.restoring { tr("Click again to restore") } else { tr("Restore") }, Act::Restore);
         }
         Page::Look => {
+            l.section(tr("Wallpaper"));
+            l.note(tr("Choose a picture for your desktop"));
+            l.wallpapers();
             l.section(tr("Glass"));
             l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Dark") => Theme::Dark, tr("Light") => Theme::Light, tr("Like Windows") => Theme::Auto));
             l.pick(tr("Background"), "", picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid));

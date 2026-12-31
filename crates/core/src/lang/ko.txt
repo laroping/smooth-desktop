@@ -690,3 +690,4 @@ Open Phone Link = Open Phone Link
 Phone Link is running = Phone Link is running
 Phone Link is not running = Phone Link is not running
 Open Phone Link to connect your phone = Open Phone Link to connect your phone
+Choose a picture for your desktop = 바탕 화면에 사용할 그림 선택

@@ -691,3 +691,4 @@ Open Phone Link = Open Phone Link
 Phone Link is running = Phone Link is running
 Phone Link is not running = Phone Link is not running
 Open Phone Link to connect your phone = Open Phone Link to connect your phone
+Choose a picture for your desktop = 選擇一張桌面圖片
