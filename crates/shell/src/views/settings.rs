@@ -403,6 +403,9 @@ fn rows(l: &mut List, p: Page) {
             }
             if !p.fixed() {
                 l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
+                if cfg.general.replace_taskbar {
+                    l.toggle(tr("Auto-hide the Windows taskbar"), tr("It slides away until you point at the screen edge"), cfg.general.taskbar_autohide, |c| c.general.taskbar_autohide ^= true);
+                }
                 l.toggle(tr("Replace Start"), "", cfg.general.win_key, |c| c.general.win_key ^= true);
                 if !cfg.general.replace_taskbar {
                     l.note(tr("The bar is off. To get back here, start Smooth Desktop once more."));

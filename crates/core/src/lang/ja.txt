@@ -708,3 +708,5 @@ They keep the gap on every side of the screen = 画面のすべての側に余�
 Reverse the wheel for volume = 音量のホイール方向を反転
 Scroll down on the bar for louder = バーの上で下に回すと音量が上がります
 Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those. = 言葉の前に「app:」「file:」「folder:」、または「.pdf:」のような拡張子を付けると、その種類だけを検索します。
+Auto-hide the Windows taskbar = Windows タスクバーを自動的に隠す
+It slides away until you point at the screen edge = 画面の端を指すまで隠れます

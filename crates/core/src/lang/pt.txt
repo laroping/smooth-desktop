@@ -709,3 +709,5 @@ They keep the gap on every side of the screen = Elas o mantêm em todos os lados
 Reverse the wheel for volume = Inverter a roda para o volume
 Scroll down on the bar for louder = Rolar para baixo na barra aumenta o volume
 Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those. = Escreva “app:”, “file:”, “folder:” ou uma extensão como “.pdf:” antes das palavras para encontrar só isso.
+Auto-hide the Windows taskbar = Ocultar automaticamente a barra de tarefas do Windows
+It slides away until you point at the screen edge = Ela sai até você apontar para a borda da tela

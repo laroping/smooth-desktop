@@ -706,3 +706,5 @@ They keep the gap on every side of the screen = Drží ji na každé straně obr
 Reverse the wheel for volume = Obrátit kolečko pro hlasitost
 Scroll down on the bar for louder = Posouvání dolů na liště zesiluje
 Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those. = Napište „app:“, „file:“, „folder:“ nebo příponu jako „.pdf:“ před slova a najdou se jen takové.
+Auto-hide the Windows taskbar = Automaticky skrývat hlavní panel Windows
+It slides away until you point at the screen edge = Sklouzne pryč, dokud neukážete na okraj obrazovky

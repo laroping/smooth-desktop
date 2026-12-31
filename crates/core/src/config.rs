@@ -144,6 +144,8 @@ pub struct General {
     pub account_picture: bool,
     pub size: Size,
     pub replace_taskbar: bool,
+    /// The Windows taskbar slides away and comes back when the pointer reaches its screen edge, instead of staying hidden.
+    pub taskbar_autohide: bool,
     pub win_key: bool,
     pub alt_tab: bool,
     pub media_keys: bool,
@@ -461,6 +463,7 @@ impl Default for General {
             account_picture: true,
             size: Size::Normal,
             replace_taskbar: true,
+            taskbar_autohide: false,
             win_key: true,
             alt_tab: true,
             media_keys: true,

@@ -470,7 +470,7 @@ impl App {
         a.power();
         let now = Instant::now();
         // Starting takes more memory than running.
-        a.after(Tick::Trim, 30_000);
+        a.after(Tick::Trim, 60_000);
         jobs::held(&a.link);
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Phone, Tick::Agents, Tick::Look] {
             a.at(t, now);
@@ -669,6 +669,8 @@ impl App {
                     250
                 } else if widget.is_some() {
                     1000
+                } else if util::idle_seconds() > 300 {
+                    8000
                 } else if util::idle_seconds() > 45 {
                     4000
                 } else {
@@ -743,7 +745,7 @@ impl App {
                 let open = self.top_shown().is_some();
                 // Now and then also when nobody looks, so that a panel never opens empty. The load of a
                 // program needs two looks.
-                let old = self.top_at.is_none_or(|t| t.elapsed() > Duration::from_secs(30)) || self.st.cpu.len() < 2;
+                let old = self.top_at.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) || self.st.cpu.len() < 2;
                 if open || old {
                     self.top_at = Some(Instant::now());
                 }
@@ -796,7 +798,7 @@ impl App {
                 self.look_around();
                 crate::goals::front(self.st.active);
                 self.layout();
-                self.after(Tick::Look, 2000);
+                self.after(Tick::Look, if util::idle_seconds() > 45 { 4000 } else { 2000 });
             }
             Tick::Layout => self.layout(),
             Tick::Cover => taskbar::cover_again(),
@@ -918,7 +920,8 @@ impl App {
                     self.dirty |= topic::ALL;
                 }
                 let shown = self.st.cfg.bar.order.contains(&Island::Phone) || connected || self.panel() == Some(&What::Widget(Island::Phone));
-                self.after(Tick::Phone, if shown { 10_000 } else { 30_000 });
+                let idle = util::idle_seconds() > 45;
+                self.after(Tick::Phone, if shown { if idle { 20_000 } else { 10_000 } } else { if idle { 60_000 } else { 30_000 } });
             }
             Tick::Agents if self.st.cfg.alerts.agents != Agents::Off => {
                 let now = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::stamp(&r));
@@ -926,7 +929,7 @@ impl App {
                     self.agents_at = now;
                     jobs::agents(&self.link);
                 }
-                self.after(Tick::Agents, 2000);
+                self.after(Tick::Agents, if util::idle_seconds() > 45 { 5000 } else { 2000 });
             }
             Tick::Agents => {
                 (self.agents_at, self.st.agents) = (None, None);
@@ -1859,7 +1862,7 @@ impl App {
             crate::parts::give_folders();
         }
         if on && g.replace_taskbar {
-            taskbar::hide();
+            taskbar::hide(g.taskbar_autohide);
             self.after(Tick::Cover, 500);
             // Better before there is a tray host of ours in between, but not at any price.
             taskbar::finish(Duration::from_millis(300));
@@ -2820,7 +2823,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            ((g.own_files, g.own_tasks, g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord, g.snip_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
+            ((g.own_files, g.own_tasks, g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord, g.snip_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.taskbar_autohide, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
         };
         if g(&was) != g(&now) {
             self.take_over();

@@ -706,3 +706,5 @@ They keep the gap on every side of the screen = Sie halten ihn zu jeder Seite de
 Reverse the wheel for volume = Mausrad für die Lautstärke umkehren
 Scroll down on the bar for louder = Nach unten scrollen macht auf der Leiste lauter
 Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those. = Schreibe „app:“, „file:“, „folder:“ oder eine Endung wie „.pdf:“ vor die Wörter, um nur solche zu finden.
+Auto-hide the Windows taskbar = Windows-Taskleiste automatisch ausblenden
+It slides away until you point at the screen edge = Sie gleitet weg, bis Sie auf den Bildschirmrand zeigen

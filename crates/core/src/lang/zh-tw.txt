@@ -708,3 +708,5 @@ They keep the gap on every side of the screen = 在螢幕的每一側都保持�
 Reverse the wheel for volume = 反轉音量滾輪方向
 Scroll down on the bar for louder = 在列上向下捲動可提高音量
 Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those. = 在關鍵字前加上「app:」、「file:」、「folder:」或「.pdf:」這樣的副檔名，即可只搜尋這一類。
+Auto-hide the Windows taskbar = 自動隱藏 Windows 工作列
+It slides away until you point at the screen edge = 指向螢幕邊緣前它會滑走

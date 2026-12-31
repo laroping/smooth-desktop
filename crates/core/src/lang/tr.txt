@@ -708,3 +708,5 @@ They keep the gap on every side of the screen = Ekranın her kenarında bu boşl
 Reverse the wheel for volume = Ses için tekerleği ters çevir
 Scroll down on the bar for louder = Çubukta aşağı kaydırmak sesi açar
 Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those. = Yalnızca onları bulmak için sözcüklerin önüne “app:”, “file:”, “folder:” veya “.pdf:” gibi bir uzantı yazın.
+Auto-hide the Windows taskbar = Windows görev çubuğunu otomatik gizle
+It slides away until you point at the screen edge = Ekran kenarını işaret edene kadar kaybolur

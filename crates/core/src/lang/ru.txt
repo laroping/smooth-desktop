@@ -705,3 +705,5 @@ They keep the gap on every side of the screen = Он остаётся с каж�
 Reverse the wheel for volume = Обратное колесо для громкости
 Scroll down on the bar for louder = Прокрутка вниз на панели делает громче
 Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those. = Напишите «app:», «file:», «folder:» или расширение, например «.pdf:», перед словами, чтобы найти только их.
+Auto-hide the Windows taskbar = Автоматически скрывать панель задач Windows
+It slides away until you point at the screen edge = Она уезжает, пока вы не наведёте на край экрана

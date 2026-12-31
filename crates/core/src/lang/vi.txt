@@ -709,3 +709,5 @@ They keep the gap on every side of the screen = Giữ khoảng trống ở mọi
 Reverse the wheel for volume = Đảo chiều con lăn cho âm lượng
 Scroll down on the bar for louder = Cuộn xuống trên thanh để tăng âm lượng
 Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those. = Viết “app:”, “file:”, “folder:” hoặc một đuôi tệp như “.pdf:” trước các từ để chỉ tìm loại đó.
+Auto-hide the Windows taskbar = Tự động ẩn thanh tác vụ Windows
+It slides away until you point at the screen edge = Nó trượt đi cho đến khi bạn chỉ vào mép màn hình
