@@ -76,6 +76,48 @@ pub enum Event {
         title: String,
         body: String,
     },
+    /// A window's badge on the taskbar (`ITaskbarList3::SetOverlayIcon`), such as the unread count of
+    /// Discord. None: taken away.
+    Badge {
+        hwnd: isize,
+        image: Option<std::sync::Arc<Pixels>>,
+    },
+}
+
+/// What programs send to the list of tasks, as far as it matters here.
+const SET_OVERLAY: u32 = WM_USER + 79;
+/// These carry a handle to memory shared with whoever owns the list of tasks, which is us: Explorer
+/// could not read it. It is the thumbnail buttons, tips and clips, and the words for a badge.
+fn ours_alone(m: u32) -> bool {
+    [76, 77, 78, 80, 81, 85, 87].contains(&m.wrapping_sub(WM_USER))
+}
+
+/// The window that programs take for the list of tasks: they find it in `TaskbandHWND`. What they ask
+/// for goes on to Explorer's, so that its taskbar is right when it is back.
+unsafe extern "system" fn tasks(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    unsafe {
+        if m < WM_USER {
+            return DefWindowProcW(h, m, w, l);
+        }
+        if m == SET_OVERLAY {
+            // Now, as the program may destroy its icon as soon as it has the answer.
+            let image = (l.0 != 0).then(|| image::from_hicon(HICON(l.0 as _))).flatten().map(std::sync::Arc::new);
+            let post = HOST.with_borrow(|host| host.as_ref().map(|h| h.post.clone()));
+            if let Some(post) = post {
+                post(Event::Badge { hwnd: w.0 as isize, image });
+            }
+        }
+        if ours_alone(m) {
+            return LRESULT(0);
+        }
+        let real = known_explorer().map(|e| GetPropW(e, w!("TaskbandHWND"))).unwrap_or_default();
+        if real.is_invalid() || real.0 == h.0 as _ {
+            return LRESULT(0);
+        }
+        let mut out = 0usize;
+        SendMessageTimeoutW(HWND(real.0), m, w, l, SMTO_ABORTIFHUNG, 1500, Some(&mut out));
+        LRESULT(out as isize)
+    }
 }
 
 /// One request to add, change or remove an icon, as it travels between processes.
@@ -405,20 +447,6 @@ unsafe fn forward_appbar(w: WPARAM, c: &COPYDATASTRUCT) -> LRESULT {
     LRESULT(out as isize)
 }
 
-/// Programs look on the first taskbar for the window that keeps the list of tasks. Without it `ITaskbarList` refuses to
-/// work at all, which some programs do not survive. Explorer still has one, and a new one whenever it starts again.
-unsafe fn lend_tasks(h: HWND) -> isize {
-    const NAME: PCWSTR = w!("TaskbandHWND");
-    unsafe {
-        let bar = known_explorer();
-        let real = bar.map(|e| GetPropW(e, NAME)).unwrap_or_default();
-        if real != GetPropW(h, NAME) {
-            let _ = if real.is_invalid() { RemovePropW(h, NAME).map(|_| ()) } else { SetPropW(h, NAME, Some(real)) };
-        }
-        bar.map_or(0, id)
-    }
-}
-
 /// `VanguardTrayWindowClass`, `BackgroundModeTrayIconClass` and the like.
 fn for_tray(h: HWND) -> bool {
     let mut name = [0u16; 256];
@@ -584,7 +612,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 LRESULT(0)
             }
             WM_TIMER => {
-                let bar = lend_tasks(h);
+                let bar = known_explorer().map_or(0, id);
                 // Once the programs have had time to answer, and again when Explorer has started again.
                 if EXPLORER.swap(bar, Relaxed) != bar {
                     TURN.store(0, Relaxed);
@@ -654,17 +682,22 @@ pub fn start(post: Post<Event>) {
         };
         let _ = part(w!("TrayNotifyWnd"));
         let alone = crate::shell::active();
+        // Programs look on the first taskbar for the window that keeps the list of tasks. Without it
+        // `ITaskbarList` refuses to work at all, which some programs do not survive.
+        let wc = WNDCLASSW { lpfnWndProc: Some(tasks), hInstance: hi.into(), lpszClassName: w!("MSTaskSwWClass"), ..Default::default() };
+        RegisterClassW(&wc);
+        if let Ok(list) = CreateWindowExW(Default::default(), w!("MSTaskSwWClass"), None, WS_CHILD, 0, 0, 0, 0, Some(h), None, Some(hi.into()), None) {
+            // Programs that run as administrator may set badges too.
+            let _ = ChangeWindowMessageFilterEx(list, SET_OVERLAY, MSGFLT_ALLOW, None);
+            let _ = SetPropW(h, w!("TaskbandHWND"), Some(HANDLE(list.0)));
+        }
         if alone {
-            // And for the list of tasks, which there is no Explorer to lend (`lend_tasks`).
-            if let Ok(tasks) = part(w!("MSTaskSwWClass")) {
-                let _ = SetPropW(h, w!("TaskbandHWND"), Some(HANDLE(tasks.0)));
-            }
             let e = EVENT_OBJECT_DESTROY;
             SetWinEventHook(e, e, None, Some(gone), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         }
         // Programs running as administrator are allowed to talk to us, and so are the ones below.
         let _ = ChangeWindowMessageFilterEx(h, WM_COPYDATA, MSGFLT_ALLOW, None);
-        let bar = if alone { 0 } else { lend_tasks(h) };
+        let bar = if alone { 0 } else { known_explorer().map_or(0, id) };
         HOST.with_borrow_mut(|host| {
             if let Some(host) = host {
                 host.restart.bar = bar;

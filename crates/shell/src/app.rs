@@ -2628,6 +2628,18 @@ impl App {
                     self.dirty |= topic::TRAY;
                 }
             }
+            tray::Event::Badge { hwnd, image } => {
+                match image {
+                    Some(p) => {
+                        self.st.badges.insert(hwnd, Bitmap::new(p.w, p.h, p.bgra.clone()));
+                    }
+                    None if self.st.badges.remove(&hwnd).is_none() => return,
+                    None => {}
+                }
+                // Those of windows that are gone. Ones on another desktop are kept.
+                self.st.badges.retain(|h, _| wins::exists(*h));
+                self.dirty |= topic::APPS;
+            }
             tray::Event::Balloon { hwnd, title, body } => {
                 let exe = self.st.tray.iter().find(|i| i.hwnd == hwnd).and_then(|i| util::process_path(tray::owner_pid(i))).unwrap_or_default();
                 let id = self.st.apps.iter().find(|a| a.target.eq_ignore_ascii_case(&exe)).map_or(exe, |a| a.id.clone());

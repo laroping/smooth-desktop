@@ -762,6 +762,10 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 Some(b) => Drawn::Icon(b, 1.0),
                 None => Drawn::Letter(name),
             };
+            let draw = match ui.st.badge(t) {
+                Some(badge) => Drawn::Badged(Box::new(draw), badge),
+                None => draw,
+            };
             ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: true });
             if !t.windows.is_empty() {
                 let w = if on {

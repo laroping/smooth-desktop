@@ -129,6 +129,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
+        // With a badge on the first open app.
+        "bar-badge" => {
+            if let Some(&w) = st.tasks.iter().find_map(|t| t.windows.first()) {
+                st.badges.insert(w, dot());
+            }
+            return Some(vec![]);
+        }
         "clock" => {
             st.now += 35;
             What::Island(Island::Status)
@@ -328,6 +335,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             _ => return None,
         },
     }])
+}
+
+/// A red dot, as a chat program marks unread messages.
+fn dot() -> Rc<Bitmap> {
+    let mut bgra = Vec::with_capacity(32 * 32 * 4);
+    for y in 0..32 {
+        for x in 0..32 {
+            let inside = (x as f32 - 15.5).hypot(y as f32 - 15.5) <= 15.5;
+            bgra.extend(if inside { [0x42, 0x2f, 0xe5, 0xff] } else { [0; 4] });
+        }
+    }
+    Bitmap::new(32, 32, bgra)
 }
 
 /// Somebody has been copying for a while; the pictures are the ones Windows comes with.
