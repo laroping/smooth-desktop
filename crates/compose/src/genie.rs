@@ -1,8 +1,8 @@
 //! A window that is drawn into the bar, or comes out of it. Windows keeps a live picture of it and lays that there in strips, and its compositor
 //! moves them: it does so with every image of the screen, however many of them there are in a second, on whatever draws the
 //! rest of the desktop. Nothing of it is counted here after the start.
-use crate::thumbs::{border, shared, Tree};
-use smooth_shapes::Rect;
+use crate::thumbs::{border, rounded, shared, Tree};
+use smooth_shapes::{rect, Rect};
 use std::time::Duration;
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -71,13 +71,19 @@ impl Still {
             }
         }
     }
-    pub fn hold(&mut self, source: isize) -> Result<()> {
+    pub fn hold(&mut self, source: isize, corner: f32) -> Result<()> {
         self.drop_it();
         let size = Genie::size(self.win, source).ok_or(Error::empty())?;
         let (x, y) = border(source, size);
         let (to, from) = (RECT { left: 0, top: 0, right: size.0, bottom: size.1 }, RECT { left: x, top: y, right: x + size.0, bottom: y + size.1 });
-        let (visual, id) = picture(&self.tree, self.win, source, to, from)?;
+        let (seen, id) = picture(&self.tree, self.win, source, to, from)?;
+        let visual = unsafe { self.tree.dev.CreateVisual()? };
         unsafe {
+            visual.AddVisual(&seen, false, None)?;
+            if corner > 0.0 {
+                visual.SetBorderMode(DCOMPOSITION_BORDER_MODE_SOFT)?;
+                visual.SetClip(&rounded(&self.tree.dev, rect(0.0, 0.0, size.0 as f32, size.1 as f32), corner)?)?;
+            }
             self.tree.host.AddVisual(&visual, false, None)?;
             self.tree.dev.Commit()?;
         }
@@ -144,8 +150,9 @@ impl Genie {
         }
     }
     /// The picture of `source` lies on `frame`, and is to go to `goal`; both in pixels of `win`. To an `upright` bar it goes in
-    /// columns. One that `comes` is to come from there, and cannot be seen until then.
-    pub fn new(win: isize, source: isize, comes: bool, frame: Rect, goal: (f32, f32), upright: bool) -> Result<Genie> {
+    /// columns. One that `comes` is to come from there, and cannot be seen until then. `corner`: how round the window is. Its picture
+    /// is not, and has something dark there.
+    pub fn new(win: isize, source: isize, comes: bool, frame: Rect, corner: f32, goal: (f32, f32), upright: bool) -> Result<Genie> {
         let (w, h) = Self::size(win, source).ok_or(Error::empty())?;
         let tree = Tree::new(HWND(win as _))?;
         let all = unsafe { tree.dev.CreateVisual()? };
@@ -176,7 +183,18 @@ impl Genie {
                 s.visual.SetBorderMode(DCOMPOSITION_BORDER_MODE_HARD)?;
                 s.visual.SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR)?;
                 s.visual.SetTransform(&s.size)?;
-                s.visual.AddVisual(&picture, false, None)?;
+                if corner > 0.0 && (at < corner || at + deep > long - corner) {
+                    let page = me.tree.dev.CreateVisual()?;
+                    let (x, y) = if upright { (-at, 0.0) } else { (0.0, -at) };
+                    page.SetBorderMode(DCOMPOSITION_BORDER_MODE_SOFT)?;
+                    page.SetClip(&rounded(&me.tree.dev, rect(x, y, frame.w, frame.h), corner)?)?;
+                    // Not every kind of picture takes that.
+                    let _ = picture.SetBorderMode(DCOMPOSITION_BORDER_MODE_HARD);
+                    page.AddVisual(&picture, false, None)?;
+                    s.visual.AddVisual(&page, false, None)?;
+                } else {
+                    s.visual.AddVisual(&picture, false, None)?;
+                }
                 s.visual.SetOffsetX2(frame.x + if upright { at } else { 0.0 })?;
                 s.visual.SetOffsetY2(frame.y + if upright { 0.0 } else { at })?;
                 // Above those before it.

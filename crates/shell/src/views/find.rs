@@ -2,6 +2,7 @@
 //! It finds the same as Start does. There is nothing here until its key is pressed: no window, no timer, no list of its own.
 use crate::state::*;
 use crate::ui::*;
+use super::start::ROWS;
 use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 
@@ -42,10 +43,14 @@ fn group(h: &Hit) -> &'static str {
 /// The results in the order they are shown, by their number: the best one, then the others group by group. The groups come in the
 /// order of their best answers, and nothing moves within one.
 pub fn order(hits: &[Hit]) -> Vec<usize> {
-    let shown = &hits[..hits.len().min(super::start::ROWS)];
-    let mut v: Vec<usize> = (0..shown.len()).collect();
-    let first = |i: usize| shown[1..].iter().position(|h| group(h) == group(&shown[i]));
-    v.get_mut(1..).unwrap_or_default().sort_by_key(|i| first(*i));
+    let mut v: Vec<usize> = (0..hits.len()).collect();
+    let mut groups: Vec<&str> = vec![];
+    for h in hits.iter().skip(1) {
+        if !groups.contains(&group(h)) {
+            groups.push(group(h));
+        }
+    }
+    v.get_mut(1..).unwrap_or_default().sort_by_key(|i| groups.iter().position(|g| *g == group(&hits[*i])));
     v
 }
 /// The one above or below; it stops at both ends.
@@ -71,9 +76,18 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
         return (w, FIELD * k);
     }
     let order = order(&st.results);
-    let heads = (0..order.len()).filter(|n| heading(st, &order, *n).is_some()).count() as f32;
-    let list = if order.is_empty() { 110.0 } else { TOP + (order.len() - 1) as f32 * ROW + heads * HEAD };
+    // Half a line more says that there is more below.
+    let list = match order.len() {
+        0 => 110.0,
+        n if n > ROWS => height(st, &order, ROWS) + ROW / 2.0,
+        n => height(st, &order, n),
+    };
     (w, (FIELD + 1.0 + list + PAD) * k)
+}
+/// How high the first `n` lines are, with what stands above them.
+fn height(st: &State, order: &[usize], n: usize) -> f32 {
+    let heads = (0..n).filter(|n| heading(st, order, *n).is_some()).count() as f32;
+    if n == 0 { 0.0 } else { TOP + (n - 1) as f32 * ROW + heads * HEAD }
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -95,7 +109,16 @@ pub fn draw(ui: &mut Ui) {
     if order.is_empty() {
         return ui.empty(a, g::SEARCH, tr("Nothing found"), st.draft(Field::Search));
     }
-    let mut a = a.inset(PAD * k, 0.0);
+    let more = order.len() > ROWS;
+    if !more {
+        a.cut_bottom(PAD * k);
+    }
+    ui.out.body = Some((a.inset(PAD * k, 0.0), (height(st, &order, order.len()) + if more { PAD } else { 0.0 }) * k));
+}
+pub fn body(ui: &mut Ui) {
+    let (st, c, k) = (ui.st, ui.c, zoom(ui.ctx));
+    let order = order(&st.results);
+    let mut a = ui.p.area();
     for (n, i) in order.iter().enumerate() {
         if let Some(t) = heading(st, &order, n) {
             let r = a.cut_top(HEAD * k);
@@ -112,6 +135,7 @@ fn row(ui: &mut Ui, r: Rect, i: usize, best: bool, k: f32) {
     let (text, dim) = if on { (c.on_accent, c.on_accent.alpha(0.75)) } else { (c.text, c.dim) };
     let q = r.inset(0.0, 1.0);
     if on {
+        ui.out.chosen = Some(q);
         ui.p.fill(q, 10.0 * k, c.accent);
     }
     let s = ui.spot(q, &format!("{}. {}", h.title, h.kind), 10.0 * k, Act::Result(i));
@@ -121,6 +145,9 @@ fn row(ui: &mut Ui, r: Rect, i: usize, best: bool, k: f32) {
         (_, IconRef::File(p)) => Act::Open(What::Menu(Menu::File(p.clone()))),
         _ => Act::None,
     };
+    if !ui.p.sees(q) {
+        return;
+    }
     let side = if best { 32.0 } else { 20.0 } * k;
     let pic = rect(r.x + (MID - PAD) * k - side / 2.0, q.cy() - side / 2.0, side, side);
     match &h.icon {
@@ -155,11 +182,10 @@ mod tests {
         assert!(order(&[]).is_empty());
         assert_eq!(step(&[], 0, true), 0);
         let hits = [hit("a", "App"), hit("b", "Settings"), hit("c", "App"), hit("d", "Folder"), hit("e", "Settings"), hit("f", "File"), hit("g", "Web"), hit("h", "App")];
-        // Only as many as there is room for.
-        assert_eq!(order(&hits), [0, 1, 4, 2, 3, 5, 6]);
+        assert_eq!(order(&hits), [0, 1, 4, 2, 7, 3, 5, 6]);
         // The arrows follow what is seen, and stop at both ends.
         let mut at = 0;
-        for next in [1, 4, 2, 3, 5, 6, 6] {
+        for next in [1, 4, 2, 7, 3, 5, 6, 6] {
             at = step(&hits, at, true);
             assert_eq!(at, next);
         }

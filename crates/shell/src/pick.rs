@@ -13,13 +13,19 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Blocks, so call it on its own thread.
-pub fn file() -> Option<String> {
+pub fn picture() -> Option<String> {
+    file(tr("Picture"), w!("*.png;*.ico;*.jpg;*.jpeg;*.webp;*.bmp"))
+}
+pub fn program() -> Option<String> {
+    file(tr("App"), w!("*.exe"))
+}
+fn file(name: &str, endings: PCWSTR) -> Option<String> {
     unsafe {
         CoUninitialize();
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL).ok()?;
-        let name = HSTRING::from(tr("Picture"));
-        d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: w!("*.png;*.ico;*.jpg;*.jpeg;*.webp;*.bmp") }]).ok()?;
+        let name = HSTRING::from(name);
+        d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: endings }]).ok()?;
         d.Show(None).ok()?;
         d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok().map(smooth_platform::util::take)
     }
@@ -67,7 +73,13 @@ unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
 unsafe extern "system" fn keys(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         if code == HC_ACTION as i32 && (*(l.0 as *const KBDLLHOOKSTRUCT)).vkCode == VK_ESCAPE.0 as u32 {
-            return finish(DROPPED);
+            // Until it is let go: the window that has the keyboard is to hear nothing of it.
+            if matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN) {
+                let _ = STATE.compare_exchange(LOOKING, DROPPED, SeqCst, SeqCst);
+            } else if STATE.load(SeqCst) != LOOKING {
+                PostQuitMessage(0);
+            }
+            return LRESULT(1);
         }
         CallNextHookEx(None, code, w, l)
     }

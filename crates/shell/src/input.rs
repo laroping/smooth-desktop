@@ -34,8 +34,9 @@ pub enum Grab {
         x: f32,
         y: f32,
         drag: Option<String>,
-        /// The pin of Start that it is.
+        /// The pin of Start that it is, or an app from its list or from what was found. Then it is no pin.
         pin: Option<Tile>,
+        app: bool,
         take: Option<u64>,
     },
     /// The slider and its box, and whether it is one of the thick ones.
@@ -48,6 +49,7 @@ pub enum Grab {
         win: isize,
         slot: Slot,
         icon: Option<DragIcon>,
+        tile: Tile,
     },
     /// An app being moved along the bar.
     App(String, isize),
@@ -59,6 +61,8 @@ pub enum Grab {
     Window,
 }
 
+/// As long as the pill shows a volume, and a little more.
+pub const WHEELED: Duration = Duration::from_millis(1800);
 /// Pointer travel that turns a click into a drag.
 const APP_DRAG: f32 = 5.0;
 /// How long an app rests on another one before the folder of the two shows.
@@ -91,6 +95,7 @@ impl App {
             // Letting go ourselves also reports this, perhaps after the next press.
             Ev::Lost if !win::captured() => self.let_go(),
             Ev::Wheel(h, d, x, y) => self.wheel(h, d, x, y),
+            Ev::Pan(h, by, x, y) => self.pan(h, by, x, y),
             Ev::Key(k) => self.key_down(k),
             Ev::Char(c) => self.typed(c),
             Ev::Ime(ime) => self.ime(ime),
@@ -149,15 +154,15 @@ impl App {
                     self.take_out(id, scale);
                 }
             }
-            Grab::Press { win, slot, place, x: px, y: py, pin: Some(pin), button: Button::Left, .. } => {
+            Grab::Press { win, slot, place, x: px, y: py, pin: Some(pin), app, button: Button::Left, .. } => {
                 if *win == h && (x - px).hypot(y - py) > APP_DRAG {
-                    let (slot, place, pin) = (*slot, *place, pin.clone());
+                    let (slot, place, pin, app) = (*slot, *place, pin.clone(), *app);
                     self.hide_tip();
                     self.feel(n, slot, place, None);
                     let icon = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.drag_icon(cx, &pin)).and_then(Result::ok);
                     self.point(n, None);
-                    self.st.pin_drag = Drag::new(&self.st.start_pins(), self.st.start_folder, &pin);
-                    self.grab = Grab::Start { win: h, slot, icon };
+                    self.st.pin_drag = if app { None } else { Drag::new(&self.st.start_pins(), self.st.start_folder, &pin) };
+                    self.grab = Grab::Start { win: h, slot, icon, tile: pin };
                     self.dirty |= topic::SEARCH;
                     self.drag_pin(n, x, y);
                 }
@@ -546,7 +551,7 @@ impl App {
                     from.0.min(to.0) <= rim.0 || from.1.min(to.1) <= rim.1
                 } || win::held(VK_SHIFT)) {
                     None
-                } else { spot.drag.clone() }, pin: if let Act::StartTile(tile) = &spot.act { Some(tile.clone()) } else { None }, take: spot.take }
+                } else { spot.drag.clone() }, pin: self.tile_of(&spot.act), app: !matches!(spot.act, Act::StartTile(_)), take: spot.take }
             }
         };
     }
@@ -610,6 +615,14 @@ impl App {
                 match button {
                     // Done already, when it was pressed.
                     Button::Left if matches!(spot.act, Act::TimerPick(_)) => {}
+                    // Ctrl+click on an app's button mutes that app, or unmutes it.
+                    Button::Left if self.st.cfg.bar.app_volume && win::held(VK_CONTROL) && matches!(slot, Slot::Bar(_)) && matches!(spot.act, Act::App(_)) => {
+                        if let Act::App(id) = spot.act {
+                            if let Some(exe) = self.app_exe(&id, monitor) {
+                                let _ = self.to.audio.send(audio::Cmd::SessionToggleMute(exe));
+                            }
+                        }
+                    }
                     Button::Left => self.act(spot.act, at),
                     Button::Right => {
                         // The menu is about this one, so the card next to the results should be too.
@@ -757,10 +770,35 @@ impl App {
         }
     }
 
+    /// What of Start can be dragged: its pins and folders, and every app in its list or among what was found.
+    fn tile_of(&self, act: &Act) -> Option<Tile> {
+        match act {
+            Act::StartTile(t) => return Some(t.clone()),
+            _ if !matches!(self.panel(), Some(What::Start | What::Find)) => None,
+            Act::Launch(id) => Some(id),
+            Act::Result(i) => match &self.st.results.get(*i)?.act {
+                Act::Launch(id) => Some(id),
+                _ => None,
+            },
+            _ => None,
+        }
+        .map(|id| Tile::App(id.clone()))
+    }
     /// A pin of Start is at that point: the others make room, or become a folder with it.
     fn drag_pin(&mut self, n: usize, x: f32, y: f32) {
-        let Grab::Start { win, slot, icon } = &self.grab else { return };
+        let Grab::Start { win, slot, icon, tile } = &self.grab else { return };
         let screen = &self.screens[n];
+        // An app goes on to the desktop or into a folder, as a shortcut.
+        if let Tile::App(id) = tile {
+            if screen.input == *win && screen.hit(x, y).is_none() && !screen.surface(*slot).is_some_and(|s| s.rect.contains(x, y)) {
+                let (id, scale) = (id.clone(), screen.scale);
+                self.grab = Grab::None;
+                self.cancel(Tick::StartGroup);
+                self.st.pin_drag = None;
+                self.dirty |= topic::SEARCH;
+                return self.take_app(&id, scale);
+            }
+        }
         let Some(s) = screen.surface(*slot).filter(|_| screen.input == *win) else { return };
         if let Some(icon) = icon {
             icon.move_to(x - s.rect.x, y - s.rect.y, screen.scale);
@@ -923,12 +961,26 @@ impl App {
 
     fn wheel(&mut self, h: isize, delta: i32, sx: i32, sy: i32) {
         let Some(n) = self.index(h) else { return };
+        if let Some((id, ..)) = self.wheeled.clone().filter(|w| w.1 == h && (w.2 .0 - sx).abs().max((w.2 .1 - sy).abs()) < 12 && w.3.elapsed() < WHEELED) {
+            self.wheeled = Some((id.clone(), h, (sx, sy), Instant::now()));
+            return self.wheel_over(&id, self.screens[n].m.id, delta);
+        }
         let (x, y) = self.screens[n].desktop_point(sx, sy);
         let Some((slot, place)) = self.screens[n].hit(x, y) else { return };
         if place.and_then(|p| self.screens[n].spot(slot, p))
             .is_some_and(|(spot, _)| matches!(spot.act, Act::Slide(Slide::Tint))) {
             self.set_tint(self.st.cfg.look.tint + 0.0325 * delta as f32 / 120.0);
             return;
+        }
+        // Over an app's button on the bar, the wheel turns that app's own volume, not the master's.
+        if self.st.cfg.bar.app_volume && self.is_island(n, slot) {
+            if let Some(Act::App(id)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(spot, _)| spot.act.clone()) {
+                let monitor = self.screens[n].m.id;
+                self.wheeled = Some((id.clone(), h, (sx, sy), Instant::now()));
+                self.turned = 0;
+                self.wheel_over(&id, monitor, delta);
+                return;
+            }
         }
         // The wheel sets the timer where it points.
         let step = match place.and_then(|p| self.screens[n].spot(slot, p)).map(|s| s.0.act.clone()) {
@@ -958,7 +1010,7 @@ impl App {
             let steps = self.turned / 60;
             if steps != 0 {
                 self.turned -= steps * 60;
-                self.volume(steps);
+                self.volume(self.louder(steps));
             }
             return;
         }
@@ -969,6 +1021,36 @@ impl App {
         self.hover = None;
         self.point(n, Some((x, y)));
         self.point_clip();
+    }
+    /// The wheel over an app's button: that app's own volume, two hundredths for each step, shown in the pill.
+    fn wheel_over(&mut self, id: &str, monitor: isize, delta: i32) {
+        // Fine wheels send many small steps.
+        self.turned += delta;
+        let steps = self.turned / 60;
+        if steps == 0 {
+            return;
+        }
+        self.turned -= steps * 60;
+        let Some(exe) = self.app_exe(id, monitor) else { return };
+        let _ = self.to.audio.send(audio::Cmd::SessionStep(exe, self.louder(steps)));
+    }
+    /// What the wheel over the bar means for a volume.
+    fn louder(&self, steps: i32) -> i32 {
+        if self.st.cfg.bar.wheel_reversed { -steps } else { steps }
+    }
+    /// A list stays under the finger that moves it.
+    fn pan(&mut self, h: isize, by: i32, sx: i32, sy: i32) {
+        let Some(n) = self.index(h) else { return };
+        let (x, y) = self.screens[n].desktop_point(sx, sy);
+        let Some((slot, _)) = self.screens[n].hit(x, y) else { return };
+        self.hide_tip();
+        // There is no pointer that could be on anything.
+        self.point(n, None);
+        let by = by as f32 / self.screens[n].scale;
+        let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
+            let what = s.what.clone();
+            s.page.drag(cx, &what, by)
+        });
     }
     /// Louder or quieter, and show how much.
     pub fn volume(&mut self, steps: i32) {
@@ -981,6 +1063,7 @@ impl App {
     }
     pub fn volume_shown(&mut self) {
         self.st.brightness_hint = None;
+        self.st.louder = None;
         self.st.volume_until = Some(Instant::now() + Duration::from_millis(1500));
         self.dirty |= topic::SOUND | topic::PILL;
     }
@@ -1123,8 +1206,10 @@ impl App {
         match f {
             Field::Search => {
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
+                (self.reveal, self.from_top) = (true, true);
                 self.later(Tick::Files, 40);
                 self.dirty |= topic::SEARCH;
+                self.st.pressed = None;
             }
             Field::Town => self.later(Tick::Towns, 350),
             Field::Filter => self.filter_switcher(),
@@ -1192,16 +1277,17 @@ impl App {
             }
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
-            VK_UP | VK_DOWN if searching && self.focus.is_none() => {
-                let n = self.st.results.len().min(crate::views::start::ROWS);
+            VK_UP | VK_DOWN | VK_PRIOR | VK_NEXT if searching && self.focus.is_none() => {
+                let n = self.st.results.len();
+                let (down, by) = (matches!(k, VK_DOWN | VK_NEXT), if matches!(k, VK_UP | VK_DOWN) { 1 } else { crate::views::start::ROWS - 1 });
                 if self.panel() == Some(&What::Find) {
-                    self.st.selected = crate::views::find::step(&self.st.results, self.st.selected, k == VK_DOWN);
-                    self.dirty |= topic::SEARCH;
+                    self.st.selected = (0..by).fold(self.st.selected, |at, _| crate::views::find::step(&self.st.results, at, down));
                 } else if n > 0 {
                     // It stops at both ends: a key held down would otherwise jump round and round.
-                    self.st.selected = if k == VK_UP { self.st.selected.saturating_sub(1) } else { (self.st.selected + 1).min(n - 1) };
-                    self.dirty |= topic::SEARCH;
+                    self.st.selected = if down { (self.st.selected + by).min(n - 1) } else { self.st.selected.saturating_sub(by) };
                 }
+                self.reveal = true;
+                self.dirty |= topic::SEARCH;
                 return;
             }
             VK_RETURN if self.focus.is_none() => {
@@ -1591,6 +1677,7 @@ impl App {
                 self.open(What::Switcher, Some(self.here()), None);
             }
             Key::Native(k, shift) => self.native(VIRTUAL_KEY(k), shift),
+            Key::Layout => self.after(Tick::Layout, 60),
             Key::SwitchKey(k) => self.switch_key(VIRTUAL_KEY(k)),
             Key::SwitchDone => {
                 let to = self.st.switch.get(self.st.selected).copied();
@@ -1605,6 +1692,7 @@ impl App {
     fn native(&mut self, k: VIRTUAL_KEY, shift: bool) {
         let program = match k {
             VK_L => return util::session::lock(),
+            VK_SPACE => return self.next_layout(shift, true),
             VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT => {
                 let dir = if k == VK_LEFT { -1 } else { (k == VK_RIGHT) as i32 };
                 return wins::snap(wins::foreground(), dir, k == VK_UP);

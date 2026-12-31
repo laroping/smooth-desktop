@@ -49,6 +49,7 @@ thread_local! { static RETRY: std::cell::RefCell<Option<(usize, String, String)>
 
 pub(super) unsafe fn on_create(h: HWND) -> LRESULT {
         ui::set_dpi(GetDpiForWindow(h));
+        if !desk() { split::begin(h); }
         let inst = GetModuleHandleW(ptr::null());
         labels::reload(); // before the pane and the tabs are painted
         // desktop mode has no tab bar / address bar: the null handles are harmless to every SendMessage below
@@ -205,6 +206,7 @@ pub(super) unsafe fn on_ui(h: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
             26 => details::toggle(h), // the toolbar's details pane button
             27 => tab_move((lp as usize) & 0xffff, ((lp as usize) >> 16) & 0xffff), // a tab was dragged to a new place on the bar
             28 => tab_detach(h, lp as usize), // a tab was dragged out of the bar: open it in a new window
+            31 => split::open(h, lp as usize & 0xffff, lp >> 16 & 1 != 0), // a tab was dropped on one side of the folder
             29 => tab_give(h, lp as usize), // a tab was dropped on another explorer window: remove it, or close this window if it was the last
             30 => { if let Some(p) = ui::nav_path(lp as usize).filter(|p| ui::can_open_nav_in_tab(p)) { tab_open(p); } } // middle click on a folder in the left pane: open it in a new tab
             21 => { if let Some(p) = ui::crumb_path(lp as usize) { go(h, p); } } // a part of the path in the address pill

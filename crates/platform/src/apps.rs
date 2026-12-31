@@ -361,20 +361,71 @@ fn steam_icon(app: &str, px: i32) -> Option<Pixels> {
     }
 }
 
-pub fn launch(id: &str, admin: bool) -> bool {
+/// Start an app, on a thread of its own. What Windows says about it if it will not.
+pub fn launch(id: &str, admin: bool) -> Result<()> {
+    unsafe {
+        // Programs may have a part of their own in the starting of files, and most of those want a thread of this kind.
+        CoUninitialize();
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+    }
+    let start = crate::util::start;
     if id.starts_with("steam:") {
-        return crate::util::open(id);
+        return start(id, "", false);
     }
     let direct = id.contains(":\\");
     if admin && !direct {
         // Only a real program can be started as administrator.
         let (target, args) = behind(id);
         if !target.is_empty() {
-            return crate::util::run(&target, &args, true);
+            return start(&target, &args, true);
         }
-        return crate::util::run(&format!("shell:AppsFolder\\{id}"), "", true);
+        return start(&format!("shell:AppsFolder\\{id}"), "", true);
     }
-    crate::util::run(&if direct { id.to_string() } else { format!("shell:AppsFolder\\{id}") }, "", admin)
+    if direct {
+        return start(id, "", admin);
+    }
+    start(&format!("shell:AppsFolder\\{id}"), "", false).or_else(|e| {
+        // The list of apps can be wrong where the program is not.
+        let (target, args) = behind(id);
+        if e.code() == ERROR_CANCELLED.to_hresult() || !Path::new(&target).is_file() { Err(e) } else { start(&target, &args, false) }
+    })
+}
+
+/// A file that starts this app and is called like it, to be copied to where the user wants it. The one before is gone then.
+pub fn write_shortcut(id: &str, name: &str) -> Option<String> {
+    let dir = std::env::temp_dir().join("Smooth Desktop shortcut");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).ok()?;
+    let file = |ending: &str| dir.join(format!("{}.{ending}", file_name(name)));
+    let made = if id.starts_with("steam:") {
+        let icon = reg_text(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath").map(|r| format!("IconFile={}\r\nIconIndex=0\r\n", Path::new(&r).join("steam.exe").to_string_lossy().replace('/', "\\"))).unwrap_or_default();
+        let to = file("url");
+        std::fs::write(&to, format!("[InternetShortcut]\r\nURL={id}\r\n{icon}")).ok()?;
+        to
+    } else if id.to_lowercase().ends_with(".lnk") && id.contains(":\\") {
+        let to = file("lnk");
+        std::fs::copy(id, &to).ok()?;
+        to
+    } else {
+        let to = file("lnk");
+        unsafe {
+            let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+            let list = SHGetIDListFromObject(&item(id).ok()?).ok()?;
+            let set = l.SetIDList(list);
+            CoTaskMemFree(Some(list as _));
+            set.ok()?;
+            l.cast::<IPersistFile>().ok()?.Save(&HSTRING::from(to.as_os_str()), true).ok()?;
+        }
+        to
+    };
+    Some(made.to_string_lossy().into_owned())
+}
+/// A name Windows takes for a file.
+fn file_name(name: &str) -> String {
+    let n: String = name.chars().map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { ' ' } else { c }).collect();
+    let n = n.split_whitespace().collect::<Vec<_>>().join(" ");
+    let n = n.trim_end_matches('.').trim();
+    if n.is_empty() { "App".into() } else { n.chars().take(120).collect() }
 }
 
 /// What is pinned to the Windows taskbar, in its order.
@@ -611,6 +662,28 @@ pub fn watch(post: Post<()>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn an_app_becomes_a_shortcut() {
+        assert_eq!(file_name(r#" A/B: "the game"?. "#), "A B the game");
+        assert_eq!((file_name("???"), file_name("Żółw 2.0")), ("App".to_string(), "Żółw 2.0".to_string()));
+        unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
+        let notepad = crate::util::expand(r"%windir%\notepad.exe");
+        let made = write_shortcut(&notepad, "My: notes").unwrap();
+        assert!(made.ends_with(r"\My notes.lnk"));
+        let l: IShellLinkW = unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }.unwrap();
+        let mut to = [0u16; 260];
+        unsafe {
+            l.cast::<IPersistFile>().unwrap().Load(&HSTRING::from(&made), STGM_READ).unwrap();
+            l.GetPath(&mut to, std::ptr::null_mut(), 0).unwrap();
+        }
+        assert!(crate::util::text(&to).eq_ignore_ascii_case(&notepad));
+        let game = write_shortcut("steam://rungameid/70", "Game").unwrap();
+        assert!(std::fs::read_to_string(&game).unwrap().contains("URL=steam://rungameid/70") && !Path::new(&made).exists());
+        // Every app of the list has a name that can be written.
+        for a in installed().into_iter().filter(|a| !a.id.contains(":\\") || Path::new(&a.id).exists()).take(12) {
+            assert!(write_shortcut(&a.id, &a.name).is_some_and(|f| Path::new(&f).exists()), "{} {}", a.id, a.name);
+        }
+    }
     #[test]
     fn a_shortcut_with_arguments_does_not_own_the_program() {
         let a = |n: &str, t: &str| App { id: n.into(), name: n.into(), target: t.into(), ..Default::default() };

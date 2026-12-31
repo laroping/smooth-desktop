@@ -1,5 +1,45 @@
 # Changes
 
+## 1.0.12
+
+- Esc closes quick search and nothing else: the window below no longer hears it, so a video there stays in full screen. The same goes for panels, for a screenshot and for picking a colour (#67).
+- The panels of memory, processor, disk, network and weather open right above what you clicked and no longer lie over the bar on their way. They are faster, too; with the calm animations they keep the pace they had.
+- Clicked while Start or the controls are open, they open in their right place. They used to stand beside it, because the islands were still pushed apart.
+- Quick search over something in full screen comes alone. The bar used to come along if a small window of another app lay above it.
+- Volume of each app, by scrolling over it on the bar, is on from the start. Where 1.0.11 has already written down that it is off, it stays off (Settings, Bar).
+- The apps on the bar stay under the pointer while the wheel turns the volume of one of them, however wide the pill gets (#71).
+- "Reverse the wheel for volume" (Settings, Bar): scroll down for louder, over an app and over the pill or the clock. Off until you choose it (#74).
+- "Space around maximised windows" (Settings, Bar): they keep the gap to the bar on every other side of the screen, too. They stay maximised, so nothing else about them changes. Off until you choose it (#72).
+- Everything that was found can be reached: the list in Start and in quick search scrolls, with the wheel, a finger, the arrows or Page Down, and holds up to a hundred files instead of eight (#75).
+- Search for one kind only: `app:chrome`, `file:bill`, `folder:music`, or an ending such as `.pdf:bill` and `.exe:chrome`. An ending alone, `.pdf:`, lists the latest (#73).
+
+## 1.0.11
+
+- The panels of memory, processor, disk, network and weather open out of what you clicked and go back into it. In Permanent mode they used to be there at once.
+- The small pictures of the windows of an app appear and go a little more gently.
+- Scroll with a finger: Start, the settings and every other list of the bar and its panels move under it and run on for a moment (#63).
+- The timer in the pill has a button to end it, beside the one that pauses it (#65).
+- Volume of each app: scroll over an app on the bar to change only its own, and Ctrl + click mutes it (Settings, Bar). Off until you choose it (#38, by PSYRJT).
+- Another task manager can open instead of the built-in one, wherever it is asked for: Ctrl+Shift+Esc, Ctrl+Alt+Del and the menus, in Permanent mode too (Settings, General). If it is gone, the built-in one opens (#66, by PSYRJT).
+- Pausing music from quick search: the same line then says that it is paused, and plays it again (#69).
+- An app that does not open says why. Before that a second way to start it is tried (#68).
+- The program is a third smaller.
+
+## 1.0.10
+
+- Two folders side by side in one window of the explorer: drag a tab onto the left or the right half of the folder and let go. Each side has tabs, an address and a view of its own, the line between them can be moved, and tabs and files go from one side to the other. Close the last tab of a side and the other one has the window to itself again (#59).
+- Windows of the explorer open with the animation of Windows. They used to be there at once (#59).
+- Drag an app from Start or from what quick search found to the desktop or into a folder: that makes a shortcut to it, right where you let go. The app stays in Start (#62).
+- The keyboard layout beside the clock, such as ENG or POL. It follows the window you type in, and a click switches to the next one (Settings, Bar). Off until you choose it (#61).
+- Files can be found with Everything, if that program runs: it knows every disk (Settings, Search). Off until you choose it (#54).
+- Win+Space switches the keyboard layout in Permanent mode too.
+- Text in panels is sharp and stands still from the moment it appears. It used to be a little blurred, and to tremble, until the panel had stopped growing.
+- Network in the bar: download and upload one above the other, and beside them a graph with a line for each.
+- "Show the pill only during media playback" (Settings, Bar): it goes when the music stops, the other islands close the gap, and it comes back to its place. Off until you choose it (#64, by AugustoOM).
+- "Use the same style for date and time" (Settings, General): the date is as bold and as bright as the time. Off until you choose it (#64, by AugustoOM).
+- Panels have their colour from the first moment on. In Permanent mode it used to change shortly after they had opened, most of all along the edges.
+- With the genie effect, a program that opens is hidden the moment its window is there, however busy the computer is, and sets out sooner. That holds for programs that move or enlarge their window right after it opens, too. The corners of a window that flies are as round as those of the window itself, and the shadow of the one beneath changes once and softly.
+
 ## 1.0.9
 
 - Typing in a Smooth Explorer folder can filter it again, as before 1.0.6: Settings > General > "Typing in a folder". It jumps to the name if you change nothing (#60).

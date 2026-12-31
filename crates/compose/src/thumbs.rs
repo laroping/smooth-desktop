@@ -22,6 +22,26 @@ pub(crate) fn shared() -> Option<Shared> {
     }
 }
 
+/// Nothing is seen outside of `r`, which has round corners.
+pub(crate) fn rounded(dev: &IDCompositionDesktopDevice, r: Rect, q: f32) -> Result<IDCompositionRectangleClip> {
+    unsafe {
+        let clip = dev.CreateRectangleClip()?;
+        clip.SetLeft2(r.x)?;
+        clip.SetTop2(r.y)?;
+        clip.SetRight2(r.right())?;
+        clip.SetBottom2(r.bottom())?;
+        clip.SetTopLeftRadiusX2(q)?;
+        clip.SetTopLeftRadiusY2(q)?;
+        clip.SetTopRightRadiusX2(q)?;
+        clip.SetTopRightRadiusY2(q)?;
+        clip.SetBottomLeftRadiusX2(q)?;
+        clip.SetBottomLeftRadiusY2(q)?;
+        clip.SetBottomRightRadiusX2(q)?;
+        clip.SetBottomRightRadiusY2(q)?;
+        Ok(clip)
+    }
+}
+
 /// How far inside a window its picture begins. There is a border around most windows that nobody sees, and in what `shared` gives
 /// that is counted, although `size`, that of the picture, is without it. A maximised window hangs over the screen by as much.
 pub(crate) fn border(source: isize, size: (i32, i32)) -> (i32, i32) {
@@ -410,20 +430,7 @@ fn place(t: &Tree, v: &IUnknown, at: Rect, seen: Rect, k: f32, radius: f32) -> R
     unsafe {
         let v: IDCompositionVisual2 = v.cast()?;
         let _ = v.SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR);
-        let clip = t.dev.CreateRectangleClip()?;
-        clip.SetLeft2((seen.x - at.x) / k)?;
-        clip.SetTop2((seen.y - at.y) / k)?;
-        clip.SetRight2((seen.right() - at.x) / k)?;
-        clip.SetBottom2((seen.bottom() - at.y) / k)?;
-        let q = radius / k;
-        clip.SetTopLeftRadiusX2(q)?;
-        clip.SetTopLeftRadiusY2(q)?;
-        clip.SetTopRightRadiusX2(q)?;
-        clip.SetTopRightRadiusY2(q)?;
-        clip.SetBottomLeftRadiusX2(q)?;
-        clip.SetBottomLeftRadiusY2(q)?;
-        clip.SetBottomRightRadiusX2(q)?;
-        clip.SetBottomRightRadiusY2(q)?;
+        let clip = rounded(&t.dev, rect((seen.x - at.x) / k, (seen.y - at.y) / k, seen.w / k, seen.h / k), radius / k)?;
         let page = t.dev.CreateVisual()?;
         page.SetTransform2(&Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: at.x, M32: at.y })?;
         page.SetClip(&clip)?;

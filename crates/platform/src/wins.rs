@@ -783,6 +783,10 @@ pub enum Change {
 
 /// Something was started from the bar, and its window is waited for.
 pub static STARTING: AtomicBool = AtomicBool::new(false);
+/// The same for other threads that listen.
+pub fn is_program(h: isize) -> bool {
+    program(hwnd(h))
+}
 /// The window of a program, and not one of the many small things that programs make of windows.
 fn program(h: HWND) -> bool {
     unsafe {

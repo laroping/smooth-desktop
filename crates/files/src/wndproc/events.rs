@@ -14,7 +14,7 @@ pub(crate) unsafe fn dispatch_loop_key(msg: &MSG, list: HWND) -> bool {
         if matches!(msg.message, WM_KEYDOWN | WM_SYSKEYDOWN) && get(Action::ExplorerQuickLook).matches(current_mods(), msg.wParam as u32) {
             if msg.lParam & (1 << 30) == 0 {
                 if let Some(path) = selected().2.first() {
-                    look::show(GetAncestor(list, GA_ROOT), path);
+                    look::show(split::root(list), path);
                 }
             }
             return true;
@@ -30,7 +30,7 @@ pub(crate) unsafe fn dispatch_loop_key(msg: &MSG, list: HWND) -> bool {
             a.tool() == winrust_common::shortcuts::Tool::Explorer
                 && winrust_common::shortcuts::get(a).matches(winrust_common::shortcuts::MOD_SHIFT, 0x79)
         });
-        let root = GetAncestor(msg.hwnd, GA_ROOT);
+        let root = split::root(msg.hwnd);
         if mods == winrust_common::shortcuts::MOD_SHIFT && shift_f10_free && (msg.hwnd == list || msg.hwnd == root) {
             keyboard_menu(root, list);
             return true;
@@ -38,14 +38,14 @@ pub(crate) unsafe fn dispatch_loop_key(msg: &MSG, list: HWND) -> bool {
     }
     if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN) && msg.hwnd == list {
         let mods = winrust_common::shortcuts::current_mods();
-        if handlers::handle_list_key(GetAncestor(msg.hwnd, GA_ROOT), msg.wParam as u32, mods) {
+        if handlers::handle_list_key(split::root(msg.hwnd), msg.wParam as u32, mods) {
             return true;
         }
         if msg.message == WM_SYSKEYDOWN && !desk() && msg.wParam == 0x26 {
             use winrust_common::shortcuts::{ALL, get, Action, Tool, MOD_ALT};
             let alt_up_free = !ALL.iter().any(|&a| a.tool() == Tool::Explorer && get(a).matches(MOD_ALT, 0x26));
             if !get(Action::ExplorerParent).is_none() && mods == MOD_ALT && alt_up_free {
-                PostMessageW(GetAncestor(msg.hwnd, GA_ROOT), WM_NAV, 4, 0);
+                PostMessageW(split::root(msg.hwnd), WM_NAV, 4, 0);
                 return true;
             }
         }
@@ -68,7 +68,7 @@ pub(crate) unsafe fn dispatch_loop_key(msg: &MSG, list: HWND) -> bool {
         } else {
             0
         };
-        if act != 0 { PostMessageW(GetAncestor(msg.hwnd, GA_ROOT), WM_NAV, act, 0); return true; }
+        if act != 0 { PostMessageW(split::root(msg.hwnd), WM_NAV, act, 0); return true; }
     }
     false
 }

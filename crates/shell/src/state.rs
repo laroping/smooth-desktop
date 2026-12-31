@@ -175,12 +175,16 @@ pub enum Act {
     Uninstall(String),
     HideApp(String),
     ChooseIcon(String),
+    /// Another task manager.
+    ChooseTasks,
     ResetIcon(String),
     CloseApp(String),
     EndTask(String),
     EndProcess(u32),
     Window(isize),
     ShowDesktop,
+    /// Type with the next keyboard layout.
+    NextLayout,
     Folder(os::util::Folder),
     CloseWindow(isize),
     OpenPlayer,
@@ -401,6 +405,10 @@ pub struct State {
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
     pub mixer: bool,
+    /// The app whose own volume was just changed from its button, how loud it is, and whether it is muted.
+    pub louder: Option<(String, f32, bool)>,
+    /// The player that was just paused, or told to play, in the search. Its line stays and offers the opposite.
+    pub pressed: Option<u64>,
     /// Seconds the timer of the home panel would run.
     pub timer_pick: i64,
     pub timer_exact: bool,
@@ -412,6 +420,8 @@ pub struct State {
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
     pub in_use: os::privacy::InUse,
+    /// What is typed with now, if the bar shows it.
+    pub layout: Option<os::layout::Layout>,
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
@@ -557,6 +567,8 @@ impl State {
             levels: Default::default(),
             sound: Default::default(),
             mixer: false,
+            louder: None,
+            pressed: None,
             timer_pick: 600,
             timer_exact: false,
             focus_set: false,
@@ -566,6 +578,7 @@ impl State {
             mode: None,
             plans: vec![],
             in_use: Default::default(),
+            layout: None,
             stats: Default::default(),
             cpu: Default::default(),
             traffic: Default::default(),
@@ -778,6 +791,10 @@ impl State {
     /// Whether the pill of an upright bar lies down over the windows, for something that has to be read.
     pub fn pill_lies(&self) -> bool {
         self.cfg.bar.edge.upright() && self.pill().has_words()
+    }
+    /// Visibility follows playback, independently of what a timer or a notification puts in the pill.
+    pub fn pill_visible(&self) -> bool {
+        !self.cfg.bar.pill_only_playing || self.track.as_ref().is_some_and(|t| t.playing)
     }
     pub fn pill(&self) -> Pill {
         self.pill_of(true)

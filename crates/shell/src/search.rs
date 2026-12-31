@@ -3,6 +3,7 @@ use crate::state::*;
 use crate::ui::g;
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
+use smooth_core::search::Only;
 use smooth_core::{calc, quickadd, search};
 
 /// Pages of Windows settings people look for, with words they might type.
@@ -94,6 +95,45 @@ pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
     h
 }
 
+/// Is this file among them already?
+fn has(v: &[Hit], path: &str) -> bool {
+    v.iter().any(|h| matches!(&h.icon, IconRef::File(p) if p.eq_ignore_ascii_case(path)))
+}
+/// Add the files that are new.
+pub fn join(v: &mut Vec<Hit>, more: impl IntoIterator<Item = Hit>) {
+    for h in more {
+        if !matches!(&h.icon, IconRef::File(p) if has(v, p)) {
+            v.push(h);
+        }
+    }
+}
+/// The programs of apps, for `.exe:chrome`: most of them are where no search for files looks.
+pub fn programs(st: &State, query: &str) -> Vec<Hit> {
+    let (only, q) = search::only(query);
+    if !matches!(only, Only::Ending(_)) {
+        return vec![];
+    }
+    let mut v: Vec<(i32, Hit)> = vec![];
+    for a in st.apps.iter().filter(|a| a.target.contains(":\\")) {
+        let name = a.target.rsplit('\\').next().unwrap_or_default();
+        let score = if q.is_empty() { Some(0) } else { search::score(q, name).max(search::score(q, &a.name)) };
+        if let Some(s) = score.filter(|_| only.fits(&name.to_lowercase(), false) && !v.iter().any(|h| has(std::slice::from_ref(&h.1), &a.target))) {
+            v.push((s, file_hit(&smooth_platform::files::Hit { name: name.into(), path: a.target.clone(), folder: false })));
+        }
+    }
+    v.sort_by_key(|h| -h.0);
+    v.into_iter().map(|h| h.1).collect()
+}
+fn apps(st: &State, q: &str) -> Vec<Hit> {
+    let found = st.apps.iter().filter_map(|a| {
+        let s = if q.is_empty() { 0 } else { search::score(q, &a.name)? };
+        // Something already open or pinned is more likely to be meant.
+        let known = st.tasks.iter().any(|t| t.id == a.id) as i32 * 25;
+        Some(app_hit(st, &a.id, s + known))
+    });
+    found.collect()
+}
+
 /// Everything that can be answered at once. Files arrive later, from `file_hit`.
 pub fn results(st: &State, query: &str) -> Vec<Hit> {
     let q = query.trim();
@@ -107,6 +147,15 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         let (name, dir) = (at.file_name().unwrap_or(at.as_os_str()).to_string_lossy(), at.parent().map(|d| d.to_string_lossy()).unwrap_or_default());
         return vec![hit(&name, &dir, IconRef::Glyph(g::FILE), tr("File"), Act::Url(p.clone()), 58)];
     }
+    match search::only(q) {
+        (Only::All, _) => {}
+        (Only::Apps, q) => {
+            v = apps(st, q);
+            sort(&mut v);
+            return v;
+        }
+        _ => return programs(st, q),
+    }
     if let Some(x) = calc::eval(q, smooth_platform::util::decimal_comma()) {
         let s = calc::show(x);
         v.push(hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace(' ', "")), 1000));
@@ -118,13 +167,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     if let Some((name, url)) = search::shortcut(q) {
         v.push(hit(&format!("{}: {}", name, words[1..].join(" ")), "", IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(url), 950));
     }
-    for a in &st.apps {
-        if let Some(s) = search::score(q, &a.name) {
-            // Something already open or pinned is more likely to be meant.
-            let known = st.tasks.iter().any(|t| t.id == a.id) as i32 * 25;
-            v.push(app_hit(st, &a.id, s + known));
-        }
-    }
+    v.extend(apps(st, q));
     let commands: [(&'static str, char, Act); 12] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
@@ -184,13 +227,21 @@ fn players(st: &State, q: &str) -> Vec<Hit> {
         let app = st.player_name(&p.app);
         let song = now.filter(|_| first).map(|t| if t.artist.is_empty() { t.title.clone() } else { format!("{} – {}", t.title, t.artist) });
         for (can, word, glyph, button) in [
+            // "Pause" was typed for the one that now can play, and the other way round.
             (p.can_play_pause && p.playing, "Pause", g::PAUSE, Button::Pause),
             (p.can_play_pause && !p.playing, "Play", g::PLAY, Button::Play),
             (p.can_next, "Next", g::NEXT, Button::Next),
             (p.can_prev, "Previous", g::PREV, Button::Previous),
         ] {
             let title = format!("{}: {}", tr(word), song.as_ref().unwrap_or(&app));
-            let score = [tr(word), word].iter().flat_map(|w| [search::score(q, w), search::score(q, &format!("{w} {app}"))]).flatten().max();
+            let turned = match button {
+                _ if st.pressed != Some(p.key) => None,
+                Button::Pause => Some("Play"),
+                Button::Play => Some("Pause"),
+                _ => None,
+            };
+            let app = if turned.is_some() && !p.playing { format!("{app} · {}", tr("Paused")) } else { app.clone() };
+            let score = [tr(word), word].into_iter().chain(turned.into_iter().flat_map(|w| [tr(w), w])).collect::<Vec<_>>().iter().flat_map(|w| [search::score(q, w), search::score(q, &format!("{w} {app}"))]).flatten().max();
             if let Some(s) = score.filter(|_| can) {
                 v.push(hit(&title, &app, IconRef::Glyph(glyph), tr("Music"), Act::Media(Cmd::Preview(p.key, button)), s + if first { 60 } else { 45 }));
             }
@@ -206,8 +257,8 @@ pub fn sort(v: &mut [Hit]) {
 /// Recompute search results after the app list changed, keeping file hits that arrived earlier.
 pub fn refresh(st: &State, query: &str, previous: &[Hit]) -> Vec<Hit> {
     let mut v = results(st, query);
-    if !v.is_empty() {
-        v.extend(previous.iter().filter(|h| matches!(h.icon, IconRef::File(_))).cloned());
+    if !v.is_empty() || search::only(query).0 != Only::All {
+        join(&mut v, previous.iter().filter(|h| matches!(h.icon, IconRef::File(_))).cloned());
         sort(&mut v);
     }
     v
@@ -236,6 +287,11 @@ mod tests {
         st.track = Some(smooth_platform::media::Track { app: "Spotify".into(), title: "Song".into(), artist: "Band".into(), cover: None, playing: true, position: 0.0, duration: 0.0, at: std::time::Instant::now(), can_next: true, can_prev: true, can_seek: false, sources: 3 });
         assert_eq!(asked(&st, "pause")[0], (2, Button::Pause), "the one in the pill comes first");
         assert_eq!(results(&st, "pause")[0].title, "Pause: Song – Band");
+        // Paused from here, its line stays and lets it play again.
+        (st.players[1].playing, st.pressed) = (false, Some(2));
+        let first = results(&st, "pause").remove(0);
+        assert!(matches!(first.act, Act::Media(Cmd::Preview(2, Button::Play))), "{}", first.title);
+        assert_eq!((first.title.as_str(), first.sub.as_str()), ("Play: Song – Band", "Spotify · Paused"));
     }
     #[test]
     fn the_obvious_answer_comes_first() {
@@ -303,6 +359,19 @@ mod tests {
         let path = r"C:\Some where\Green Meadow - promo.mp4";
         let v = results(&state(), path);
         assert!(v.len() == 1 && v[0].title == "Green Meadow - promo.mp4" && matches!(&v[0].act, Act::Url(u) if u == path));
+    }
+    #[test]
+    fn only_what_was_asked_for() {
+        let mut st = state();
+        st.apps[0].target = r"C:\Windows\notepad.exe".into();
+        let titles = |q: &str| results(&st, q).into_iter().map(|h| h.title).collect::<Vec<_>>();
+        assert_eq!(titles("app:not"), ["Notion", "Notepad"]);
+        assert_eq!(titles("app:").len(), 4);
+        assert_eq!((titles(".exe:note"), titles(".exe:"), titles(".ico:note")), (vec!["notepad.exe".to_string()], vec!["notepad.exe".to_string()], vec![]));
+        assert!(titles("file:note").is_empty() && titles("folder:").is_empty());
+        // The program is there once, also when the search for files finds it too.
+        let file = |p: &str| file_hit(&smooth_platform::files::Hit { name: "x".into(), path: p.into(), folder: false });
+        assert_eq!(refresh(&st, ".exe:note", &[file(r"c:\windows\NOTEPAD.exe"), file(r"C:\b.exe")]).len(), 2);
     }
     #[test]
     fn the_web_is_always_an_option() {

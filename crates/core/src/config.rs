@@ -161,6 +161,8 @@ pub struct General {
     /// Ctrl+Shift+Esc and Ctrl+Alt+Del open the task manager in here.
     pub smooth_snip: Option<bool>,
     pub own_tasks: bool,
+    /// Another task manager that opens instead of the built-in one. Empty: the built-in one.
+    pub tasks_exe: String,
     /// A right click on the desktop opens the menu in here, and Ctrl+V there copies with us.
     pub own_desktop: bool,
     /// Alt+Space opens the quick search.
@@ -174,6 +176,7 @@ pub struct General {
     pub snip_chord: u16,
     pub clock: Clock,
     pub show_seconds: bool,
+    pub uniform_clock_style: bool,
     pub clock_format: String,
     pub week_starts_monday: bool,
     /// New versions are fetched and put in place without a question.
@@ -284,6 +287,10 @@ pub struct Bar {
     /// Pointing at an app shows its windows, and pointing at one of those shows it as it is.
     pub previews: bool,
     pub peek: bool,
+    /// The wheel over an app on the bar changes the volume of that app, and Ctrl+click mutes it.
+    pub app_volume: bool,
+    /// The wheel over the bar makes it louder downwards.
+    pub wheel_reversed: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
     /// Open panels beside the bar without moving its islands. See `floats`.
@@ -294,10 +301,14 @@ pub struct Bar {
     pub locked_at: BTreeMap<String, f32>,
     /// The pill is no taller than the other islands.
     pub same_height: bool,
+    /// Keep the pill's place in the saved order, but only show it during media playback.
+    pub pill_only_playing: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
     pub work_area_gap: u8,
+    /// Maximised windows keep that gap on every side of the screen, not only to the bar.
+    pub gap_around: bool,
     pub edge_gap: u8,
     /// Screens whose bar lies over windows, by the place of the screen. Missing: `Overlay::Off`.
     pub overlay: BTreeMap<String, Overlay>,
@@ -309,6 +320,8 @@ pub struct Bar {
     pub middle_click_closes: bool,
     pub labels: bool,
     pub battery: BatteryLook,
+    /// The keyboard layout stands beside the clock.
+    pub layout: bool,
     pub disk: DiskShows,
     /// Where islands stand that have been told. See `stand`.
     pub stands: BTreeMap<Island, Stand>,
@@ -399,6 +412,8 @@ pub struct WeatherCfg {
 pub struct SearchCfg {
     pub engine: Engine,
     pub files: bool,
+    /// Ask Everything for them, where it runs.
+    pub everything: bool,
     pub recent: bool,
     /// Every app below the pins in Start; without it the search still finds them.
     pub all_apps: bool,
@@ -456,6 +471,7 @@ impl Default for General {
             typing_filters: false,
             smooth_snip: None,
             own_tasks: true,
+            tasks_exe: String::new(),
             own_desktop: true,
             find_key: true,
             settings_key: 0,
@@ -465,6 +481,7 @@ impl Default for General {
             snip_chord: 0,
             clock: Clock::Auto,
             show_seconds: false,
+            uniform_clock_style: false,
             clock_format: String::new(),
             week_starts_monday: true,
             updates: true,
@@ -562,14 +579,18 @@ impl Default for Bar {
             without: BTreeMap::new(),
             previews: true,
             peek: true,
+            app_volume: true,
+            wheel_reversed: false,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             same_height: false,
+            pill_only_playing: false,
             locked: false,
             locked_at: BTreeMap::new(),
             hide: Hide::Never,
             reserve_space: true,
             work_area_gap: 8,
+            gap_around: false,
             edge_gap: 8,
             overlay: BTreeMap::new(),
             icon_size: 26.0,
@@ -578,6 +599,7 @@ impl Default for Bar {
             middle_click_closes: false,
             labels: true,
             battery: BatteryLook::Classic,
+            layout: false,
             stands: BTreeMap::new(),
             disk: DiskShows::Free,
             pins: None,
@@ -606,7 +628,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
+        Self { engine: Engine::Google, files: true, everything: false, recent: true, all_apps: true, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
     }
 }
 impl Default for Alerts {
@@ -780,10 +802,20 @@ mod tests {
     fn taskbar_clock_defaults_and_round_trip() {
         let mut c = Config::parse("[general]\nclock = 'h12'");
         assert!(!c.general.show_seconds && c.general.clock_format.is_empty());
+        assert!(!c.general.uniform_clock_style);
+        c.general.uniform_clock_style = true;
         c.general.show_seconds = true;
         c.general.clock_format = "d/m | dddd dd mmmm | HH:nn:ss".into();
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert_eq!(saved.general, c.general);
+    }
+    #[test]
+    fn pill_visibility_defaults_to_always_and_remembers_the_choice() {
+        let mut c = Config::parse("[bar]\nlocked = true");
+        assert!(!c.bar.pill_only_playing);
+        c.bar.pill_only_playing = true;
+        let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert_eq!(saved.bar, c.bar);
     }
     #[test]
     fn music_in_the_pill_keeps_the_old_default_and_remembers_the_choice() {

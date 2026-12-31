@@ -58,6 +58,7 @@ const PATIENCE: Duration = Duration::from_secs(2);
 
 fn main() {
     libraries::only_ours();
+    on_panic();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map_or("", |s| s.as_str());
     // Windows starts its shell by the name of the file alone.
@@ -129,6 +130,21 @@ fn main() {
     }
 }
 
+/// A panic would end all of the program at once. When it is not the main thread that has one, only that stands still from then on.
+/// The explorer and the task manager put a hook of their own in this place.
+fn on_panic() {
+    let (main, before) = (std::thread::current().id(), std::panic::take_hook());
+    std::panic::set_hook(Box::new(move |p| {
+        before(p);
+        if std::thread::current().id() == main {
+            std::process::exit(guard::PANIC as i32);
+        }
+        loop {
+            std::thread::park();
+        }
+    }));
+}
+
 fn run(trial: bool) {
     let since = Instant::now();
     while !guard::alone() {
@@ -149,22 +165,19 @@ fn run(trial: bool) {
         std::thread::spawn(install::renamed_autostart);
         guard::start();
     }
-    let before = std::panic::take_hook();
+    let (main, before) = (std::thread::current().id(), std::panic::take_hook());
     std::panic::set_hook(Box::new(move |p| {
         let text = format!("{} {}\n{p}\n{}\n", smooth_core::APP, env!("CARGO_PKG_VERSION"), std::backtrace::Backtrace::force_capture());
         let _ = std::fs::write(util::data_dir().join("crash.txt"), text);
+        if std::thread::current().id() == main {
+            taskbar::give_strips();
+            taskbar::give_back(PATIENCE);
+        }
         before(p);
     }));
-    match std::panic::catch_unwind(|| app::start(how)) {
-        Ok(Ok(())) => {}
-        Ok(Err(e)) => {
-            taskbar::give_back(PATIENCE);
-            install::failed(&e);
-            std::process::exit(1);
-        }
-        Err(_) => {
-            taskbar::give_back(PATIENCE);
-            std::process::exit(guard::PANIC as i32);
-        }
+    if let Err(e) = app::start(how) {
+        taskbar::give_back(PATIENCE);
+        install::failed(&e);
+        std::process::exit(1);
     }
 }

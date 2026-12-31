@@ -4,6 +4,7 @@ use smooth_platform::util::{hwnd, id};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use windows::core::*;
+use winrust_common::touch;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -41,6 +42,8 @@ pub enum Ev {
     /// The mouse was taken away in the middle of a drag.
     Lost,
     Wheel(isize, i32, i32, i32),
+    /// A finger, or its momentum, moves a list by so many pixels. The point is where it was put down.
+    Pan(isize, i32, i32, i32),
     Key(u16),
     Char(char),
     Ime(Ime),
@@ -87,6 +90,9 @@ thread_local! {
     static TEXT_CURSOR: Cell<bool> = const { Cell::new(false) };
     static HIGH: Cell<u16> = const { Cell::new(0) };
     static CALLED: Cell<bool> = const { Cell::new(false) };
+    /// The windows with lists that a finger can move, and where on the desktop those are.
+    static LISTS: RefCell<Vec<(isize, Vec<RECT>)>> = const { RefCell::new(vec![]) };
+    static PUT_DOWN: Cell<(i32, i32)> = const { Cell::new((0, 0)) };
     static WATCHED: Cell<isize> = const { Cell::new(0) };
     static IDS: Cell<[u32; 4]> = const { Cell::new([0; 4]) };
 }
@@ -118,6 +124,18 @@ pub fn next() -> Option<Ev> {
         CALLED.set(false);
     }
     e
+}
+/// Where a finger scrolls in this window. Anywhere else it drags, like a mouse.
+pub fn lists(h: isize, at: Vec<RECT>) {
+    LISTS.with_borrow_mut(|l| {
+        l.retain(|w| w.0 != h);
+        if !at.is_empty() {
+            l.push((h, at));
+        }
+    });
+}
+fn on_list(h: isize, (x, y): (i32, i32)) -> bool {
+    LISTS.with_borrow(|l| l.iter().filter(|w| w.0 == h).flat_map(|w| &w.1).any(|r| (r.left..r.right).contains(&x) && (r.top..r.bottom).contains(&y)))
 }
 /// The pointer over text: a text cursor.
 pub fn text_cursor(on: bool) {
@@ -203,6 +221,22 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             WM_CAPTURECHANGED => push(Ev::Lost),
             WM_MOUSEWHEEL => {
                 push(Ev::Wheel(me, (w.0 >> 16) as i16 as i32, x, y));
+            }
+            // Then on to Windows, which asks for this before every touch.
+            touch::WM_GESTURENOTIFY => {
+                if let Some(at) = touch::began_at(l.0) {
+                    PUT_DOWN.set(at);
+                    if on_list(me, at) { touch::allow_vertical_pan(h.0 as _) } else { touch::refuse_pan(h.0 as _) }
+                }
+            }
+            touch::WM_GESTURE => {
+                if let Some(by) = touch::vertical_pan(h.0 as _, l.0) {
+                    let (x, y) = PUT_DOWN.get();
+                    if by != 0 {
+                        push(Ev::Pan(me, by, x, y));
+                    }
+                    return LRESULT(0);
+                }
             }
             WM_SETCURSOR => {
                 if let Ok(c) = LoadCursorW(None, if TEXT_CURSOR.get() { IDC_IBEAM } else { IDC_ARROW }) {
@@ -807,10 +841,102 @@ mod tests {
 }
 
 
-/// Downsample before reading any pixels back. Only the blurred frame leaves this function.
+/// What the acrylic of Windows makes of the colours behind it: it draws them a part of the way to one lightness, the others
+/// less than those that are far from it. Measured with plain colours, and right to a step or two.
+pub fn as_acrylic(bgra: &mut [u8]) {
+    const PART: f32 = 0.172;
+    const TO: f32 = 36.0;
+    let light = |c: [f32; 3]| 0.11 * c[0] + 0.59 * c[1] + 0.3 * c[2];
+    for p in bgra.chunks_exact_mut(4) {
+        let c = [p[0] as f32, p[1] as f32, p[2] as f32];
+        let by = TO - light(c);
+        let mut to = c.map(|v| v + by);
+        // Back into what a screen can show, without another lightness.
+        let (low, high) = (to[0].min(to[1]).min(to[2]), to[0].max(to[1]).max(to[2]));
+        if low < 0.0 {
+            to = to.map(|v| TO + (v - TO) * TO / (TO - low));
+        }
+        if high > 255.0 {
+            to = to.map(|v| TO + (v - TO) * (255.0 - TO) / (high - TO));
+        }
+        for i in 0..3 {
+            p[i] = (c[i] + (to[i] - c[i]) * PART).round().clamp(0.0, 255.0) as u8;
+        }
+    }
+}
+#[cfg(test)]
+#[test]
+fn acrylic_has_the_colours_it_was_seen_with() {
+    // What is behind it, and what was seen under a panel whose own colour covers a part of it.
+    for (rgb, seen) in [([255, 255, 255], [147, 148, 149]), ([128, 128, 128], [79, 80, 81]), ([32, 32, 32], [26, 28, 29]), ([255, 0, 0], [154, 8, 9]), ([0, 255, 0], [7, 150, 10]), ([0, 0, 255], [7, 9, 170]), ([255, 255, 0], [148, 149, 10]), ([48, 96, 192], [32, 63, 122]), ([192, 96, 48], [116, 62, 35])] {
+        let mut p = [rgb[2], rgb[1], rgb[0], 255];
+        as_acrylic(&mut p);
+        for (i, (got, want)) in [p[2], p[1], p[0]].into_iter().zip(seen).enumerate() {
+            let under = [5.0, 6.0, 7.0][i] + 0.652 * got as f32;
+            assert!((under - want as f32).abs() < 4.0, "{rgb:?}: {under} {want}");
+        }
+    }
+}
+
+/// One pixel of that picture for so many of the screen: with three box passes of `SOFT` it comes closest to the blur of Windows.
+const COARSE: f32 = 6.5;
+pub const SOFT: usize = 4;
+/// What Windows will show in a panel at `at`, in pixels of a screen `wide` pixels wide, made of a small picture of all of that.
+/// Its blur takes in only what is right beneath, and goes on with the outermost colours of that at the edges.
+pub fn behind(screen: &smooth_platform::image::Pixels, wide: i32, at: [f32; 4]) -> smooth_platform::image::Pixels {
+    use smooth_platform::image::Pixels;
+    // A panel swings a little beyond its place.
+    const MORE: usize = 8;
+    let mut all = Pixels { w: screen.w, h: screen.h, bgra: screen.bgra.clone() };
+    let (w, h, k) = (screen.w as usize, screen.h as usize, screen.w as f32 / wide.max(1) as f32);
+    let near = |v: f32, n: usize| ((v * k).round().max(0.0) as usize).min(n);
+    let (l, t, r, b) = (near(at[0], w), near(at[1], h), near(at[0] + at[2], w), near(at[1] + at[3], h));
+    all.blur(SOFT);
+    if l < r && t < b {
+        // As in a mirror.
+        const FAR: usize = 3 * SOFT + MORE;
+        let fold = |i: usize, from: usize, n: usize| { let k = (i as isize - FAR as isize).rem_euclid(2 * n as isize) as usize; from + if k < n { k } else { 2 * n - 1 - k } };
+        let (pw, ph) = (r - l + 2 * FAR, b - t + 2 * FAR);
+        let mut part = Pixels { w: pw as u32, h: ph as u32, bgra: Vec::with_capacity(pw * ph * 4) };
+        for y in 0..ph {
+            for x in 0..pw {
+                part.bgra.extend_from_slice(&screen.bgra[(fold(y, t, b - t) * w + fold(x, l, r - l)) * 4..][..4]);
+            }
+        }
+        part.blur(SOFT);
+        for y in t.saturating_sub(MORE)..(b + MORE).min(h) {
+            for x in l.saturating_sub(MORE)..(r + MORE).min(w) {
+                let from = ((y + FAR - t) * pw + x + FAR - l) * 4;
+                all.bgra[(y * w + x) * 4..][..4].copy_from_slice(&part.bgra[from..][..4]);
+            }
+        }
+    }
+    as_acrylic(&mut all.bgra);
+    all
+}
+#[cfg(test)]
+#[test]
+fn a_finger_scrolls_only_on_lists() {
+    lists(7, vec![RECT { left: -100, top: 10, right: 50, bottom: 60 }]);
+    assert!(on_list(7, (-100, 10)) && on_list(7, (49, 59)));
+    assert!(!on_list(7, (50, 20)) && !on_list(8, (0, 20)));
+    lists(7, vec![]);
+    assert!(!on_list(7, (0, 20)));
+}
+#[cfg(test)]
+#[test]
+fn the_blur_of_a_panel_knows_only_what_is_beneath_it() {
+    // White, but for what the panel lies on: nothing of the white comes in at its edges.
+    let (w, h) = (100usize, 60usize);
+    let bgra = (0..w * h).flat_map(|i| if (20..60).contains(&(i % w)) && (10..40).contains(&(i / w)) { [0, 0, 0, 255] } else { [255; 4] }).collect();
+    let all = behind(&smooth_platform::image::Pixels { w: w as u32, h: h as u32, bgra }, 200, [40.0, 20.0, 80.0, 60.0]);
+    let at = |x: usize, y: usize| all.bgra[(y * w + x) * 4];
+    assert_eq!((at(20, 10), at(59, 39)), (at(40, 25), at(40, 25)));
+    assert!(at(90, 50) > 150);
+}
+/// A small picture of a screen: made small before any of it is read back.
 pub fn panel_background(x: i32, y: i32, width: i32, height: i32) -> Option<smooth_platform::image::Pixels> {
-    // Match the opening blur to the slightly wider native acrylic kernel.
-    let sample = |n: i32| (n as f32 / 8.5).round() as i32;
+    let sample = |n: i32| (n as f32 / COARSE).round() as i32;
     let (w, h) = (sample(width), sample(height));
     if w < 1 || h < 1 { return None; }
     let mut info = BITMAPINFO::default();
@@ -841,8 +967,5 @@ pub fn panel_background(x: i32, y: i32, width: i32, height: i32) -> Option<smoot
         result?
     };
     for pixel in bgra.chunks_exact_mut(4) { pixel[3] = 255; }
-    let mut frame = smooth_platform::image::Pixels { w: w as u32, h: h as u32, bgra };
-    // Three box passes approximate a 21 px Gaussian.
-    frame.blur(2);
-    Some(frame)
+    Some(smooth_platform::image::Pixels { w: w as u32, h: h as u32, bgra })
 }
