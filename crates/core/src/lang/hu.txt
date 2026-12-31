@@ -602,3 +602,5 @@ Account picture = Fiókkép
 Shown in Start instead of the first letter = A Startban jelenik meg a kezdőbetű helyett
 Same width for every song = Azonos szélesség minden számhoz
 Windows fly into the bar when they are minimised = A kis méretűre tett ablakok a sávba repülnek
+Touchpad gestures = Érintőpad-gesztusok
+3-finger & 4-finger swipes and taps for windows, desktop, search and panels = 3 és 4 ujjas csúsztatások és koppintások ablakokhoz, asztalhoz, kereséshez és panelekhez

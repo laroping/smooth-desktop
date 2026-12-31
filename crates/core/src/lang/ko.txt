@@ -603,3 +603,5 @@ Account picture = 계정 사진
 Shown in Start instead of the first letter = 시작에서 첫 글자 대신 표시합니다
 Same width for every song = 모든 곡에 같은 너비 사용
 Windows fly into the bar when they are minimised = 최소화한 창이 바로 빨려 들어갑니다
+Touchpad gestures = 터치패드 제스처
+3-finger & 4-finger swipes and taps for windows, desktop, search and panels = 세 손가락 및 네 손가락 스와이프와 탭으로 창, 바탕 화면, 검색 및 패널 제어

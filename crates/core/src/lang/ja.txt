@@ -604,3 +604,5 @@ Account picture = アカウントの画像
 Shown in Start instead of the first letter = スタートで頭文字の代わりに表示します
 Same width for every song = どの曲でも同じ幅にする
 Windows fly into the bar when they are minimised = 最小化したウィンドウがバーに吸い込まれます
+Touchpad gestures = タッチパッドジェスチャー
+3-finger & 4-finger swipes and taps for windows, desktop, search and panels = 3本・4本指のスワイプとタップでウィンドウ・デスクトップ・検索・パネルを操作

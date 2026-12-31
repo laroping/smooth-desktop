@@ -604,3 +604,5 @@ Account picture = Hesap resmi
 Shown in Start instead of the first letter = Başlat'ta ilk harf yerine gösterilir
 Same width for every song = Her şarkı için aynı genişlik
 Windows fly into the bar when they are minimised = Simge durumuna küçültülen pencereler çubuğa uçar
+Touchpad gestures = Dokunmatik yüzey hareketleri
+3-finger & 4-finger swipes and taps for windows, desktop, search and panels = Pencereler, masaüstü, arama ve paneller için 3 ve 4 parmakla kaydırma ve dokunma

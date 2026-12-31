@@ -1123,6 +1123,58 @@ impl App {
 
     // Keys pressed anywhere, from the hook.
 
+    pub fn gesture(&mut self, g: smooth_core::gesture::Gesture) {
+        use smooth_core::gesture::{Dir, Gesture};
+        match g {
+            Gesture::Swipe(3, Dir::Up) => {
+                if self.panel() == Some(&What::Switcher) {
+                    self.end_switch(true);
+                } else {
+                    self.windows();
+                    self.switch_all = self.st.wins.iter().map(|w| w.hwnd).collect();
+                    self.st.switch = self.switch_all.clone();
+                    self.st.selected = usize::from(self.st.switch.len() > 1);
+                    self.st.drafts.remove(&Field::Filter);
+                    if !self.switch_all.is_empty() {
+                        self.open(What::Switcher, Some(self.here()), None);
+                    }
+                }
+            }
+            Gesture::Swipe(3, Dir::Down) => {
+                if self.shown.panel.is_some() {
+                    self.close(true);
+                } else {
+                    self.show_desktop();
+                }
+            }
+            Gesture::Swipe(3, Dir::Left | Dir::Right) => {
+                let back = matches!(g, Gesture::Swipe(3, Dir::Left));
+                if self.panel() == Some(&What::Switcher) {
+                    self.choose(if back { -1 } else { 1 });
+                } else {
+                    self.windows();
+                    let list: Vec<isize> = self.st.wins.iter().filter(|w| !w.minimized).map(|w| w.hwnd).collect();
+                    if list.len() > 1 {
+                        let cur = wins::root_owner(wins::foreground());
+                        let pos = list.iter().position(|&h| h == cur).unwrap_or(0);
+                        let next = if back { (pos + list.len() - 1) % list.len() } else { (pos + 1) % list.len() };
+                        wins::activate(list[next]);
+                    }
+                }
+            }
+            Gesture::Tap(3) => {
+                let target = if self.st.cfg.general.find_key { keys::Key::Find } else { keys::Key::Search };
+                self.key(target);
+            }
+            Gesture::Swipe(4, Dir::Up) => self.key(keys::Key::Win),
+            Gesture::Swipe(4, Dir::Down) => self.key(keys::Key::Quick),
+            Gesture::Swipe(4, Dir::Left) => util::switch_desktop(true),
+            Gesture::Swipe(4, Dir::Right) => util::switch_desktop(false),
+            Gesture::Tap(4) => self.key(keys::Key::Notifications),
+            _ => {}
+        }
+    }
+
     pub fn key(&mut self, k: keys::Key) {
         use keys::Key;
         let toggle = |a: &mut App, w: What, any: bool| {

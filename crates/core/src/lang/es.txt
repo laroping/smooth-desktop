@@ -604,3 +604,5 @@ Account picture = Imagen de la cuenta
 Shown in Start instead of the first letter = Se muestra en Inicio en lugar de la inicial
 Same width for every song = Mismo ancho para todas las canciones
 Windows fly into the bar when they are minimised = Las ventanas vuelan a la barra al minimizarlas
+Touchpad gestures = Gestos del panel táctil
+3-finger & 4-finger swipes and taps for windows, desktop, search and panels = Deslizamientos y toques con 3 y 4 dedos para ventanas, escritorio, búsqueda y paneles

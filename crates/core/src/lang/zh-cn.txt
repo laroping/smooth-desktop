@@ -604,3 +604,5 @@ Account picture = 帐户头像
 Shown in Start instead of the first letter = 在“开始”中代替首字母显示
 Same width for every song = 每首歌曲使用相同宽度
 Windows fly into the bar when they are minimised = 最小化的窗口会飞入任务栏
+Touchpad gestures = 触控板手势
+3-finger & 4-finger swipes and taps for windows, desktop, search and panels = 三指和四指滑动与轻点以切换窗口、桌面、搜索和面板

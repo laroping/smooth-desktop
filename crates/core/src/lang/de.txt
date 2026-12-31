@@ -602,3 +602,5 @@ Account picture = Kontobild
 Shown in Start instead of the first letter = Wird in Start statt des ersten Buchstabens angezeigt
 Same width for every song = Gleiche Breite für jeden Titel
 Windows fly into the bar when they are minimised = Fenster fliegen beim Minimieren in die Leiste
+Touchpad gestures = Touchpad-Gesten
+3-finger & 4-finger swipes and taps for windows, desktop, search and panels = 3- und 4-Finger-Wischen und Tippen für Fenster, Desktop, Suche und Menüs

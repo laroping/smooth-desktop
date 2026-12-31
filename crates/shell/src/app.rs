@@ -1128,6 +1128,7 @@ impl App {
         let st = &mut self.st;
         match m {
             Msg::Key(k) => self.key(k),
+            Msg::Gesture(g) => self.gesture(g),
             Msg::Players(players) => {
                 st.players = players;
                 self.dirty |= topic::PLAYERS;
@@ -1555,6 +1556,7 @@ impl App {
             if self.failed == GIVE_BACK && !self.run.trial {
                 // Nothing to show, so nobody should have to do without the real one.
                 keys::stop();
+                os::touchpad::stop();
                 tray::stop();
                 if shell::active() {
                     // There is no other one here. Whoever started us sees to it that Explorer comes back.
@@ -1608,6 +1610,13 @@ impl App {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
+        }
+        let gestures = on && g.touchpad_gestures;
+        os::touchpad::ENABLED.store(gestures, Relaxed);
+        if gestures {
+            os::touchpad::start(self.link.post(Msg::Gesture));
+        } else {
+            os::touchpad::stop();
         }
     }
     /// Hide the taskbar, take the keys: whatever the settings say.
@@ -2498,7 +2507,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            ((g.own_files, g.own_tasks, g.own_desktop, g.smooth_snip, g.settings_key), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
+            ((g.own_files, g.own_tasks, g.own_desktop, g.smooth_snip, g.settings_key, g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
         };
         if g(&was) != g(&now) {
             self.take_over();
@@ -2583,6 +2592,7 @@ impl App {
         self.save();
         audio::stop_listening();
         keys::stop();
+        os::touchpad::stop();
         tray::stop();
         self.screens.clear();
         if !self.run.trial && !self.st.permanent.active {

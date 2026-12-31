@@ -601,3 +601,5 @@ Account picture = Фото учётной записи
 Shown in Start instead of the first letter = Показывается в меню «Пуск» вместо первой буквы
 Same width for every song = Одинаковая ширина для каждой песни
 Windows fly into the bar when they are minimised = Свёрнутые окна улетают в панель
+Touchpad gestures = Жесты тачпада
+3-finger & 4-finger swipes and taps for windows, desktop, search and panels = Свайпы и касания 3 и 4 пальцами для окон, рабочего стола, поиска и панелей

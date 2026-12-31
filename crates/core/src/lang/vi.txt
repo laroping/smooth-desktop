@@ -605,3 +605,5 @@ Account picture = Ảnh tài khoản
 Shown in Start instead of the first letter = Hiển thị trong Start thay cho chữ cái đầu
 Same width for every song = Cùng độ rộng cho mọi bài hát
 Windows fly into the bar when they are minimised = Cửa sổ bay vào thanh khi được thu nhỏ
+Touchpad gestures = Cử chỉ bàn di chuột
+3-finger & 4-finger swipes and taps for windows, desktop, search and panels = Vuốt và chạm 3 và 4 ngón tay cho cửa sổ, màn hình nền, tìm kiếm và bảng điều khiển
