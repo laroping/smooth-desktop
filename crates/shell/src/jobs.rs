@@ -77,7 +77,6 @@ pub enum Msg {
     Towns(Vec<Town>),
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
-    Nectar(Option<os::nectarlink::Snapshot>),
     /// The threads of T3 Code, if they could be read.
     Agents(Option<Vec<Agent>>),
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
@@ -481,36 +480,6 @@ pub fn choose_icon(link: &Link, id: String) {
     thread("icon", move || {
         if let Some(p) = crate::pick::file() {
             link.send(Msg::ChosenIcon(id, p));
-        }
-    });
-}
-
-/// Read live phone status from NectarLink (auto-discovered via its Local API).
-pub fn phone(link: &Link) {
-    let link = link.clone();
-    thread("phone", move || {
-        link.send(Msg::Nectar(os::nectarlink::poll()));
-    });
-}
-
-/// Send an action to NectarLink's Local API and refresh its state right away.
-pub fn nectar_act(link: &Link, action: os::nectarlink::Action) {
-    let link = link.clone();
-    thread("nectar", move || {
-        let _ = os::nectarlink::act(action);
-        std::thread::sleep(Duration::from_millis(250));
-        link.send(Msg::Nectar(os::nectarlink::poll()));
-    });
-}
-
-/// Pick a file and send it to the phone via NectarLink's Local API.
-pub fn nectar_send_file(link: &Link, device_id: String) {
-    let link = link.clone();
-    thread("nectar-file", move || {
-        if let Some(path) = crate::pick::any_file() {
-            let _ = os::nectarlink::act(os::nectarlink::Action::SendFiles(device_id, vec![path]));
-            std::thread::sleep(Duration::from_millis(250));
-            link.send(Msg::Nectar(os::nectarlink::poll()));
         }
     });
 }

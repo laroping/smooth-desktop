@@ -518,33 +518,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         Island::Phone => {
             let n = phone_notes(st).len();
+            let col = if n > 0 { c.accent } else if st.phone_link { c.good } else { c.dim };
             f.gap(11.0);
-            if let Some(nl) = &st.nectar {
-                let unread: u32 = nl.feed.iter().map(|i| i.unread).sum();
-                let col = if nl.ringing {
-                    c.warn
-                } else if unread > 0 || n > 0 {
-                    c.accent
-                } else if nl.online {
-                    c.text
-                } else {
-                    c.dim
-                };
-                f.icon(g::PHONE, 15.0, col);
-                if let Some(pct) = nl.battery {
-                    f.gap(6.0);
-                    f.sized(&format!("{pct}%"), "100%", 12.5, 600, if pct <= 15 && !nl.charging { c.bad } else { c.text });
-                } else if unread > 0 || n > 0 {
-                    f.gap(6.0);
-                    f.text(&(unread as usize + n).to_string(), 12.5, 600, c.accent);
-                }
-                f.gap(11.0);
-                return;
-            }
-            f.icon(g::PHONE, 15.0, if n > 0 { c.accent } else { c.text });
+            f.icon(g::PHONE, 15.0, col);
             if n > 0 {
                 f.gap(6.0);
-                f.text(&n.to_string(), 12.5, 600, c.accent);
+                f.sized(&n.to_string(), "99", 12.5, 600, c.accent);
             }
             f.gap(11.0);
             return;
@@ -716,14 +695,14 @@ fn meter_down(f: &mut Flow, st: &State, i: Island, day: Date) {
     }
 }
 
-/// Notifications belonging to Windows Phone Link or NectarLink.
+/// Notifications belonging to Windows Phone Link.
 pub fn phone_notes(st: &State) -> Vec<&smooth_platform::notify::Note> {
     st.notes
         .iter()
         .filter(|n| {
             let a = n.aumid.to_ascii_lowercase();
             let app = n.app.to_ascii_lowercase();
-            a.contains("yourphone") || a.contains("phonelink") || a.contains("nectarlink") || app.contains("phone link") || app.contains("phonelink") || app.contains("nectarlink")
+            a.contains("yourphone") || a.contains("phonelink") || a.contains("phoneexperience") || app.contains("phone link") || app.contains("phonelink")
         })
         .collect()
 }

@@ -151,18 +151,6 @@ pub enum Session {
 /// A change to the settings.
 pub type Change = Rc<dyn Fn(&mut Config)>;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum NectarAct {
-    Ring,
-    Session(&'static str),
-    Camera(&'static str),
-    Toggle(&'static str),
-    CycleRinger,
-    SendFile,
-    SendClipboard,
-    OpenApp,
-}
-
 /// What happens when something is clicked.
 #[derive(Clone)]
 pub enum Act {
@@ -287,7 +275,6 @@ pub enum Act {
     Update,
     Quit,
     RestartExplorer,
-    Nectar(NectarAct),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -451,7 +438,8 @@ pub struct State {
     pub todos: Vec<Todo>,
     pub stash: Stash,
     pub screen: ScreenTime,
-    pub nectar: Option<os::nectarlink::Snapshot>,
+    /// Windows Phone Link is running: the phone island comes out by itself.
+    pub phone_link: bool,
     pub github: Vec<(Date, u8, u32)>,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
@@ -595,7 +583,7 @@ impl State {
             todos: vec![],
             stash: Default::default(),
             screen: Default::default(),
-            nectar: None,
+            phone_link: false,
             github: vec![],
             wallpaper: None,
             wallpapers: vec![],
@@ -723,6 +711,18 @@ impl State {
         // The screen it was on may have been unplugged.
         let nowhere = i.fixed() && !self.places.iter().any(on);
         self.places.iter().find(|p| p.0 == monitor).is_none_or(on) || nowhere && self.places[0].0 == monitor
+    }
+    /// Whether a phone is connected: Windows Phone Link is running, or phone notifications are here.
+    pub fn phone_on(&self) -> bool {
+        self.phone_link || !crate::views::bar::phone_notes(self).is_empty()
+    }
+    /// The islands of the bar, with the phone at the end when it is connected and was not put there by hand.
+    pub fn line(&self) -> Vec<smooth_core::config::Island> {
+        let mut v = self.cfg.bar.in_line();
+        if !self.cfg.bar.order.contains(&smooth_core::config::Island::Phone) && self.phone_on() {
+            v.push(smooth_core::config::Island::Phone);
+        }
+        v
     }
     /// What an icon of the tray is called in `Bar::tray_order`. Two of the same program have the same key.
     pub fn tray_key(&self, i: usize) -> String {

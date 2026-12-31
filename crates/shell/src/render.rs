@@ -6,7 +6,8 @@ use crate::{layout, views};
 use smooth_compose::{Bitmap, Gfx, Painter};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{rgb, Color, Palette};
-use smooth_core::config::{Agents, Config, Edge, Island};
+use smooth_core::config::{Agents, Config, Edge, Island, Overlay};
+use smooth_core::layout::Seat;
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
@@ -64,6 +65,10 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         smooth_compose::painter::set_corners(st.cfg.look.corners / 100.0);
         st.cfg.bar.battery = if has("ring") { smooth_core::config::BatteryLook::Ring } else if has("rounded") { smooth_core::config::BatteryLook::Rounded } else { Default::default() };
+        if let Some(mode) = val("overlay") {
+            let mode = if mode == "transparent" { Overlay::Transparent } else { Overlay::Translucent };
+            st.cfg.bar.overlay.insert("0,0".into(), mode);
+        }
         let name = args.first().map_or("bar", |s| s.as_str());
         if name=="snip" {
             let (w,h)=((368.*scale).round() as u32,(76.*scale).round() as u32);
@@ -115,6 +120,15 @@ pub fn run(args: &[String]) -> Result<()> {
 fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let page = |s: &str| Page::ALL.into_iter().find(|p| format!("{p:?}").to_lowercase() == s);
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
+    if matches!(name, "bar-phone" | "widget-phone") {
+        st.phone_link = true;
+        st.notes.push(os::notify::Note { id: 3, app: "Phone Link".into(), aumid: "Microsoft.YourPhone_8wekyb3d8bbwe!App".into(), title: "Rafał".into(), body: "On my way.".into(), at: os::util::now(), face: None, click: None });
+        st.notes.push(os::notify::Note { id: 4, app: "Phone Link".into(), aumid: "Microsoft.YourPhone_8wekyb3d8bbwe!App".into(), title: "Mum".into(), body: "Call me when you can.".into(), at: os::util::now() - 300, face: None, click: None });
+    }
+    if name == "bar-phone" {
+        // Not in the bar by hand: it comes by itself while the phone is connected.
+        return Some(vec![]);
+    }
     Some(vec![match name {
         "bar" => return Some(vec![]),
         "clock" => {
@@ -538,6 +552,21 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
         }
         match list.first() {
             None => {
+                let overlay = st.cfg.bar.over("0,0");
+                let off = (if st.cfg.bar.edge == Edge::Right { w - ctx.w } else { 0.0 }, if st.cfg.bar.edge == Edge::Bottom { h - ctx.h } else { 0.0 });
+                if overlay != Overlay::Off {
+                    // A window behind the bar, to show what lies under it.
+                    let win = rect(60.0, 0.0, w - 120.0, ctx.h - 20.0).offset(off.0, off.1);
+                    let col = if st.pal.dark { rgb(0x222631) } else { rgb(0xf1f2f5) };
+                    p.fill(win, 12.0, col);
+                    p.stroke(win, 12.0, 1.0, if st.pal.dark { Color::WHITE.alpha(0.10) } else { Color::BLACK.alpha(0.12) });
+                }
+                if overlay == Overlay::Translucent {
+                    let screen = (ctx.w, ctx.h);
+                    let r = st.cfg.bar.edge.place(screen, Seat { at: 0.0, len: st.cfg.bar.edge.turn(screen).0, off: 0.0, deep: layout::bar_depth(st) }).offset(off.0, off.1);
+                    p.fill_gradient(r, 0.0, &[(0.0, st.pal.solid.alpha(0.88)), (1.0, st.pal.solid.alpha(0.84))], st.cfg.bar.edge.upright());
+                    p.stroke(r, 0.0, 1.0, st.pal.rim);
+                }
                 let all = layout::islands(st, sh, &mut ctx, None);
                 for (i, r) in all {
                     let r = r.offset(if st.cfg.bar.edge == Edge::Right { w - ctx.w } else { 0.0 }, if st.cfg.bar.edge == Edge::Bottom { h - ctx.h } else { 0.0 });
@@ -681,6 +710,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.wifi_ask = Some("Library".into());
     st.battery = Some(os::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: Some(312) });
     st.screens = vec![os::power::Screen { monitor: 1, level: 0.7 }];
+    st.places = vec![(1, "0,0".into())];
     st.mode = Some(os::power::Mode::Balanced);
     st.plans = vec![os::power::Plan { id: 1, name: "Balanced".into(), active: true }, os::power::Plan { id: 2, name: "High performance".into(), active: false }];
     const GB: u64 = 1 << 30;

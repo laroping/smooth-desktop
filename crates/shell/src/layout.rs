@@ -23,7 +23,7 @@ pub fn reserved_depth(st: &State) -> f32 {
 /// `grown`: an island that has turned into a panel of that size; the others make room for it. On an upright bar they go
 /// from top to bottom.
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
-    let mut order = st.cfg.bar.in_line();
+    let mut order = st.line();
     order.retain(|i| st.shows_on(ctx.monitor, *i));
     let order = &order;
     let edge = st.cfg.bar.edge;
@@ -175,6 +175,17 @@ mod tests {
     }
     fn shared() -> Shared {
         Gfx::fonts().unwrap()
+    }
+    #[test]
+    fn the_phone_island_comes_out_by_itself() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        assert!(!islands(&st, &sh, &mut ctx, None).iter().any(|p| p.0 == Island::Phone));
+        st.phone_link = true;
+        assert!(islands(&st, &sh, &mut ctx, None).iter().any(|p| p.0 == Island::Phone));
+        st.phone_link = false;
+        st.cfg.bar.order.push(Island::Phone);
+        assert!(islands(&st, &sh, &mut ctx, None).iter().any(|p| p.0 == Island::Phone), "chosen by hand it stays");
     }
     #[test]
     fn all_islands_can_have_one_height() {

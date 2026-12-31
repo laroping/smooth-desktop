@@ -590,65 +590,6 @@ impl App {
                     util::run("explorer.exe", "", false);
                 }
             }),
-            Act::Nectar(a) => self.nectar(a),
-        }
-    }
-
-    fn nectar(&mut self, a: NectarAct) {
-        use smooth_platform::nectarlink::Action;
-        if a == NectarAct::OpenApp {
-            let target = smooth_platform::nectarlink::find_exe().unwrap_or_else(|| "ms-phone:".into());
-            self.expect();
-            self.close(false);
-            util::thread("open-phone", move || {
-                util::open(&target);
-            });
-            return;
-        }
-        let Some(n) = self.st.nectar.clone() else { return };
-        let id = n.device_id.clone();
-        match a {
-            NectarAct::Ring => jobs::nectar_act(&self.link, Action::Ring(id, !n.ringing)),
-            NectarAct::Session(kind) => {
-                let on = match kind {
-                    "screen" => !n.screen,
-                    "webcam" => !n.webcam,
-                    "pc_audio" => !n.pc_audio,
-                    "phone_audio" => !n.phone_audio,
-                    _ => true,
-                };
-                jobs::nectar_act(&self.link, Action::Session(id, kind.into(), on));
-            }
-            NectarAct::Camera(mode) => jobs::nectar_act(&self.link, Action::Camera(id, mode.into())),
-            NectarAct::Toggle(key) => {
-                let on = match key {
-                    "dnd" => !n.dnd.unwrap_or(false),
-                    "flashlight" => !n.flashlight.unwrap_or(false),
-                    _ => true,
-                };
-                jobs::nectar_act(&self.link, Action::Toggle(id, key.into(), on));
-            }
-            NectarAct::CycleRinger => {
-                let next = match n.ringer.as_str() {
-                    "ring" => "vibrate",
-                    "vibrate" => "silent",
-                    _ => "ring",
-                };
-                jobs::nectar_act(&self.link, Action::Ringer(id, next.into()));
-            }
-            NectarAct::SendFile => {
-                self.close(false);
-                jobs::nectar_send_file(&self.link, id);
-            }
-            NectarAct::SendClipboard => {
-                if let Some(clipboard::Clip::Text(text)) = clipboard::read(self.link_host()) {
-                    if !text.is_empty() {
-                        jobs::nectar_act(&self.link, Action::SendClipboard(id, text));
-                        self.say(tr("Sent to phone"), &n.device_name);
-                    }
-                }
-            }
-            NectarAct::OpenApp => {}
         }
     }
 

@@ -488,6 +488,31 @@ fn rows(l: &mut List, p: Page) {
                     c.bar.work_area_gap = defaults.work_area_gap;
                 })),
             );
+            l.section(tr("Bar over windows"));
+            l.note(tr("Windows go under the bar. It keeps no space on the screen."));
+            for (n, (_, place)) in st.places.iter().enumerate() {
+                let name = if st.places.len() > 1 { tr("Screen {}").replace("{}", &(n + 1).to_string()) } else { tr("Background").to_string() };
+                let cur = cfg.bar.over(place);
+                let items: Vec<(String, bool, Act)> = [
+                    (tr("Keep space"), Overlay::Off),
+                    (tr("Transparent"), Overlay::Transparent),
+                    (tr("Translucent"), Overlay::Translucent),
+                ]
+                .into_iter()
+                .map(|(label, mode)| {
+                    let place = place.clone();
+                    let act = Act::Set(Rc::new(move |c: &mut Config| {
+                        if mode == Overlay::Off {
+                            c.bar.overlay.remove(&place);
+                        } else {
+                            c.bar.overlay.insert(place.clone(), mode);
+                        }
+                    }) as Change);
+                    (label.to_string(), cur == mode, act)
+                })
+                .collect();
+                l.choose(&name, "", &items);
+            }
             l.section(tr("Islands"));
             if !cfg.bar.locked {
                 l.note(tr("Drag islands along the bar to arrange them."));

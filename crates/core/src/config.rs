@@ -260,6 +260,18 @@ pub enum Stand {
     End,
 }
 
+/// How the bar lies on a screen: as it always did, or over windows without keeping space.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Overlay {
+    /// The bar keeps its space: maximised windows end above it.
+    Off,
+    /// No space is kept, and the space between the islands shows the window behind.
+    Transparent,
+    /// No space is kept, and a see-through strip lies behind the islands.
+    Translucent,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Bar {
@@ -287,6 +299,8 @@ pub struct Bar {
     pub reserve_space: bool,
     pub work_area_gap: u8,
     pub edge_gap: u8,
+    /// Screens whose bar lies over windows, by the place of the screen. Missing: `Overlay::Off`.
+    pub overlay: BTreeMap<String, Overlay>,
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
     pub magnify: bool,
@@ -478,6 +492,10 @@ impl Default for Look {
     }
 }
 impl Bar {
+    /// How the bar lies over windows on the screen at `place`.
+    pub fn over(&self, place: &str) -> Overlay {
+        self.overlay.get(place).copied().unwrap_or(Overlay::Off)
+    }
     /// Whether panels open beside the bar and leave the islands where they are. Next to an upright one they always do: it
     /// is too narrow to grow into one.
     pub fn floats(&self) -> bool {
@@ -538,7 +556,7 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
-            order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Phone],
+            order: vec![Disk, Memory, Cpu, Status, Pill, Apps],
             all_screens: true,
             per_screen: false,
             without: BTreeMap::new(),
@@ -553,6 +571,7 @@ impl Default for Bar {
             reserve_space: true,
             work_area_gap: 8,
             edge_gap: 8,
+            overlay: BTreeMap::new(),
             icon_size: 26.0,
             magnify: true,
             app_glow: false,
@@ -813,6 +832,18 @@ mod tests {
         let changed = Config::parse("[bar]\nedge_gap = 24\nwork_area_gap = 0");
         assert_eq!((changed.bar.edge_gap, changed.bar.work_area_gap), (24, 0));
         assert_eq!(Config::parse("[bar]\nedge_gap = 240").bar.edge_gap, Bar::GAP_MAX);
+    }
+
+    #[test]
+    fn the_overlay_mode_is_per_screen_and_defaults_to_off() {
+        let mut c = Config::default();
+        assert_eq!(c.bar.over("0,0"), Overlay::Off);
+        assert!(!c.bar.order.contains(&Island::Phone), "the phone comes by itself");
+        c.bar.overlay.insert("-1920,0".into(), Overlay::Translucent);
+        let back = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert_eq!(back, c);
+        assert_eq!((back.bar.over("-1920,0"), back.bar.over("0,0")), (Overlay::Translucent, Overlay::Off));
+        assert_eq!(Config::parse("[bar]\noverlay = { \"0,0\" = \"transparent\" }").bar.over("0,0"), Overlay::Transparent);
     }
 
     #[test]

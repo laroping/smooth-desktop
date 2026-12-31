@@ -812,17 +812,16 @@ impl App {
                     for w in self.st.wins.iter().filter(|w| w.monitor == monitor && !w.minimized) {
                         wins::minimize(w.hwnd);
                     }
-                    Some(DragTarget::Start(monitor)) if !matches!(self.panel(), Some(What::Start)) => {
-                        let from = self.place_for(&What::Start, monitor).unwrap_or(rect(0.0, 0.0, 0.0, 0.0));
-                        self.close(false);
-                        self.prepare(&What::Start);
-                        // The keyboard stays with the program it is dragged from.
-                        self.set_field(None);
-                        self.open_soft(What::Start, monitor, from);
-                    }
-                    Some(DragTarget::Start(_)) | None => {}
                 }
-                None => {}
+                Some(DragTarget::Start(monitor)) if !matches!(self.panel(), Some(What::Start)) => {
+                    let from = self.place_for(&What::Start, monitor).unwrap_or(rect(0.0, 0.0, 0.0, 0.0));
+                    self.close(false);
+                    self.prepare(&What::Start);
+                    // The keyboard stays with the program it is dragged from.
+                    self.set_field(None);
+                    self.open_soft(What::Start, monitor, from);
+                }
+                Some(DragTarget::Start(_)) | None => {}
             },
             Tick::Unhover => {
                 if self.soft {
@@ -893,12 +892,13 @@ impl App {
                 }
             }
             Tick::Phone => {
-                if self.st.cfg.bar.order.contains(&Island::Phone) || self.panel() == Some(&What::Widget(Island::Phone)) {
-                    jobs::phone(&self.link);
-                    self.after(Tick::Phone, if self.st.cfg.bar.order.contains(&Island::Phone) { 10_000 } else { 120_000 });
-                } else if self.st.nectar.take().is_some() {
-                    self.dirty |= topic::VIEW;
+                let connected = smooth_platform::phonelink::running() || !crate::views::bar::phone_notes(&self.st).is_empty();
+                if connected != self.st.phone_link {
+                    self.st.phone_link = connected;
+                    self.dirty |= topic::ALL;
                 }
+                let shown = self.st.cfg.bar.order.contains(&Island::Phone) || connected || self.panel() == Some(&What::Widget(Island::Phone));
+                self.after(Tick::Phone, if shown { 10_000 } else { 30_000 });
             }
             Tick::Agents if self.st.cfg.alerts.agents != Agents::Off => {
                 let now = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::stamp(&r));
@@ -1483,12 +1483,6 @@ impl App {
                 st.github = v;
                 self.dirty |= topic::GITHUB;
             }
-            Msg::Nectar(snap) => {
-                if st.nectar != snap {
-                    st.nectar = snap;
-                    self.dirty |= topic::VIEW;
-                }
-            }
             Msg::Agents(now) => {
                 if now != st.agents {
                     self.agents(now);
@@ -1816,7 +1810,8 @@ impl App {
         wins::DRAGS.store(c.bar.hide == Hide::Never && c.look.glass == Glass::Live, Relaxed);
         wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && self.st.general().replace_taskbar && !self.run.trial;
-        for s in &mut self.screens {
+        let modes: Vec<bool> = self.screens.iter().map(|s| on && c.bar.over(&s.m.place()) == smooth_core::config::Overlay::Off).collect();
+        for (s, on) in self.screens.iter_mut().zip(modes) {
             s.reserve(&self.st, on);
         }
     }
@@ -2708,7 +2703,7 @@ impl App {
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
-        } else if was.bar.work_area_gap != now.bar.work_area_gap || was.bar.edge_gap != now.bar.edge_gap {
+        } else if was.bar.work_area_gap != now.bar.work_area_gap || was.bar.edge_gap != now.bar.edge_gap || was.bar.overlay != now.bar.overlay {
             self.reserve();
         }
         if !now.alerts.shots || !now.feeds.clipboard {
