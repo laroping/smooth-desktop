@@ -653,6 +653,7 @@ Middle = Uprostřed
 An island can stand with the others in the middle, or at either end of the screen. = Ostrůvek může stát s ostatními uprostřed, nebo na kterémkoli konci obrazovky.
 Show the pill only during media playback = Zobrazovat pilulku jen při přehrávání médií
 Same height for all islands = Stejná výška všech ostrůvků
+Bar height = Výška lišty
 Otherwise the pill is a little taller = Jinak je pilulka o něco vyšší
 Different islands on each screen = Jiné ostrůvky na každé obrazovce
 Choose them for each screen further down = Vyberte je níže pro každou obrazovku

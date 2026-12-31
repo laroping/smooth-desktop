@@ -655,6 +655,7 @@ Middle = 居中
 An island can stand with the others in the middle, or at either end of the screen. = 岛可以和其他岛一起居中，也可以放在屏幕的任意一端。
 Show the pill only during media playback = 仅在播放媒体时显示胶囊
 Same height for all islands = 所有岛高度相同
+Bar height = 任务栏高度
 Otherwise the pill is a little taller = 否则胶囊会稍高一些
 Different islands on each screen = 每个屏幕显示不同的岛
 Choose them for each screen further down = 在下方为每个屏幕选择

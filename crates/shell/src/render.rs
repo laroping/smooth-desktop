@@ -55,6 +55,7 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         st.cfg.bar.locked = has("locked");
         st.cfg.bar.same_height = has("even");
+        st.cfg.bar.extra_height = if has("tall") { smooth_core::config::Bar::HEIGHT_MAX } else { 0 };
         if let Some(playback) = val("playback") {
             st.cfg.bar.pill_only_playing = true;
             st.code = None;

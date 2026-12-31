@@ -654,6 +654,7 @@ Middle = 가운데
 An island can stand with the others in the middle, or at either end of the screen. = 아일랜드는 다른 것들과 함께 가운데에 두거나 화면의 어느 한쪽 끝에 둘 수 있습니다.
 Show the pill only during media playback = 미디어 재생 중에만 캡슐 표시
 Same height for all islands = 모든 아일랜드를 같은 높이로
+Bar height = 표시줄 높이
 Otherwise the pill is a little taller = 끄면 캡슐이 조금 더 높습니다
 Different islands on each screen = 화면마다 다른 아일랜드
 Choose them for each screen further down = 아래에서 화면별로 선택하세요

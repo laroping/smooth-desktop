@@ -100,14 +100,14 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let placed = groups.concat();
     let gap = f32::from(st.cfg.bar.edge_gap);
     let place = |p: Placed<Island>| {
-        let rest = if p.kind == Island::Pill { bar::pill_h(st) } else { bar::H };
+        let rest = if p.kind == Island::Pill { bar::pill_h(st) } else { bar::low(st) };
         let deep = match grown {
             Some((i, s)) if i == p.kind => s.1,
             _ if p.kind == Island::Pill && !edge.upright() => bar::pill_height(st),
             _ => rest,
         };
         // A taller pill, with a notification, keeps to the edge of its neighbours.
-        let rest = if p.kind == Island::Pill && deep > rest && grown.is_none_or(|g| g.0 != p.kind) { bar::H } else { rest };
+        let rest = if p.kind == Island::Pill && deep > rest && grown.is_none_or(|g| g.0 != p.kind) { bar::low(st) } else { rest };
         // Panels grow away from the edge.
         (p.kind, edge.place((ctx.w, ctx.h), Seat { at: p.x, len: p.w, off: gap + (bar::pill_h(st) - rest) / 2.0, deep }))
     };

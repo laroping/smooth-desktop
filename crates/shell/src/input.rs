@@ -760,6 +760,7 @@ impl App {
             Slide::ShadowDrop => self.set(|c| c.look.shadow.drop = Shadow::at(v, Shadow::DROP)),
             Slide::WorkAreaGap => self.set(|c| c.bar.work_area_gap = (f32::from(Bar::GAP_MAX) * v).round() as u8),
             Slide::EdgeGap => self.set(|c| c.bar.edge_gap = (f32::from(Bar::GAP_MAX) * v).round() as u8),
+            Slide::BarHeight => self.set(|c| c.bar.extra_height = (f32::from(Bar::HEIGHT_MAX) * v).round() as u8),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
         }
     }

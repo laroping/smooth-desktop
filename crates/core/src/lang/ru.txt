@@ -652,6 +652,7 @@ Middle = По центру
 An island can stand with the others in the middle, or at either end of the screen. = Островок может стоять вместе с другими по центру или у любого края экрана.
 Show the pill only during media playback = Показывать капсулу только при воспроизведении
 Same height for all islands = Одинаковая высота всех островков
+Bar height = Высота панели
 Otherwise the pill is a little taller = Иначе капсула немного выше
 Different islands on each screen = Разные островки на каждом экране
 Choose them for each screen further down = Выберите их ниже для каждого экрана

@@ -465,6 +465,14 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Lock the islands"), tr("They keep their places and cannot be dragged"), cfg.bar.locked, |c| c.bar.locked ^= true);
             l.toggle(tr("Show the pill only during media playback"), "", cfg.bar.pill_only_playing, |c| c.bar.pill_only_playing ^= true);
             l.toggle(tr("Same height for all islands"), tr("Otherwise the pill is a little taller"), cfg.bar.same_height, |c| c.bar.same_height ^= true);
+            if let Some(q) = l.row(tr("Bar height"), "", 250.0) {
+                let extra = cfg.bar.extra_height;
+                let slider = rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0);
+                l.ui.slider(slider, f32::from(extra) / f32::from(Bar::HEIGHT_MAX), None, tr("Bar height"), Slide::BarHeight);
+                let color = l.ui.c.text;
+                let base = if cfg.bar.same_height { crate::views::bar::H } else { crate::views::bar::PILL_H };
+                l.ui.right(&format!("{} px", base as u32 + u32::from(extra)), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+            }
             if cfg.bar.edge.upright() {
                 l.note(tr("Beside an upright bar panels always float."));
             } else {

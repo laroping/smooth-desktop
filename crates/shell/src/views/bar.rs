@@ -16,7 +16,11 @@ pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
 /// How high the pill is when it lies still: a little more than the others, unless all are to be the same.
 pub fn pill_h(st: &State) -> f32 {
-    if st.cfg.bar.same_height { H } else { PILL_H }
+    if st.cfg.bar.same_height { low(st) } else { PILL_H + f32::from(st.cfg.bar.extra_height) }
+}
+/// How thick the other islands are, with what the user has added.
+pub fn low(st: &State) -> f32 {
+    H + f32::from(st.cfg.bar.extra_height)
 }
 pub const SLOT: f32 = 42.0;
 /// The sprite of the mark, among those of the apps.
@@ -37,6 +41,8 @@ struct Flow<'u, 'a, 'p> {
     /// How far it has got, and how thick the island is.
     x: f32,
     h: f32,
+    /// How high what is in it stays, in the middle of a thicker island.
+    base: f32,
     down: bool,
 }
 impl<'a, 'p> Flow<'_, 'a, 'p> {
@@ -46,9 +52,10 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
         let h = match i {
             Island::Pill if down => pill_h(st),
             Island::Pill => pill_height(st),
-            _ => H,
+            _ => low(st),
         };
-        Flow { ui, sh, c: st.pal, x: 0.0, h, down }
+        let base = if i == Island::Pill && st.pill() == Pill::Toast { 62.0 } else { h - f32::from(st.cfg.bar.extra_height) };
+        Flow { ui, sh, c: st.pal, x: 0.0, h, base, down }
     }
     fn size(&self) -> (f32, f32) {
         if self.down {
@@ -86,7 +93,7 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
         self.x += if self.down { 2.0 } else { w };
     }
     fn add(&mut self, w: f32, f: impl FnOnce(&mut Ui<'a, 'p>, Rect)) {
-        let r = if self.down { rect(0.0, self.x, self.h, w) } else { rect(self.x, 0.0, w, self.h) };
+        let r = if self.down { rect(0.0, self.x, self.h, w) } else { rect(self.x, ((self.h - self.base) / 2.0).max(0.0), w, self.h.min(self.base)) };
         if let Some(ui) = &mut self.ui {
             f(ui, r);
         }
@@ -164,7 +171,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
 }
 /// How much of an upright bar the pill keeps, also while it lies there and says something else.
 pub fn pill_slot(st: &State, sh: &Shared) -> f32 {
-    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: pill_h(st), down: true };
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: pill_h(st), base: pill_h(st), down: true };
     brief(&mut f, st, if st.pill_lies() { st.pill_rest() } else { st.pill() });
     f.x.ceil()
 }
@@ -179,7 +186,7 @@ pub fn rest(st: &State, sh: &Shared) -> f32 {
     if st.cfg.bar.edge.upright() {
         return pill_h(st);
     }
-    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: pill_h(st), down: false };
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: pill_h(st), base: pill_h(st), down: false };
     idle(&mut f, st);
     f.x.ceil()
 }
@@ -452,7 +459,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Pill => return pill(f, st),
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
-        Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon_mid(g::SCREEN, r, 18.0, c.text)),
+        Island::ShowDesktop => return f.add(low(st), |ui, r| ui.p.icon_mid(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {
             f.gap(4.0);
             let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
@@ -555,7 +562,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 while h.len() < 30 {
                     h.insert(0, 0.0);
                 }
-                ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &h[h.len() - 30..], 1.6, load_color(&c, v), true);
+                ui.p.chart(rect(r.x, r.y + 11.0, r.w, r.h - 22.0), &h[h.len() - 30..], 1.6, load_color(&c, v), true);
             });
         }
         Island::Disk => {
@@ -755,7 +762,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             s.pic = s.drag.clone();
             // A little away from the mark below it. On an upright bar it stands in line with all the others, unless it is
             // so large that it would lie on the mark.
-            let (dx, dy) = if edge.upright() { edge.inward((7.0 - (H - icon) / 2.0).max(0.0)) } else { (0.0, -1.0) };
+            let (dx, dy) = if edge.upright() { edge.inward((7.0 - (low(st) - icon) / 2.0).max(0.0)) } else { (0.0, -1.0) };
             let icon = rect(r.cx() - icon / 2.0 + dx, r.cy() - icon / 2.0 + dy, icon, icon);
             let key = st.cfg.bar.icons.get(&t.id).unwrap_or(&t.id);
             let draw = match ui.st.icon(key) {
@@ -847,7 +854,7 @@ pub fn shot_place(st: &State) -> Option<Rect> {
 
 /// A name and what belongs to it below, both in the pill.
 fn two_lines(r: Rect) -> (Rect, Rect) {
-    let top = (r.h - 34.0) / 2.0;
+    let top = r.y + (r.h - 34.0) / 2.0;
     (rect(r.x, top, r.w, 18.0), rect(r.x, top + 17.0, r.w, 16.0))
 }
 fn idle(f: &mut Flow, st: &State) {
@@ -966,8 +973,8 @@ fn pill(f: &mut Flow, st: &State) {
             let body = n.body.replace('\n', " · ");
             let w = f.sh.measure(&n.title, 13.5, 600, None).0.max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
             f.add(w, |ui, r| {
-                ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
-                ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
+                ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, r.y + 11.0, r.w, 20.0), 13.5, 600, c.text);
+                ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, r.y + 31.0, r.w, 18.0), 12.5, 400, c.dim);
             });
             f.gap(8.0);
             f.add(30.0, |ui, r| {

@@ -655,6 +655,7 @@ Middle = 中央
 An island can stand with the others in the middle, or at either end of the screen. = アイランドは他と一緒に中央に、または画面のどちらかの端に置けます。
 Show the pill only during media playback = メディアの再生中のみピルを表示する
 Same height for all islands = すべてのアイランドを同じ高さにする
+Bar height = バーの高さ
 Otherwise the pill is a little taller = オフのときはピルが少し高くなります
 Different islands on each screen = 画面ごとに別のアイランド
 Choose them for each screen further down = 下で画面ごとに選べます

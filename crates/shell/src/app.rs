@@ -2816,7 +2816,7 @@ impl App {
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
-        } else if was.bar.work_area_gap != now.bar.work_area_gap || was.bar.gap_around != now.bar.gap_around || was.bar.edge_gap != now.bar.edge_gap {
+        } else if was.bar.work_area_gap != now.bar.work_area_gap || was.bar.gap_around != now.bar.gap_around || was.bar.edge_gap != now.bar.edge_gap || was.bar.extra_height != now.bar.extra_height || was.bar.same_height != now.bar.same_height {
             self.reserve();
         }
         if was.bar.layout != now.bar.layout {

@@ -652,6 +652,7 @@ Middle = Centro
 An island can stand with the others in the middle, or at either end of the screen. = Un’isola può stare con le altre al centro o a una delle estremità dello schermo.
 Show the pill only during media playback = Mostra la pillola solo durante la riproduzione
 Same height for all islands = Stessa altezza per tutte le isole
+Bar height = Altezza della barra
 Otherwise the pill is a little taller = Altrimenti la pillola è un po’ più alta
 Different islands on each screen = Isole diverse su ogni schermo
 Choose them for each screen further down = Sceglile più in basso per ogni schermo

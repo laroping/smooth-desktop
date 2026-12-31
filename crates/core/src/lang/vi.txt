@@ -656,6 +656,7 @@ Middle = Giữa
 An island can stand with the others in the middle, or at either end of the screen. = Một đảo có thể nằm giữa cùng các đảo khác hoặc ở một trong hai đầu màn hình.
 Show the pill only during media playback = Chỉ hiện nút trung tâm khi đang phát nhạc hoặc video
 Same height for all islands = Mọi đảo cao bằng nhau
+Bar height = Chiều cao thanh
 Otherwise the pill is a little taller = Nếu tắt, nút trung tâm cao hơn một chút
 Different islands on each screen = Đảo khác nhau trên mỗi màn hình
 Choose them for each screen further down = Chọn bên dưới cho từng màn hình

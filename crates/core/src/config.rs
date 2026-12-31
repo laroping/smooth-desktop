@@ -287,6 +287,8 @@ pub struct Bar {
     pub locked_at: BTreeMap<String, f32>,
     /// The pill is no taller than the other islands.
     pub same_height: bool,
+    /// How much thicker than usual the bar is, in device-independent pixels.
+    pub extra_height: u8,
     /// Keep the pill's place in the saved order, but only show it during media playback.
     pub pill_only_playing: bool,
     pub hide: Hide,
@@ -365,6 +367,7 @@ impl Bar {
     pub const ICON_SIZE_MIN: f32 = 16.0;
     pub const ICON_SIZE_MAX: f32 = 32.0;
     pub const GAP_MAX: u8 = 32;
+    pub const HEIGHT_MAX: u8 = 24;
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -564,6 +567,7 @@ impl Default for Bar {
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             same_height: false,
+            extra_height: 0,
             pill_only_playing: false,
             locked: false,
             locked_at: BTreeMap::new(),
@@ -697,6 +701,7 @@ impl Config {
         self.look.shadow.repair();
         self.bar.work_area_gap = self.bar.work_area_gap.min(Bar::GAP_MAX);
         self.bar.edge_gap = self.bar.edge_gap.min(Bar::GAP_MAX);
+        self.bar.extra_height = self.bar.extra_height.min(Bar::HEIGHT_MAX);
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();

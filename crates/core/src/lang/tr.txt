@@ -655,6 +655,7 @@ Middle = Orta
 An island can stand with the others in the middle, or at either end of the screen. = Bir ada diğerleriyle birlikte ortada ya da ekranın iki ucundan birinde durabilir.
 Show the pill only during media playback = Kapsülü yalnızca medya oynatılırken göster
 Same height for all islands = Tüm adalar aynı yükseklikte
+Bar height = Çubuk yüksekliği
 Otherwise the pill is a little taller = Kapalıyken hap biraz daha yüksektir
 Different islands on each screen = Her ekranda farklı adalar
 Choose them for each screen further down = Aşağıda her ekran için ayrı seçin
