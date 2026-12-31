@@ -711,3 +711,13 @@ Scroll down on the bar for louder = Cuộn xuống trên thanh để tăng âm l
 Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those. = Viết “app:”, “file:”, “folder:” hoặc một đuôi tệp như “.pdf:” trước các từ để chỉ tìm loại đó.
 Auto-hide the Windows taskbar = Tự động ẩn thanh tác vụ Windows
 It slides away until you point at the screen edge = Nó trượt đi cho đến khi bạn chỉ vào mép màn hình
+
+Phone Link is connected = Phone Link is connected
+Dock strength = Dock strength
+How much icons grow under the pointer = How much icons grow under the pointer
+Reactive tray icons = Reactive tray icons
+Background tray icons also grow under the pointer = Background tray icons also grow under the pointer
+Reactive = Reactive
+Ring = Ring
+Icons grow under the pointer = Icons grow under the pointer
+Phone Link = Phone Link

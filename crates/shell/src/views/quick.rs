@@ -45,7 +45,7 @@ pub(super) fn tray_icon(ui: &mut Ui, i: usize, q: Rect) {
     s.drag = Some(key.clone());
     let draw = ui.st.icon(&format!("tray:{i}")).map_or(Drawn::Letter(tip), |b| Drawn::Icon(b, 1.0));
     // Not a part of the page, so that it can be dragged and the others can make room.
-    ui.out.sprites.push(Sprite { key: format!("tray@{key}"), r: q.center(16.0, 16.0), draw, magnify: false });
+    ui.out.sprites.push(Sprite { key: format!("tray@{key}"), r: q.center(16.0, 16.0), draw, magnify: ui.st.cfg.bar.reactive_trays });
 }
 fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
     st.screens.iter().find(|s| s.monitor == ctx.monitor)

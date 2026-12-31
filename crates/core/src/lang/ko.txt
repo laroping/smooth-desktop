@@ -709,3 +709,13 @@ Scroll down on the bar for louder = 막대에서 아래로 굴리면 소리가 �
 Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those. = 단어 앞에 ‘app:’, ‘file:’, ‘folder:’ 또는 ‘.pdf:’ 같은 확장자를 붙이면 그것만 찾습니다.
 Auto-hide the Windows taskbar = Windows 작업 표시줄 자동 숨기기
 It slides away until you point at the screen edge = 화면 가장자리를 가리킬 때까지 숨겨집니다
+
+Phone Link is connected = Phone Link is connected
+Dock strength = Dock strength
+How much icons grow under the pointer = How much icons grow under the pointer
+Reactive tray icons = Reactive tray icons
+Background tray icons also grow under the pointer = Background tray icons also grow under the pointer
+Reactive = Reactive
+Ring = Ring
+Icons grow under the pointer = Icons grow under the pointer
+Phone Link = Phone Link

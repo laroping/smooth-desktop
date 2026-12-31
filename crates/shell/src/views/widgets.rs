@@ -460,43 +460,46 @@ pub fn body(ui: &mut Ui, w: &What) {
     }
 }
 
-fn phone_header(ui: &mut Ui, a: &mut Rect, has_notes: bool) {
-    let mut head = a.cut_top(24.0);
-    a.cut_top(6.0);
+fn phone_header(ui: &mut Ui, a: &mut Rect, has_notes: bool, connected: bool) {
+    let c = ui.c;
+    let mut head = a.cut_top(28.0);
+    a.cut_top(8.0);
     if has_notes {
         let w = ui.p.measure(tr("Clear everything"), 13.0, 600) + 22.0;
         ui.button(head.cut_right(w), None, tr("Clear everything"), Kind::Quiet, Act::PhoneNotesClear);
         head.cut_right(6.0);
     }
-    ui.text(tr("Phone"), head, 15.0, 600, ui.c.text);
+    ui.p.circle(head.x + 4.0, head.cy(), 5.0, if connected { c.good } else { c.faint });
+    head.cut_left(14.0);
+    ui.text(tr("Phone Link"), head, 16.0, 700, ui.c.text);
 }
 
 fn phone_panel(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let notes = super::bar::phone_notes(st);
     let on = st.phone_link;
-    phone_header(ui, &mut a, !notes.is_empty());
-    let mut card = a.cut_top(44.0);
+    phone_header(ui, &mut a, !notes.is_empty(), on);
+    let mut card = a.cut_top(52.0);
     a.cut_top(10.0);
     ui.card(card);
-    card = card.inset(14.0, 0.0);
-    ui.p.circle(card.x + 5.0, card.cy(), 4.0, if on { c.good } else { c.faint });
+    card = card.inset(16.0, 0.0);
+    ui.p.circle(card.x + 5.0, card.cy(), 5.0, if on { c.good } else { c.faint });
     card.cut_left(16.0);
     if !notes.is_empty() {
         let count = notes.len().to_string();
-        let w = ui.p.measure(&count, 12.5, 600) + 4.0;
-        ui.right(&count, card.cut_right(w), 12.5, 600, c.accent);
+        let w = ui.p.measure(&count, 13.0, 700) + 4.0;
+        ui.right(&count, card.cut_right(w), 13.0, 700, c.accent);
     }
-    ui.text(tr(if on { "Phone Link is running" } else { "Phone Link is not running" }), card, 13.0, 400, if on { c.text } else { c.dim });
+    ui.text(tr(if on { "Phone Link is connected" } else { "Phone Link is not running" }), card, 13.0, 500, if on { c.text } else { c.dim });
 
-    let row = a.cut_top(34.0);
-    a.cut_top(10.0);
+    let row = a.cut_top(40.0);
+    a.cut_top(12.0);
     ui.button(row, Some(g::PHONE), tr("Open Phone Link"), if on { Kind::Normal } else { Kind::Primary }, Act::Url("ms-phone:".into()));
 
     if notes.is_empty() {
         ui.empty(a, g::PHONE, tr("No phone notifications"), if on { "" } else { tr("Open Phone Link to connect your phone") });
     } else {
-        ui.out.body = Some((a, notes.len() as f32 * 64.0));
+        ui.out.body = Some((a, notes.len() as f32 * 80.0));
     }
 }
 
@@ -504,17 +507,29 @@ fn phone_feed(ui: &mut Ui, notes: &[&smooth_platform::notify::Note]) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
     for n in notes {
-        let mut r = a.cut_top(64.0);
-        let hit = rect(r.x, r.y + 1.0, r.w, 62.0);
+        let mut r = a.cut_top(78.0);
+        r = r.inset(0.0, 4.0);
+        let hit = rect(r.x, r.y + 2.0, r.w, r.h - 4.0);
         ui.spot(hit, &format!("{}: {}. {}", n.app, n.title, n.body), 12.0, Act::NoteOpen(n.id));
-        r.cut_left(8.0);
-        ui.sender(n, r.cut_left(34.0).center(32.0, 32.0));
         r.cut_left(10.0);
-        ui.icon_button(r.cut_right(30.0).center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
-        ui.right(&super::home::ago(st, n.at), rect(r.right() - 60.0, r.y + 8.0, 56.0, 16.0), 11.5, 400, c.faint);
-        ui.text(&n.title, rect(r.x, r.y + 6.0, r.w - 64.0, 20.0), 13.0, 600, c.text);
+        let face_r = r.cut_left(40.0).center(36.0, 36.0);
+        ui.p.fill(face_r, 10.0, c.track);
+        match &n.face {
+            Some(f) => ui.st.icon(&format!("{}{}", crate::icons::BIG, f.path)).map_or_else(
+                || ui.p.icon_mid(g::PHONE, face_r, 18.0, c.dim),
+                |b| ui.p.image(&b, face_r, 8.0, 1.0),
+            ),
+            None => ui.p.icon_mid(g::PHONE, face_r, 18.0, c.dim),
+        }
+        r.cut_left(10.0);
+        ui.icon_button(r.cut_right(34.0).center(30.0, 30.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+        ui.right(&super::home::ago(st, n.at), rect(r.right() - 64.0, r.y + 10.0, 60.0, 16.0), 11.5, 400, c.faint);
+        ui.text(&n.title, rect(r.x, r.y + 8.0, r.w - 70.0, 20.0), 13.0, 700, c.text);
         let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
-        ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, 32.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: smooth_compose::Align::Left, color: c.dim, wrap: true });
+        ui.p.text(&body, rect(r.x, r.y + 28.0, r.w, 34.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: smooth_compose::Align::Left, color: c.dim, wrap: true });
+        if n != notes.last().unwrap() {
+            ui.p.fill(rect(r.x, r.bottom(), r.w, 1.0), 0.0, c.line.alpha(0.3));
+        }
     }
 }
 

@@ -645,7 +645,23 @@ fn rows(l: &mut List, p: Page) {
             }
             l.toggle(tr("Volume of each app"), tr("Scroll over an app on the bar for its own volume, Ctrl + click mutes it"), cfg.bar.app_volume, |c| c.bar.app_volume ^= true);
             l.toggle(tr("Reverse the wheel for volume"), tr("Scroll down on the bar for louder"), cfg.bar.wheel_reversed, |c| c.bar.wheel_reversed ^= true);
-            l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
+            let magnify_on = cfg.bar.magnify;
+            let magnify_items = [
+                (tr("Off").to_string(), false, Act::Set(Rc::new(|c| { c.bar.magnify = false; }))),
+                (tr("Reactive").to_string(), true, Act::Set(Rc::new(|c| { c.bar.magnify = true; }))),
+            ];
+            l.choose(tr("Magnify icons"), tr("Icons grow under the pointer"), &magnify_items);
+            if magnify_on {
+                if let Some(mut q) = l.row(tr("Dock strength"), tr("How much icons grow under the pointer"), 230.0) {
+                    let value = q.cut_right(48.0);
+                    let r = rect(q.right() - 172.0, q.cy() - 15.0, 172.0, 30.0);
+                    let strength = (cfg.bar.dock_strength - 1.0) / 1.0;
+                    l.ui.slider(r, strength, None, tr("Dock strength"), Slide::DockStrength);
+                    let pct = ((cfg.bar.dock_strength * 100.0) as u32).to_string();
+                    l.ui.right(&format!("{}%", pct), value, 12.5, 400, l.ui.c.text);
+                }
+            }
+            l.toggle(tr("Reactive tray icons"), tr("Background tray icons also grow under the pointer"), cfg.bar.reactive_trays, |c| c.bar.reactive_trays ^= true);
             l.toggle(tr("Highlight icons while pointing"), "", cfg.bar.app_glow, |c| c.bar.app_glow ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             for id in &cfg.bar.hidden_apps {

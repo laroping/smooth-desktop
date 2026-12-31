@@ -708,3 +708,13 @@ Scroll down on the bar for louder = Défiler vers le bas sur la barre augmente l
 Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those. = Mettez « app: », « file: », « folder: » ou une extension comme « .pdf: » devant les mots pour ne trouver que cela.
 Auto-hide the Windows taskbar = Masquer automatiquement la barre des tâches de Windows
 It slides away until you point at the screen edge = Elle sort de l'écran jusqu'à ce que vous pointiez le bord de l'écran
+
+Phone Link is connected = Phone Link is connected
+Dock strength = Dock strength
+How much icons grow under the pointer = How much icons grow under the pointer
+Reactive tray icons = Reactive tray icons
+Background tray icons also grow under the pointer = Background tray icons also grow under the pointer
+Reactive = Reactive
+Ring = Ring
+Icons grow under the pointer = Icons grow under the pointer
+Phone Link = Phone Link

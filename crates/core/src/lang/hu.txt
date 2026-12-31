@@ -708,3 +708,13 @@ Scroll down on the bar for louder = A sávon lefelé görgetve hangosabb
 Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those. = Írj „app:”, „file:”, „folder:” vagy egy kiterjesztést, például „.pdf:” a szavak elé, hogy csak azokat találd meg.
 Auto-hide the Windows taskbar = A Windows tálca automatikus elrejtése
 It slides away until you point at the screen edge = Elcsúszik, amíg nem mutat a képernyő szélére
+
+Phone Link is connected = Phone Link is connected
+Dock strength = Dock strength
+How much icons grow under the pointer = How much icons grow under the pointer
+Reactive tray icons = Reactive tray icons
+Background tray icons also grow under the pointer = Background tray icons also grow under the pointer
+Reactive = Reactive
+Ring = Ring
+Icons grow under the pointer = Icons grow under the pointer
+Phone Link = Phone Link

@@ -81,8 +81,6 @@ fn strip(i: i32, total: f32, k: f32) -> (f32, f32) {
 fn tile(k: f32) -> f32 {
     (TILE * k).round() / k
 }
-/// How much an icon grows right under the pointer.
-const GROWTH: f32 = 1.15;
 
 pub fn px(r: Rect, k: f32) -> Rect {
     let (x, y) = ((r.x * k).round(), (r.y * k).round());
@@ -656,8 +654,9 @@ impl Page {
                     }
                     if fresh && s.magnify {
                         holder.SetCenterPoint(Vector3 { X: r.w * ground.0, Y: r.h * ground.1, Z: 0.0 })?;
-                        if cx.st.cfg.bar.magnify && !cx.motion.reduced {
-                            cx.lens.attach(&holder.cast()?, 40.0 * k, GROWTH, edge.upright())?;
+                        let strength = if matches!(s.draw, Drawn::Icon(_, _)) { cx.st.cfg.bar.dock_strength } else { cx.st.cfg.bar.dock_strength.min(1.15) };
+                        if (cx.st.cfg.bar.magnify || cx.st.cfg.bar.reactive_trays) && !cx.motion.reduced {
+                            cx.lens.attach(&holder.cast()?, 40.0 * k, strength, edge.upright())?;
                         }
                     }
                     if self.held.as_deref() != Some(&s.key) {

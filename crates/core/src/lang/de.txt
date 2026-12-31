@@ -708,3 +708,13 @@ Scroll down on the bar for louder = Nach unten scrollen macht auf der Leiste lau
 Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those. = Schreibe „app:“, „file:“, „folder:“ oder eine Endung wie „.pdf:“ vor die Wörter, um nur solche zu finden.
 Auto-hide the Windows taskbar = Windows-Taskleiste automatisch ausblenden
 It slides away until you point at the screen edge = Sie gleitet weg, bis Sie auf den Bildschirmrand zeigen
+
+Phone Link is connected = Phone Link is connected
+Dock strength = Dock strength
+How much icons grow under the pointer = How much icons grow under the pointer
+Reactive tray icons = Reactive tray icons
+Background tray icons also grow under the pointer = Background tray icons also grow under the pointer
+Reactive = Reactive
+Ring = Ring
+Icons grow under the pointer = Icons grow under the pointer
+Phone Link = Phone Link

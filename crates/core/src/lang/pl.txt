@@ -707,3 +707,13 @@ Scroll down on the bar for louder = Kręcenie w dół na pasku zwiększa głośn
 Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those. = Wpisz „app:”, „file:”, „folder:” albo końcówkę taką jak „.pdf:” przed słowami, żeby znaleźć tylko takie.
 Auto-hide the Windows taskbar = Automatycznie ukrywaj pasek zadań Windows
 It slides away until you point at the screen edge = Chowa się, dopóki nie wskażesz krawędzi ekranu
+
+Phone Link is connected = Phone Link is connected
+Dock strength = Dock strength
+How much icons grow under the pointer = How much icons grow under the pointer
+Reactive tray icons = Reactive tray icons
+Background tray icons also grow under the pointer = Background tray icons also grow under the pointer
+Reactive = Reactive
+Ring = Ring
+Icons grow under the pointer = Icons grow under the pointer
+Phone Link = Phone Link

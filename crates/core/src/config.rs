@@ -316,7 +316,12 @@ pub struct Bar {
     pub overlay: BTreeMap<String, Overlay>,
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
+    /// Icons grow under the pointer.
     pub magnify: bool,
+    /// How much an icon grows right under the pointer: 1.0 means no growth, 1.3 means 30 % larger.
+    pub dock_strength: f32,
+    /// Tray icons in the background also grow under the pointer.
+    pub reactive_trays: bool,
     /// An app lights up under the pointer, as everything else does.
     pub app_glow: bool,
     pub middle_click_closes: bool,
@@ -598,6 +603,8 @@ impl Default for Bar {
             overlay: BTreeMap::new(),
             icon_size: 26.0,
             magnify: true,
+            dock_strength: 1.30,
+            reactive_trays: false,
             app_glow: false,
             middle_click_closes: false,
             labels: true,
@@ -722,6 +729,7 @@ impl Config {
         self.bar.work_area_gap = self.bar.work_area_gap.min(Bar::GAP_MAX);
         self.bar.edge_gap = self.bar.edge_gap.min(Bar::GAP_MAX);
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
+        self.bar.dock_strength = if self.bar.dock_strength.is_finite() { self.bar.dock_strength.clamp(1.0, 2.0) } else { 1.30 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }

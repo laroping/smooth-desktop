@@ -302,8 +302,10 @@ impl App {
         let hit = at.and_then(|(x, y)| self.screens[n].hit(x, y)).filter(|(s, _)| self.reachable(*s)).map(|(s, p)| (win, s, p));
         self.pointer = at.map(|(x, y)| (win, x, y));
         let over_apps = matches!(hit, Some((_, Slot::Bar(Island::Apps), _)));
+        let over_trays = self.st.cfg.bar.reactive_trays && matches!(hit, Some((_, Slot::Bar(Island::Status), _)));
+        let over_magnifiable = over_apps || over_trays;
         if hit == self.hover {
-            if let (true, Some(at)) = (over_apps, at) {
+            if let (true, Some(at)) = (over_magnifiable, at) {
                 self.screens[n].lens_to(at);
             }
             return;
@@ -313,14 +315,16 @@ impl App {
         if let Some((w, slot, _)) = was.filter(|w| hit.is_none_or(|h| (h.0, h.1) != (w.0, w.1))) {
             if let Some(k) = self.index(w) {
                 let _ = self.screens[k].with(&self.st, self.motion, slot, |cx, s| s.page.hover(cx, None));
-                if slot == Slot::Bar(Island::Apps) {
+                let was_apps = slot == Slot::Bar(Island::Apps);
+                let was_trays = self.st.cfg.bar.reactive_trays && slot == Slot::Bar(Island::Status);
+                if was_apps || was_trays {
                     self.screens[k].magnify(None, self.motion);
                 }
             }
         }
         if let Some((_, slot, place)) = hit {
             let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.hover(cx, place));
-            if over_apps && !matches!(was, Some((w, Slot::Bar(Island::Apps), _)) if w == win) {
+            if over_magnifiable && !matches!(was, Some((w, s, _)) if w == win && s == slot) {
                 self.screens[n].magnify(at, self.motion);
             }
         }
@@ -347,7 +351,12 @@ impl App {
         if hit != self.hover {
             return self.point(n, Some((x, y)));
         }
-        if let Some((_, slot, place)) = hit {
+        let over_apps = matches!(hit, Some((_, Slot::Bar(Island::Apps), _)));
+        let over_trays = self.st.cfg.bar.reactive_trays && matches!(hit, Some((_, Slot::Bar(Island::Status), _)));
+        if let (true, Some((_, slot, place))) = (over_apps || over_trays, hit) {
+            let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.hover(cx, place));
+            self.screens[n].lens_to((x, y));
+        } else if let Some((_, slot, place)) = hit {
             let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.hover(cx, place));
         }
     }
@@ -761,6 +770,7 @@ impl App {
             Slide::WorkAreaGap => self.set(|c| c.bar.work_area_gap = (f32::from(Bar::GAP_MAX) * v).round() as u8),
             Slide::EdgeGap => self.set(|c| c.bar.edge_gap = (f32::from(Bar::GAP_MAX) * v).round() as u8),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
+            Slide::DockStrength => self.set(|c| c.bar.dock_strength = 1.0 + v),
         }
     }
     fn slide_end(&mut self, s: &Slide) {

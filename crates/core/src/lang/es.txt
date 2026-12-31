@@ -710,3 +710,13 @@ Scroll down on the bar for louder = Desplazar hacia abajo en la barra sube el vo
 Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those. = Escribe «app:», «file:», «folder:» o una extensión como «.pdf:» antes de las palabras para encontrar solo eso.
 Auto-hide the Windows taskbar = Ocultar automáticamente la barra de tareas de Windows
 It slides away until you point at the screen edge = Se desliza fuera hasta que señale el borde de la pantalla
+
+Phone Link is connected = Phone Link is connected
+Dock strength = Dock strength
+How much icons grow under the pointer = How much icons grow under the pointer
+Reactive tray icons = Reactive tray icons
+Background tray icons also grow under the pointer = Background tray icons also grow under the pointer
+Reactive = Reactive
+Ring = Ring
+Icons grow under the pointer = Icons grow under the pointer
+Phone Link = Phone Link

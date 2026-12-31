@@ -710,3 +710,13 @@ Scroll down on the bar for louder = バーの上で下に回すと音量が上�
 Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those. = 言葉の前に「app:」「file:」「folder:」、または「.pdf:」のような拡張子を付けると、その種類だけを検索します。
 Auto-hide the Windows taskbar = Windows タスクバーを自動的に隠す
 It slides away until you point at the screen edge = 画面の端を指すまで隠れます
+
+Phone Link is connected = Phone Link is connected
+Dock strength = Dock strength
+How much icons grow under the pointer = How much icons grow under the pointer
+Reactive tray icons = Reactive tray icons
+Background tray icons also grow under the pointer = Background tray icons also grow under the pointer
+Reactive = Reactive
+Ring = Ring
+Icons grow under the pointer = Icons grow under the pointer
+Phone Link = Phone Link

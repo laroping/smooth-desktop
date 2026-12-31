@@ -708,3 +708,13 @@ Scroll down on the bar for louder = Posouvání dolů na liště zesiluje
 Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those. = Napište „app:“, „file:“, „folder:“ nebo příponu jako „.pdf:“ před slova a najdou se jen takové.
 Auto-hide the Windows taskbar = Automaticky skrývat hlavní panel Windows
 It slides away until you point at the screen edge = Sklouzne pryč, dokud neukážete na okraj obrazovky
+
+Phone Link is connected = Phone Link is connected
+Dock strength = Dock strength
+How much icons grow under the pointer = How much icons grow under the pointer
+Reactive tray icons = Reactive tray icons
+Background tray icons also grow under the pointer = Background tray icons also grow under the pointer
+Reactive = Reactive
+Ring = Ring
+Icons grow under the pointer = Icons grow under the pointer
+Phone Link = Phone Link
