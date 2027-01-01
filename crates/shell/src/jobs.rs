@@ -79,8 +79,8 @@ pub enum Msg {
     Github(Vec<(Date, u8, u32)>),
     /// The threads of T3 Code, if they could be read.
     Agents(Option<Vec<Agent>>),
-    /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
-    Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
+    /// A small picture of the desktop, its colour, blurred ones for glass by screen, and the picture file.
+    Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>, Option<String>),
     Wallpapers(Vec<String>),
     /// Windows shows another picture than before.
     OtherWallpaper,
@@ -479,7 +479,12 @@ pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i
     let mine = LAST.fetch_add(1, SeqCst) + 1;
     let link = link.clone();
     thread("wallpaper", move || {
-        let small = os::wallpaper::pixels(&os::wallpaper::current(main.0, main.1), 320, 180);
+        let pic = os::wallpaper::current(main.0, main.1);
+        let file = match &pic {
+            os::wallpaper::Picture::File(f) => Some(f.clone()),
+            os::wallpaper::Picture::Colour(..) => None,
+        };
+        let small = os::wallpaper::pixels(&pic, 320, 180);
         let accent = smooth_core::color::accent(&small.rgba());
         let blurred = screens
             .into_iter()
@@ -490,7 +495,7 @@ pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i
             })
             .collect();
         if LAST.load(SeqCst) == mine {
-            link.send(Msg::Wallpaper(small, accent, blurred));
+            link.send(Msg::Wallpaper(small, accent, blurred, file));
         }
     });
 }

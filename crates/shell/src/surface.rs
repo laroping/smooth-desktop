@@ -81,8 +81,6 @@ fn strip(i: i32, total: f32, k: f32) -> (f32, f32) {
 fn tile(k: f32) -> f32 {
     (TILE * k).round() / k
 }
-/// How much an icon grows right under the pointer.
-const GROWTH: f32 = 1.15;
 
 pub fn px(r: Rect, k: f32) -> Rect {
     let (x, y) = ((r.x * k).round(), (r.y * k).round());
@@ -386,6 +384,8 @@ pub struct Page {
     /// The light of clicks, with the button each one belongs to.
     lit: Vec<(ContainerVisual, Visual, Rect)>,
     turned: bool,
+    /// The sprite key currently under the pointer, for hover bounce animation.
+    hovered_key: Option<String>,
     /// Follows the pointer, so it is not told where to be.
     pub held: Option<String>,
     pub out: Out,
@@ -417,6 +417,7 @@ impl Page {
             gone: vec![],
             lit: vec![],
             turned: false,
+            hovered_key: None,
             held: None,
             out: Out::default(),
         })
@@ -656,8 +657,9 @@ impl Page {
                     }
                     if fresh && s.magnify {
                         holder.SetCenterPoint(Vector3 { X: r.w * ground.0, Y: r.h * ground.1, Z: 0.0 })?;
-                        if cx.st.cfg.bar.magnify && !cx.motion.reduced {
-                            cx.lens.attach(&holder.cast()?, 40.0 * k, GROWTH, edge.upright())?;
+                        let strength = if matches!(s.draw, Drawn::Icon(_, _)) { cx.st.cfg.bar.dock_strength } else { cx.st.cfg.bar.dock_strength.min(1.15) };
+                        if (cx.st.cfg.bar.magnify || cx.st.cfg.bar.reactive_trays) && !cx.motion.reduced {
+                            cx.lens.attach(&holder.cast()?, 40.0 * k, strength, edge.upright())?;
                         }
                     }
                     if self.held.as_deref() != Some(&s.key) {
@@ -858,6 +860,28 @@ impl Page {
 
     pub fn hover(&mut self, cx: &Cx, p: Option<Place>) -> Result<()> {
         let k = cx.scale;
+        // Bounce animation for magnified sprites (tray icons, app icons) under the pointer.
+        let new_key = p.as_ref().and_then(|p| self.spot(*p).and_then(|s| s.pic.clone()));
+        if new_key.as_ref() != self.hovered_key.as_ref() {
+            if let Some(old_key) = &self.hovered_key {
+                if let Some(live) = self.sprites.get_mut(old_key) {
+                    if let Some((holder, _)) = &live.pic {
+                        let v: Visual = holder.cast()?;
+                        let _ = scale(&v, None, 1.0, cx.motion.bounce(), Duration::ZERO);
+                    }
+                }
+            }
+            if let Some(new_key) = &new_key {
+                if let Some(live) = self.sprites.get_mut(new_key) {
+                    if let Some((holder, _)) = &live.pic {
+                        let v: Visual = holder.cast()?;
+                        let strength = cx.st.cfg.bar.dock_strength;
+                        let _ = scale(&v, None, strength, cx.motion.bounce(), Duration::ZERO);
+                    }
+                }
+            }
+            self.hovered_key = new_key;
+        }
         let glow = p.and_then(|p| self.spot(p).and_then(|s| Some((p, s.frame(k), s.glow?))));
         let (time, spring) = (cx.motion.content_in().mul_f32(0.6), cx.motion.feedback());
         // Within a list the highlight slides, across the page it does not.

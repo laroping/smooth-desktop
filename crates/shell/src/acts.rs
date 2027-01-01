@@ -38,7 +38,9 @@ impl App {
             use crate::permanent::{ask, back, Outcome};
             // The way back needs no question, as long as its task is there.
             let result = if !on && back() { Outcome::Done } else { ask(on) };
-            if on && matches!(result, Outcome::Done) { rust_explorer::capture_windows_layout(); }
+            if on && matches!(result, Outcome::Done) {
+                rust_explorer::capture_windows_layout();
+            }
             link.send(crate::jobs::Msg::Permanent(result));
         });
     }
@@ -319,6 +321,12 @@ impl App {
                 self.st.toast = None;
                 self.dirty |= topic::NOTES;
             }
+            Act::PhoneNotesClear => {
+                let ids: Vec<u32> = crate::views::bar::phone_notes(&self.st).into_iter().map(|n| n.id).collect();
+                for id in ids {
+                    self.dismiss(id);
+                }
+            }
             Act::CopyCode => {
                 if let Some(c) = self.st.code.clone() {
                     if self.copy(&c.digits) {
@@ -459,6 +467,20 @@ impl App {
             Act::Wallpaper(p) => util::thread("set wallpaper", move || {
                 wallpaper::set(&p);
             }),
+            Act::BuiltinWallpaper(i) => {
+                let link = self.link.clone();
+                util::thread("set wallpaper", move || {
+                    if let Some(p) = crate::wallpapers::place(i) {
+                        if wallpaper::set(&p.to_string_lossy()) {
+                            // The picture fills the screen, whatever the one before it did.
+                            winrust_common::wallpaper::set_fit(winrust_common::wallpaper::Fit::Fill);
+                        }
+                    }
+                    // Windows writes the new picture a moment later.
+                    std::thread::sleep(Duration::from_millis(250));
+                    link.send(crate::jobs::Msg::OtherWallpaper);
+                });
+            }
             Act::ScreenDay(d) => {
                 self.st.screen_day = d.clamp(-59, 0);
                 self.dirty |= topic::VIEW | topic::SCREEN;
@@ -486,7 +508,10 @@ impl App {
                 let own = self.st.general().own_files;
                 let shot = u.starts_with("ms-screenclip:");
                 let smooth = self.st.general().smooth_snip.unwrap_or(self.st.permanent.active);
-                if shot && smooth { self.later(Tick::Snip, 350); return; }
+                if shot && smooth {
+                    self.later(Tick::Snip, 350);
+                    return;
+                }
                 util::thread("open", move || {
                     if shot {
                         // Our own panel should not be in the picture.

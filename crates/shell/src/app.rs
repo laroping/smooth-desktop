@@ -108,6 +108,7 @@ pub enum Tick {
     Weather,
     Calendars,
     Github,
+    Phone,
     Agents,
     /// Is there a new version?
     Update,
@@ -469,9 +470,9 @@ impl App {
         a.power();
         let now = Instant::now();
         // Starting takes more memory than running.
-        a.after(Tick::Trim, 30_000);
+        a.after(Tick::Trim, 60_000);
         jobs::held(&a.link);
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Phone, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
         if !run.hands_off {
@@ -519,8 +520,7 @@ impl App {
                     let ms = next.map_or(60_000, |t| t.saturating_duration_since(Instant::now()).as_millis().min(60_000) as u32 + 1);
                     // WM_TIMER rounds short deadlines up. During a live glass spring
                     // pace its HWND with DWM, still entering GetMessage for composition.
-                    if self.screens.iter().any(|s| s.frost_moving)
-                        && windows::Win32::Graphics::Dwm::DwmFlush().is_ok() {
+                    if self.screens.iter().any(|s| s.frost_moving) && windows::Win32::Graphics::Dwm::DwmFlush().is_ok() {
                         win::nudge(self.host);
                     } else {
                         SetTimer(Some(util::hwnd(self.host)), 1, ms, None);
@@ -669,6 +669,8 @@ impl App {
                     250
                 } else if widget.is_some() {
                     1000
+                } else if util::idle_seconds() > 300 {
+                    8000
                 } else if util::idle_seconds() > 45 {
                     4000
                 } else {
@@ -712,6 +714,46 @@ impl App {
         }
     }
 
+    /// Expand the DynaSmooth Island when music plays, clipboard changes, or phone news arrives.
+    fn check_dynasmooth(&mut self) {
+        if !self.st.cfg.bar.dynasmooth.enabled {
+            return;
+        }
+        // Don't expand if a panel is already open.
+        if self.shown.panel.is_some() {
+            return;
+        }
+        // Don't expand if already expanded.
+        if self.st.dynasmooth_expanded {
+            // Check if it's time to retract.
+            if let Some(until) = self.st.dynasmooth_until {
+                if Instant::now() >= until {
+                    self.st.dynasmooth_expanded = false;
+                    self.st.dynasmooth_until = None;
+                    self.dirty |= topic::PILL;
+                }
+            }
+            return;
+        }
+        // Music playing → music page.
+        if self.st.track.as_ref().is_some_and(|t| t.playing) {
+            self.expand_dynasmooth(3);
+            return;
+        }
+        // Phone notifications → phone page.
+        if !crate::views::bar::phone_notes(&self.st).is_empty() {
+            self.expand_dynasmooth(2);
+            return;
+        }
+    }
+
+    fn expand_dynasmooth(&mut self, page: usize) {
+        self.st.dynasmooth_expanded = true;
+        self.st.dynasmooth_page = page;
+        self.st.dynasmooth_until = Some(Instant::now() + Duration::from_millis(self.st.cfg.bar.dynasmooth.retract_ms));
+        self.dirty |= topic::PILL;
+    }
+
     fn tick(&mut self, t: Tick) {
         match t {
             Tick::Minute => {
@@ -738,12 +780,13 @@ impl App {
                     self.timer_done();
                 }
                 self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
+                self.check_dynasmooth();
             }
             Tick::Stats => {
                 let open = self.top_shown().is_some();
                 // Now and then also when nobody looks, so that a panel never opens empty. The load of a
                 // program needs two looks.
-                let old = self.top_at.is_none_or(|t| t.elapsed() > Duration::from_secs(30)) || self.st.cpu.len() < 2;
+                let old = self.top_at.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) || self.st.cpu.len() < 2;
                 if open || old {
                     self.top_at = Some(Instant::now());
                 }
@@ -796,7 +839,7 @@ impl App {
                 self.look_around();
                 crate::goals::front(self.st.active);
                 self.layout();
-                self.after(Tick::Look, 2000);
+                self.after(Tick::Look, if util::idle_seconds() > 45 { 4000 } else { 2000 });
             }
             Tick::Layout => self.layout(),
             Tick::Cover => taskbar::cover_again(),
@@ -813,9 +856,9 @@ impl App {
             Tick::Snip => crate::snip::start(self),
             Tick::DragStrip => {
                 let held = unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(1) < 0 };
-                let pt = if held { self.pointer() } else { (0,0) };
+                let pt = if held { self.pointer() } else { (0, 0) };
                 for screen in &mut self.screens {
-                    let (l,t,r,b) = screen.area(&self.st);
+                    let (l, t, r, b) = screen.area(&self.st);
                     screen.drag_strip(&self.st, held && !self.game && (l..r).contains(&pt.0) && (t..b).contains(&pt.1));
                 }
                 if held {
@@ -824,34 +867,34 @@ impl App {
                     jobs::FOLLOWED.store(false, std::sync::atomic::Ordering::SeqCst);
                 }
             }
-            Tick::DragActivate => {
-                match self.drag_target {
-                    Some(DragTarget::Window(window)) => wins::activate(window),
-                    Some(DragTarget::Desktop(monitor)) => {
-                        self.close(false);
-                        self.windows();
-                        for w in self.st.wins.iter().filter(|w| w.monitor == monitor && !w.minimized) {
-                            wins::minimize(w.hwnd);
-                        }
+            Tick::DragActivate => match self.drag_target {
+                Some(DragTarget::Window(window)) => wins::activate(window),
+                Some(DragTarget::Desktop(monitor)) => {
+                    self.close(false);
+                    self.windows();
+                    for w in self.st.wins.iter().filter(|w| w.monitor == monitor && !w.minimized) {
+                        wins::minimize(w.hwnd);
                     }
-                    Some(DragTarget::Start(monitor)) if !matches!(self.panel(), Some(What::Start)) => {
-                        let from = self.place_for(&What::Start, monitor).unwrap_or(rect(0.0, 0.0, 0.0, 0.0));
-                        self.close(false);
-                        self.prepare(&What::Start);
-                        // The keyboard stays with the program it is dragged from.
-                        self.set_field(None);
-                        self.open_soft(What::Start, monitor, from);
-                    }
-                    Some(DragTarget::Start(_)) | None => {}
                 }
-            }
+                Some(DragTarget::Start(monitor)) if !matches!(self.panel(), Some(What::Start)) => {
+                    let from = self.place_for(&What::Start, monitor).unwrap_or(rect(0.0, 0.0, 0.0, 0.0));
+                    self.close(false);
+                    self.prepare(&What::Start);
+                    // The keyboard stays with the program it is dragged from.
+                    self.set_field(None);
+                    self.open_soft(What::Start, monitor, from);
+                }
+                Some(DragTarget::Start(_)) | None => {}
+            },
             Tick::Unhover => {
                 if self.soft {
                     self.close(false);
                 }
             }
             Tick::Reveal => {
-                if self.game { return; }
+                if self.game {
+                    return;
+                }
                 if let Some(s) = self.screens.iter().filter(|_| !self.off()).find(|s| s.side != Side::Here && !self.covered.contains(&s.m.id) && self.at_edge(s)) {
                     self.revealed = Some(s.m.id);
                     self.look_around();
@@ -911,13 +954,23 @@ impl App {
                     self.after(Tick::Github, 60 * 60_000);
                 }
             }
+            Tick::Phone => {
+                let connected = smooth_platform::phonelink::running() || !crate::views::bar::phone_notes(&self.st).is_empty();
+                if connected != self.st.phone_link {
+                    self.st.phone_link = connected;
+                    self.dirty |= topic::ALL;
+                }
+                let shown = self.st.cfg.bar.order.contains(&Island::Phone) || connected || self.panel() == Some(&What::Widget(Island::Phone));
+                let idle = util::idle_seconds() > 45;
+                self.after(Tick::Phone, if shown { if idle { 20_000 } else { 10_000 } } else { if idle { 60_000 } else { 30_000 } });
+            }
             Tick::Agents if self.st.cfg.alerts.agents != Agents::Off => {
                 let now = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::stamp(&r));
                 if now != self.agents_at {
                     self.agents_at = now;
                     jobs::agents(&self.link);
                 }
-                self.after(Tick::Agents, 2000);
+                self.after(Tick::Agents, if util::idle_seconds() > 45 { 5000 } else { 2000 });
             }
             Tick::Agents => {
                 (self.agents_at, self.st.agents) = (None, None);
@@ -942,9 +995,7 @@ impl App {
                     self.thin_out();
                     // Preview thumbnails are backed by the stash on disk. Keep the current shot only.
                     let active = self.st.shot.and_then(|s| self.st.stash.get(s.id)?.face());
-                    self.st.icons.borrow_mut().retain(|key, _| {
-                        key.strip_prefix("preview:").is_none_or(|path| Some(path) == active)
-                    });
+                    self.st.icons.borrow_mut().retain(|key, _| key.strip_prefix("preview:").is_none_or(|path| Some(path) == active));
                     for b in self.st.icons.borrow().values().flatten().chain(self.walls.values()).chain(&self.st.wallpaper) {
                         b.pack();
                     }
@@ -1544,7 +1595,8 @@ impl App {
                     self.agents(now);
                 }
             }
-            Msg::Wallpaper(small, accent, blurred) => {
+            Msg::Wallpaper(small, accent, blurred, file) => {
+                st.wallpath = file;
                 st.wallpaper = Some(Bitmap::new(small.w, small.h, small.bgra));
                 self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
                 let accent = accent.unwrap_or(smooth_core::color::rgb(0x7aa2f7));
@@ -1813,7 +1865,9 @@ impl App {
         if explorer_desk {
             crate::parts::desktop_soon();
             // Refresh Windows' live desktop layout while Explorer still owns the desktop.
-            util::thread("win-layout", || { rust_explorer::capture_windows_layout(); });
+            util::thread("win-layout", || {
+                rust_explorer::capture_windows_layout();
+            });
         }
         if snip || layouts || self.st.cfg.bar.layout || win_only || alt_tab || on && (win || g.media_keys || clips || g.own_files || g.own_tasks || g.own_desktop || g.find_key || g.settings_key != 0 || g.settings_chord != 0 || g.snip_chord != 0) {
             keys::start(self.link.post(Msg::Key));
@@ -1849,7 +1903,7 @@ impl App {
             crate::parts::give_folders();
         }
         if on && g.replace_taskbar {
-            taskbar::hide();
+            taskbar::hide(g.taskbar_autohide);
             self.after(Tick::Cover, 500);
             // Better before there is a tray host of ours in between, but not at any price.
             taskbar::finish(Duration::from_millis(300));
@@ -2016,11 +2070,7 @@ impl App {
             wins::fullscreen(front).is_some() && known || wins::game_running()
         };
         let front_is_shell_overlay = (self.game && !front_is_game && wins::shell_overlay(front)) || wins::screenshot_in_progress();
-        let game = if wins::screenshot_in_progress() {
-            self.game
-        } else {
-            step_aside_game(self.st.cfg.games.step_aside, self.game, !covered.is_empty(), front_is_game, front_is_shell_overlay)
-        };
+        let game = if wins::screenshot_in_progress() { self.game } else { step_aside_game(self.st.cfg.games.step_aside, self.game, !covered.is_empty(), front_is_game, front_is_shell_overlay) };
         if game != self.game {
             self.game = game;
             if game {
@@ -2078,9 +2128,7 @@ impl App {
                 self.after(Tick::Look, 400);
             }
             let s = &self.screens[n];
-            let panel = self.shown.panel.as_ref().filter(|p| p.monitor == id).map(|p| {
-                in_the_middle(&p.what) || self.off() && p.what == What::Start
-            });
+            let panel = self.shown.panel.as_ref().filter(|p| p.monitor == id).map(|p| in_the_middle(&p.what) || self.off() && p.what == What::Start);
             let cargo = self.shown.cargo.as_ref().is_some_and(|c| s.concerns(c)) || self.taking.as_ref().is_some_and(|t| s.touches(t.size, t.at));
             let menu = self.shown.menu.as_ref().is_some_and(|p| p.monitor == id);
             // A screenshot preview can float above the pill while the other islands stay hidden.
@@ -2339,6 +2387,7 @@ impl App {
                 }
             }
             What::Widget(Island::Wallpaper) => jobs::wallpapers(&self.link),
+            What::Widget(Island::Phone) => self.after(Tick::Phone, 0),
             What::Widget(Island::ScreenTime) => {
                 self.st.screen_day = 0;
                 self.screen_time();
@@ -2744,7 +2793,9 @@ impl App {
 
     pub(crate) fn set_tint(&mut self, tint: f32) {
         let tint = tint.clamp(0.3, 0.95);
-        if (self.st.cfg.look.tint - tint).abs() < 0.0001 { return; }
+        if (self.st.cfg.look.tint - tint).abs() < 0.0001 {
+            return;
+        }
         self.st.cfg.look.tint = tint;
         self.st.pal = Palette::new(self.st.pal.dark, self.st.pal.accent, tint);
         self.unsaved.config = true;
@@ -2753,7 +2804,9 @@ impl App {
         for screen in &mut self.screens {
             refresh |= screen.retint(&self.st, self.motion).is_err();
         }
-        if refresh { self.after(Tick::Restyle, 25); }
+        if refresh {
+            self.after(Tick::Restyle, 25);
+        }
     }
 
     /// Change the settings and do whatever follows from the change.
@@ -2811,12 +2864,12 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            ((g.own_files, g.own_tasks, g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord, g.snip_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
+            ((g.own_files, g.own_tasks, g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord, g.snip_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.taskbar_autohide, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
         };
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
-        } else if was.bar.work_area_gap != now.bar.work_area_gap || was.bar.gap_around != now.bar.gap_around || was.bar.edge_gap != now.bar.edge_gap {
+        } else if was.bar.work_area_gap != now.bar.work_area_gap || was.bar.gap_around != now.bar.gap_around || was.bar.edge_gap != now.bar.edge_gap || was.bar.overlay != now.bar.overlay {
             self.reserve();
         }
         if was.bar.layout != now.bar.layout {

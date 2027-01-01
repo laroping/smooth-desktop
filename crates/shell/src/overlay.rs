@@ -22,6 +22,7 @@ use windows::core::*;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::*;
+use windows_numerics::Vector3;
 
 /// Something open on a screen.
 #[derive(Clone, Debug, PartialEq)]
@@ -206,6 +207,10 @@ pub struct Overlay {
     thumbs: Thumbs,
     strip: Option<Strip>,
     strip_at: Option<Instant>,
+    /// The see-through strip behind the islands, when the bar lies over windows here.
+    board: Option<Layer>,
+    board_key: Option<(Rect, smooth_core::color::Color, smooth_core::color::Color, smooth_core::color::Color)>,
+
     pub bar: Vec<(Island, Surface)>,
     /// What takes each of them over the edge and back.
     carriers: Vec<(Island, Carrier)>,
@@ -243,6 +248,8 @@ pub struct Overlay {
     /// When the islands have come back over the edge. Until then nothing can lie beneath them.
     arrived: Instant,
     hide_at: Option<Instant>,
+    /// Which island the magnification lens is centred on, so tray icons in the Status island grow under the pointer too.
+    pub(crate) lens_over: Option<Island>,
 }
 
 impl Overlay {
@@ -291,6 +298,8 @@ impl Overlay {
             thumbs: Thumbs::new(show),
             strip: None,
             strip_at: None,
+            board: None,
+            board_key: None,
             bar: vec![],
             carriers: vec![],
             pop: None,
@@ -315,6 +324,7 @@ impl Overlay {
             under: vec![],
             arrived: Instant::now(),
             hide_at: None,
+            lens_over: None,
         };
         win::visible(show, true);
         win::visible(input, true);
@@ -441,6 +451,45 @@ impl Overlay {
         if smooth_platform::taskbar::work_area(self.m.id).is_some_and(|w| smooth_platform::taskbar::uncovered(w, &self.m, self.edge, deep, gap)) {
             self.reserve(st, true);
         }
+    }
+    /// The see-through strip behind the islands, when the bar lies over windows on this screen.
+    fn paint_board(&mut self, st: &State) -> Result<()> {
+        use smooth_core::config::Overlay;
+        let on = st.cfg.bar.over(&self.m.place()) == Overlay::Translucent && self.side == Side::Here && !self.alone;
+        if !on {
+            if let Some(b) = self.board.take() {
+                let _ = self.bars.Children().and_then(|c| c.Remove(&b.visual));
+            }
+            self.board_key = None;
+            return Ok(());
+        }
+        let screen = (self.ctx.w, self.ctx.h);
+        let r = self.edge.place(screen, Seat { at: 0.0, len: self.edge.turn(screen).0, off: 0.0, deep: layout::bar_depth(st) });
+        let (top, bottom, rim) = (st.pal.solid.alpha(0.88), st.pal.solid.alpha(0.84), st.pal.rim);
+        let key = (r, top, bottom, rim);
+        if self.board_key == Some(key) && self.board.is_some() {
+            return Ok(());
+        }
+        let a = px(r, self.scale);
+        let board = match self.board.take() {
+            Some(b) => b,
+            None => {
+                let b = self.gfx.layer()?;
+                self.bars.Children()?.InsertAtBottom(&b.visual)?;
+                b
+            }
+        };
+        let (w, h) = (a.w / self.scale, a.h / self.scale);
+        let along = self.edge.upright();
+        board.paint(w, h, self.scale, |p| {
+            let local = rect(0.0, 0.0, w, h);
+            p.fill_gradient(local, 0.0, &[(0.0, top), (1.0, bottom)], along);
+            p.stroke(local, 0.0, 1.0, rim);
+        })?;
+        board.visual.SetOffset(Vector3 { X: a.x, Y: a.y, Z: 0.0 })?;
+        self.board = Some(board);
+        self.board_key = Some(key);
+        Ok(())
     }
     /// The part of the monitor the bar needs, down to the edge: `left, top, right, bottom`.
     pub fn area(&self, st: &State) -> (i32, i32, i32, i32) {
@@ -766,6 +815,7 @@ impl Overlay {
         if self.cargo.is_none() {
             self.pictures(motion, opened);
         }
+        self.paint_board(st)?;
         self.mask(st);
         Ok(())
     }
@@ -1024,7 +1074,7 @@ impl Overlay {
         let _ = self.lens.strength(at.is_some() as u8 as f32, motion.popover());
     }
     pub fn lens_to(&self, at: (f32, f32)) {
-        let from = self.island(Island::Apps).map_or(0.0, |r| self.seat(r).at);
+        let from = self.lens_over.and_then(|i| self.island(i)).map_or(0.0, |r| self.seat(r).at);
         let _ = self.lens.follow((self.edge.turn(at).0 - from) * self.scale);
     }
 
@@ -1098,6 +1148,7 @@ impl Overlay {
         } else if was == Side::Gone {
             self.wake();
         }
+        let _ = self.paint_board(st);
         self.mask(st);
     }
     fn wake(&mut self) {

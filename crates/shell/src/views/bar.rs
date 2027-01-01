@@ -30,10 +30,10 @@ pub const SHOT_ROUND: f32 = 10.0;
 pub const CODE_SIZE: (f32, f32) = (400.0, 196.0);
 
 /// Lays things out along the bar: from left to right, or `down`. Without a painter it only measures.
-struct Flow<'u, 'a, 'p> {
+pub(crate) struct Flow<'u, 'a, 'p> {
     ui: Option<&'u mut Ui<'a, 'p>>,
-    sh: &'u Shared,
-    c: Palette,
+    pub(crate) sh: &'u Shared,
+    pub(crate) c: Palette,
     /// How far it has got, and how thick the island is.
     x: f32,
     h: f32,
@@ -73,7 +73,7 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
         self.h - 12.0
     }
     /// A number with its unit: on an upright bar each has a line.
-    fn number(&mut self, s: &str, size: f32, weight: u16, col: Color) {
+    pub(crate) fn number(&mut self, s: &str, size: f32, weight: u16, col: Color) {
         let (n, unit) = s.rsplit_once(' ').unwrap_or((s, ""));
         self.text(n, size, weight, col);
         if !unit.is_empty() {
@@ -82,20 +82,20 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
         }
     }
     /// Between a sign and its number. They are closer below each other.
-    fn step(&mut self, w: f32) {
+    pub(crate) fn step(&mut self, w: f32) {
         self.x += if self.down { 2.0 } else { w };
     }
-    fn add(&mut self, w: f32, f: impl FnOnce(&mut Ui<'a, 'p>, Rect)) {
+    pub(crate) fn add(&mut self, w: f32, f: impl FnOnce(&mut Ui<'a, 'p>, Rect)) {
         let r = if self.down { rect(0.0, self.x, self.h, w) } else { rect(self.x, 0.0, w, self.h) };
         if let Some(ui) = &mut self.ui {
             f(ui, r);
         }
         self.x += w;
     }
-    fn gap(&mut self, w: f32) {
+    pub(crate) fn gap(&mut self, w: f32) {
         self.x += w;
     }
-    fn text(&mut self, s: &str, size: f32, weight: u16, col: Color) {
+    pub(crate) fn text(&mut self, s: &str, size: f32, weight: u16, col: Color) {
         self.sized(s, s, size, weight, col);
     }
     /// Text in the space `like` would take, so that the island does not twitch with every digit.
@@ -268,6 +268,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
+        Island::Phone => w("Phone"),
         Island::Status | Island::Apps | Island::Tray => None,
     }
 }
@@ -390,9 +391,7 @@ fn room_for_tray(st: &State, ctx: Ctx) -> (Vec<usize>, usize) {
     let mut pins: Vec<_> = pinned_tray(st).collect();
     if st.cfg.bar.all_tray_icons {
         let pinned = pins.clone();
-        pins.extend(st.tray.iter().enumerate().filter_map(|(i, icon)| {
-            (icon.image.is_some() && !icon.of_windows() && !pinned.contains(&i)).then_some(i)
-        }));
+        pins.extend(st.tray.iter().enumerate().filter_map(|(i, icon)| (icon.image.is_some() && !icon.of_windows() && !pinned.contains(&i)).then_some(i)));
     }
     st.sort_tray(&mut pins);
     let slots = ((st.cfg.bar.edge.turn((ctx.w, ctx.h)).0 * 0.18 / 32.0) as usize).max(2);
@@ -524,6 +523,18 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
             });
             f.gap(4.0);
+            return;
+        }
+        Island::Phone => {
+            let n = phone_notes(st).len();
+            let col = if n > 0 { c.accent } else if st.phone_link { c.good } else { c.dim };
+            f.gap(11.0);
+            f.icon(g::PHONE, 15.0, col);
+            if n > 0 {
+                f.gap(6.0);
+                f.sized(&n.to_string(), "99", 12.5, 600, c.accent);
+            }
+            f.gap(11.0);
             return;
         }
         _ => {}
@@ -711,6 +722,18 @@ fn meter_down(f: &mut Flow, st: &State, i: Island, day: Date) {
     }
 }
 
+/// Notifications belonging to Windows Phone Link.
+pub fn phone_notes(st: &State) -> Vec<&smooth_platform::notify::Note> {
+    st.notes
+        .iter()
+        .filter(|n| {
+            let a = n.aumid.to_ascii_lowercase();
+            let app = n.app.to_ascii_lowercase();
+            a.contains("yourphone") || a.contains("phonelink") || a.contains("phoneexperience") || app.contains("phone link") || app.contains("phonelink")
+        })
+        .collect()
+}
+
 /// Seconds since 1970 in UTC; the state keeps local time.
 pub fn utc(_: &State) -> i64 {
     smooth_platform::util::now()
@@ -862,6 +885,17 @@ fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     match st.pill() {
         Pill::Idle => idle(f, st),
+        Pill::DynaSmooth => {
+            if st.dynasmooth_expanded {
+                crate::views::widgets::dynasmooth_panel(f, st);
+            } else {
+                f.gap(11.0);
+                f.add(26.0, |ui, r| ui.p.icon_mid(g::BELL, r, 16.0, c.dim));
+                f.gap(10.0);
+                f.text(tr("DynaSmooth"), 13.0, 600, c.text);
+                f.gap(18.0);
+            }
+        }
         Pill::Agents => {
             let list = st.busy_agents();
             let Some(a) = list.first() else { return };

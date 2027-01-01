@@ -112,7 +112,9 @@ type Pick<'x> = (&'x str, bool, Change);
 
 impl List<'_, '_, '_> {
     fn finish_row(&mut self) {
-        if std::mem::take(&mut self.clipped) { self.ui.p.unclip(); }
+        if std::mem::take(&mut self.clipped) {
+            self.ui.p.unclip();
+        }
     }
     /// The rows of a page, or those of all pages that have to do with what is looked for.
     fn fill(&mut self, p: Page) {
@@ -266,13 +268,57 @@ impl List<'_, '_, '_> {
         super::bar::custom_clock(st, self.ui.p.shared(), Some(self.ui), format, r.inset(18.0, 0.0));
     }
     fn gap_slider(&mut self, title: &str, gap: u8, action: Slide) {
-        let Some(mut q) = self.row(title, "", 224.0) else { return; };
+        let Some(mut q) = self.row(title, "", 224.0) else {
+            return;
+        };
         let value = q.cut_right(52.0);
         q.cut_right(12.0);
         let slider = rect(q.right() - 152.0, q.cy() - 14.0, 152.0, 28.0);
         self.ui.slider(slider, f32::from(gap) / f32::from(Bar::GAP_MAX), None, title, action);
         let pixels = (f32::from(gap) * self.ui.p.scale).round() as u32;
         self.ui.right(&format!("{pixels} px"), value, 12.5, 400, self.ui.c.text);
+    }
+
+    /// The built-in wallpapers as a grid of pictures. One click puts one on the desktop.
+    fn wallpapers(&mut self) {
+        self.finish_row();
+        if !self.wanted(tr("Wallpaper"), "") {
+            return;
+        }
+        let all = &crate::wallpapers::ALL;
+        let gap = 8.0;
+        let inner = (self.a.w - 2.0 * ROW_PAD).max(0.0);
+        let tile = ((inner - 2.0 * gap) / 3.0).floor().max(40.0);
+        let pic = (tile * 9.0 / 16.0).floor();
+        let step = pic + 4.0 + 18.0 + 10.0;
+        let rows = all.len().div_ceil(3);
+        let h = 12.0 + rows as f32 * step - 10.0 + 12.0;
+        let r = self.a.cut_top(h).inset(0.0, 3.0);
+        if self.dry {
+            return;
+        }
+        if self.viewport.is_some_and(|(top, bottom)| r.y < top || r.bottom() > bottom) {
+            self.ui.p.clip(rect(0.0, 0.0, 0.0, 0.0));
+            self.clipped = true;
+        }
+        let (st, c) = (self.ui.st, self.ui.c);
+        self.ui.p.fill(r, ROW_RADIUS, c.card);
+        let on = st.wallpath.as_deref().and_then(crate::wallpapers::showing);
+        for (i, wp) in all.iter().enumerate() {
+            let x = r.x + ROW_PAD + (i % 3) as f32 * (tile + gap);
+            let y = r.y + 12.0 + (i / 3) as f32 * step;
+            let q = rect(x, y, tile, pic);
+            match st.icon(&format!("wallpaper:{i}")) {
+                Some(b) => self.ui.p.image(&b, q, 10.0, 1.0),
+                None => self.ui.p.fill(q, 10.0, c.track),
+            }
+            let here = on == Some(i);
+            if here {
+                self.ui.p.stroke(q.inset(1.0, 1.0), 10.0, 2.0, c.accent);
+            }
+            self.ui.spot(q, wp.name, 12.0, Act::BuiltinWallpaper(i)).role = Role::Radio(here);
+            self.ui.text(wp.name, rect(x, y + pic + 4.0, tile, 18.0), 12.0, if here { 600 } else { 400 }, if here { c.text } else { c.dim });
+        }
     }
 
     fn note(&mut self, s: &str) {
@@ -301,6 +347,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Tray => tr("Tray icons"),
         Island::Pill => tr("Pill"),
         Island::Apps => tr("Apps"),
+        Island::Phone => tr("Phone"),
         Island::Memory => tr("Memory"),
         Island::Cpu => tr("Processor"),
         Island::Disk => tr("Disks"),
@@ -320,11 +367,7 @@ fn rows(l: &mut List, p: Page) {
             let p = st.permanent;
             if p.asks() {
                 l.section(tr("One more step"));
-                l.note(if p.on {
-                    tr("Smooth Desktop takes over at your next sign-in.")
-                } else {
-                    tr("Permanent mode is off. Windows Explorer comes back with the next sign-in.")
-                });
+                l.note(if p.on { tr("Smooth Desktop takes over at your next sign-in.") } else { tr("Permanent mode is off. Windows Explorer comes back with the next sign-in.") });
                 l.button(tr("Restart"), tr("Save your work first"), tr("Restart now"), Act::Session(Session::Restart));
                 l.button(tr("Sign out"), tr("Save your work first"), tr("Sign out now"), Act::Session(Session::SignOut));
                 l.button(tr("Keep working"), "", tr("Later"), Act::PermanentLater);
@@ -359,12 +402,15 @@ fn rows(l: &mut List, p: Page) {
                 l.note(tr("To recover Explorer, hold left Shift + left Ctrl at sign-in, or run rollback.bat from the Smooth folder in Program Files."));
             }
             if !p.fixed() {
-            l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
-            l.toggle(tr("Replace Start"), "", cfg.general.win_key, |c| c.general.win_key ^= true);
-            if !cfg.general.replace_taskbar {
-                l.note(tr("The bar is off. To get back here, start Smooth Desktop once more."));
-            }
-            l.toggle(tr("Replace File Explorer"), tr("Folders and Win+E open the built-in file manager"), cfg.general.own_files, |c| c.general.own_files ^= true);
+                l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
+                if cfg.general.replace_taskbar {
+                    l.toggle(tr("Auto-hide the Windows taskbar"), tr("It slides away until you point at the screen edge"), cfg.general.taskbar_autohide, |c| c.general.taskbar_autohide ^= true);
+                }
+                l.toggle(tr("Replace Start"), "", cfg.general.win_key, |c| c.general.win_key ^= true);
+                if !cfg.general.replace_taskbar {
+                    l.note(tr("The bar is off. To get back here, start Smooth Desktop once more."));
+                }
+                l.toggle(tr("Replace File Explorer"), tr("Folders and Win+E open the built-in file manager"), cfg.general.own_files, |c| c.general.own_files ^= true);
             }
             if st.general().own_files {
                 l.pick(tr("Typing in a folder"), "", picks!(cfg.general.typing_filters, general.typing_filters; tr("Jumps to the name") => false, tr("Filters the folder") => true));
@@ -385,8 +431,8 @@ fn rows(l: &mut List, p: Page) {
             }
             l.switch(tr("Open archives here"), tr("Browse ZIP files as folders"), st.own_zip, Act::OwnZip(!st.own_zip));
             if !p.fixed() {
-            l.toggle(tr("Replace Task Manager"), tr("Ctrl+Shift+Esc and Ctrl+Alt+Del open the built-in one"), cfg.general.own_tasks, |c| c.general.own_tasks ^= true);
-            l.toggle(tr("Our menu on the desktop"), tr("A right click and Ctrl+V on the desktop work as in the built-in file manager"), cfg.general.own_desktop, |c| c.general.own_desktop ^= true);
+                l.toggle(tr("Replace Task Manager"), tr("Ctrl+Shift+Esc and Ctrl+Alt+Del open the built-in one"), cfg.general.own_tasks, |c| c.general.own_tasks ^= true);
+                l.toggle(tr("Our menu on the desktop"), tr("A right click and Ctrl+V on the desktop work as in the built-in file manager"), cfg.general.own_desktop, |c| c.general.own_desktop ^= true);
             }
             if p.fixed() || cfg.general.own_tasks {
                 let other = !cfg.general.tasks_exe.is_empty();
@@ -399,13 +445,12 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Restore default settings"), tr("Your pins, folders, name, places and accounts stay"), if st.restoring { tr("Click again to restore") } else { tr("Restore") }, Act::Restore);
         }
         Page::Look => {
+            l.section(tr("Wallpaper"));
+            l.note(tr("Choose a picture for your desktop"));
+            l.wallpapers();
             l.section(tr("Glass"));
             l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Dark") => Theme::Dark, tr("Light") => Theme::Light, tr("Like Windows") => Theme::Auto));
-            l.pick(
-                tr("Background"),
-                "",
-                picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid),
-            );
+            l.pick(tr("Background"), "", picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid));
             if let Some(q) = l.row(tr("Tint"), "", 230.0) {
                 let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
                 l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
@@ -490,11 +535,41 @@ fn rows(l: &mut List, p: Page) {
             if cfg.bar.hide == Hide::Never && cfg.bar.reserve_space || cfg.bar.gap_around {
                 l.gap_slider(tr("Gap between the bar and windows"), cfg.bar.work_area_gap, Slide::WorkAreaGap);
             }
-            l.button(tr("Bar gaps"), "", tr("Reset"), Act::Set(Rc::new(|c| {
-                let defaults = Bar::default();
-                c.bar.edge_gap = defaults.edge_gap;
-                c.bar.work_area_gap = defaults.work_area_gap;
-            })));
+            l.button(
+                tr("Bar gaps"),
+                "",
+                tr("Reset"),
+                Act::Set(Rc::new(|c| {
+                    let defaults = Bar::default();
+                    c.bar.edge_gap = defaults.edge_gap;
+                    c.bar.work_area_gap = defaults.work_area_gap;
+                })),
+            );
+            l.section(tr("Bar over windows"));
+            l.note(tr("Windows go under the bar. It keeps no space on the screen."));
+            for (n, (_, place)) in st.places.iter().enumerate() {
+                let name = if st.places.len() > 1 { tr("Screen {}").replace("{}", &(n + 1).to_string()) } else { tr("Background").to_string() };
+                let cur = cfg.bar.over(place);
+                let items: Vec<(String, bool, Act)> = [
+                    (tr("Keep space"), Overlay::Off),
+                    (tr("Transparent"), Overlay::Transparent),
+                    (tr("Translucent"), Overlay::Translucent),
+                ]
+                .into_iter()
+                .map(|(label, mode)| {
+                    let place = place.clone();
+                    let act = Act::Set(Rc::new(move |c: &mut Config| {
+                        if mode == Overlay::Off {
+                            c.bar.overlay.remove(&place);
+                        } else {
+                            c.bar.overlay.insert(place.clone(), mode);
+                        }
+                    }) as Change);
+                    (label.to_string(), cur == mode, act)
+                })
+                .collect();
+                l.choose(&name, "", &items);
+            }
             l.section(tr("Islands"));
             if !cfg.bar.locked {
                 l.note(tr("Drag islands along the bar to arrange them."));
@@ -570,12 +645,50 @@ fn rows(l: &mut List, p: Page) {
             }
             l.toggle(tr("Volume of each app"), tr("Scroll over an app on the bar for its own volume, Ctrl + click mutes it"), cfg.bar.app_volume, |c| c.bar.app_volume ^= true);
             l.toggle(tr("Reverse the wheel for volume"), tr("Scroll down on the bar for louder"), cfg.bar.wheel_reversed, |c| c.bar.wheel_reversed ^= true);
-            l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
+            let magnify_on = cfg.bar.magnify;
+            let magnify_items = [
+                (tr("Off").to_string(), false, Act::Set(Rc::new(|c| { c.bar.magnify = false; }))),
+                (tr("Reactive").to_string(), true, Act::Set(Rc::new(|c| { c.bar.magnify = true; }))),
+            ];
+            l.choose(tr("Magnify icons"), tr("Icons grow under the pointer"), &magnify_items);
+            if magnify_on {
+                if let Some(mut q) = l.row(tr("Dock strength"), tr("How much icons grow under the pointer"), 230.0) {
+                    let value = q.cut_right(48.0);
+                    let r = rect(q.right() - 172.0, q.cy() - 15.0, 172.0, 30.0);
+                    let strength = (cfg.bar.dock_strength - 1.0) / 1.0;
+                    l.ui.slider(r, strength, None, tr("Dock strength"), Slide::DockStrength);
+                    let pct = ((cfg.bar.dock_strength * 100.0) as u32).to_string();
+                    l.ui.right(&format!("{}%", pct), value, 12.5, 400, l.ui.c.text);
+                }
+            }
+            l.toggle(tr("Reactive tray icons"), tr("Background tray icons also grow under the pointer"), cfg.bar.reactive_trays, |c| c.bar.reactive_trays ^= true);
             l.toggle(tr("Highlight icons while pointing"), "", cfg.bar.app_glow, |c| c.bar.app_glow ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             for id in &cfg.bar.hidden_apps {
                 let k = id.clone();
                 l.button(&st.app_name(id), tr("Hidden from the bar"), tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_apps.retain(|x| *x != k))));
+            }
+            l.section(tr("DynaSmooth Island"));
+            l.toggle(tr("Enable DynaSmooth Island"), tr("Expandable pill for music, clipboard, weather, greeting, phone"), cfg.bar.dynasmooth.enabled, |c| c.bar.dynasmooth.enabled ^= true);
+            if cfg.bar.dynasmooth.enabled {
+                let pos_items = [
+                    (tr("Down").to_string(), true, Act::Set(Rc::new(|c| { c.bar.dynasmooth.position = smooth_core::config::DynaSmoothPosition::Down; }))),
+                    (tr("Up").to_string(), false, Act::Set(Rc::new(|c| { c.bar.dynasmooth.position = smooth_core::config::DynaSmoothPosition::Up; }))),
+                ];
+                l.choose(tr("Position"), tr("Where the island sits on the screen edge"), &pos_items);
+                let retract = (cfg.bar.dynasmooth.retract_ms as f32 / 1000.0).clamp(0.5, 10.0);
+                if let Some(mut q) = l.row(tr("Auto-retract after"), tr("Seconds before the island closes"), 230.0) {
+                    let value = q.cut_right(48.0);
+                    let r = rect(q.right() - 172.0, q.cy() - 15.0, 172.0, 30.0);
+                    let seconds = retract - 0.5;
+                    let slider_max = 9.5;
+                    l.ui.slider(r, seconds / slider_max, None, tr("Auto-retract"), Slide::DynasmoothRetract);
+                    let secs = (cfg.bar.dynasmooth.retract_ms / 1000).to_string();
+                    l.ui.right(&format!("{}s", secs), value, 12.5, 400, l.ui.c.text);
+                }
+                l.toggle(tr("Show greeting"), tr("Hello {name} on the island"), cfg.bar.dynasmooth.show_greeting, |c| c.bar.dynasmooth.show_greeting ^= true);
+                l.toggle(tr("Show weather"), tr("Current temperature and condition"), cfg.bar.dynasmooth.show_weather, |c| c.bar.dynasmooth.show_weather ^= true);
+                l.toggle(tr("Show phone"), tr("Phone Link status and notifications"), cfg.bar.dynasmooth.show_phone, |c| c.bar.dynasmooth.show_phone ^= true);
             }
         }
         Page::Home => {

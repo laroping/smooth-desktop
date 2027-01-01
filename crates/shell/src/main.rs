@@ -31,6 +31,7 @@ mod ui;
 mod uia;
 mod update;
 mod views;
+mod wallpapers;
 mod win;
 mod wrapper;
 

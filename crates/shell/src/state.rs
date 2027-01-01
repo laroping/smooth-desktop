@@ -132,6 +132,8 @@ pub enum Slide {
     Tint,
     Corners,
     IconSize,
+    DockStrength,
+    DynasmoothRetract,
     WorkAreaGap,
     EdgeGap,
     ShadowStrength,
@@ -222,6 +224,7 @@ pub enum Act {
     Agent(String),
     NoteDismiss(u32),
     NotesClear,
+    PhoneNotesClear,
     CopyCode,
     Day(Date),
     Month,
@@ -249,6 +252,8 @@ pub enum Act {
     Tray(usize),
     TrayMenu(usize),
     Wallpaper(String),
+    /// One of the pictures that come with Smooth Desktop, by number.
+    BuiltinWallpaper(usize),
     ScreenDay(i64),
     Url(String),
     /// A line as for the Run window, and whether as administrator.
@@ -359,6 +364,8 @@ pub enum Pill {
     /// When it starts, and its title.
     Next(i64, String),
     Idle,
+    /// DynaSmooth Island: expandable pill for music, clipboard, weather, greeting, phone.
+    DynaSmooth,
 }
 impl Pill {
     /// Whether it has sentences to tell. Everything else fits on an upright bar, one thing below the other.
@@ -447,8 +454,18 @@ pub struct State {
     pub todos: Vec<Todo>,
     pub stash: Stash,
     pub screen: ScreenTime,
+    /// Windows Phone Link is running: the phone island comes out by itself.
+    pub phone_link: bool,
+    /// DynaSmooth Island state.
+    pub dynasmooth_page: usize,
+    /// Whether the DynaSmooth Island is expanded.
+    pub dynasmooth_expanded: bool,
+    /// When the expanded island should auto-retract.
+    pub dynasmooth_until: Option<Instant>,
     pub github: Vec<(Date, u8, u32)>,
     pub wallpaper: Option<Rc<Bitmap>>,
+    /// The picture file Windows shows on the desktop, when it is one.
+    pub wallpath: Option<String>,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
@@ -519,7 +536,11 @@ impl State {
     /// The settings as they count: without Explorer there is nobody else for its work.
     pub fn general(&self) -> smooth_core::config::General {
         let g = self.cfg.general.clone();
-        if self.permanent.active { smooth_core::config::General { replace_taskbar: true, own_files: true, own_tasks: true, own_desktop: false, ..g } } else { g }
+        if self.permanent.active {
+            smooth_core::config::General { replace_taskbar: true, own_files: true, own_tasks: true, own_desktop: false, ..g }
+        } else {
+            g
+        }
     }
     /// What to call the user: the name from the settings, else the one Windows knows.
     pub fn name(&self) -> &str {
@@ -589,8 +610,13 @@ impl State {
             todos: vec![],
             stash: Default::default(),
             screen: Default::default(),
+            phone_link: false,
+            dynasmooth_page: 0,
+            dynasmooth_expanded: false,
+            dynasmooth_until: None,
             github: vec![],
             wallpaper: None,
+            wallpath: None,
             wallpapers: vec![],
             recent: vec![],
             timer: None,
@@ -717,6 +743,18 @@ impl State {
         let nowhere = i.fixed() && !self.places.iter().any(on);
         self.places.iter().find(|p| p.0 == monitor).is_none_or(on) || nowhere && self.places[0].0 == monitor
     }
+    /// Whether a phone is connected: Windows Phone Link is running, or phone notifications are here.
+    pub fn phone_on(&self) -> bool {
+        self.phone_link || !crate::views::bar::phone_notes(self).is_empty()
+    }
+    /// The islands of the bar, with the phone at the end when it is connected and was not put there by hand.
+    pub fn line(&self) -> Vec<smooth_core::config::Island> {
+        let mut v = self.cfg.bar.in_line();
+        if !self.cfg.bar.order.contains(&smooth_core::config::Island::Phone) && self.phone_on() {
+            v.push(smooth_core::config::Island::Phone);
+        }
+        v
+    }
     /// What an icon of the tray is called in `Bar::tray_order`. Two of the same program have the same key.
     pub fn tray_key(&self, i: usize) -> String {
         let key = &self.tray[i].pin_key;
@@ -784,6 +822,9 @@ impl State {
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if !passing {
             return self.lasting();
+        }
+        if self.dynasmooth_expanded {
+            return Pill::DynaSmooth;
         }
         if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume

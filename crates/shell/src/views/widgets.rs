@@ -3,7 +3,7 @@ use super::bar::*;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::Island;
-use smooth_core::date::Date;
+use smooth_core::date::{Date, minutes};
 use smooth_core::i18n::{capital, span, tr, weekday, weekday_short};
 use smooth_core::{rect, Rect};
 use smooth_platform::media::{Button, Cmd, Player};
@@ -42,6 +42,11 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
+            Island::Phone => {
+                let n = super::bar::phone_notes(st).len();
+                let body = if n == 0 { 100.0 } else { n.min(5) as f32 * 64.0 };
+                (400.0, (PAD * 2.0 + 128.0 + body).min(max))
+            }
             Island::Apps => {
                 let n = st.tasks_on(ctx.monitor).len().saturating_sub(ctx.apps).max(1);
                 (n.min(5) as f32 * 84.0 + 24.0, (n.div_ceil(5) as f32 * 86.0 + 24.0).min(max))
@@ -156,6 +161,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             ui.button(foot, None, tr("Personalisation"), Kind::Normal, Act::Url("ms-settings:personalization-background".into()));
             ui.out.body = Some((a, st.wallpapers.len().div_ceil(3) as f32 * 88.0));
         }
+        Island::Phone => phone_panel(ui, a),
         Island::Apps => {
             let tasks = st.tasks_on(ui.ctx.monitor);
             let rest = &tasks[ui.ctx.apps.min(tasks.len())..];
@@ -433,6 +439,11 @@ fn preview(ui: &mut Ui, w: &Win, r: Rect, closes: bool, player: Option<&Player>)
 pub fn body(ui: &mut Ui, w: &What) {
     let st = ui.st;
     let mut a = ui.p.area();
+    if *w == What::Widget(Island::Phone) {
+        let all = super::bar::phone_notes(st);
+        phone_feed(ui, &all);
+        return;
+    }
     if *w != What::Widget(Island::Wallpaper) {
         return;
     }
@@ -446,6 +457,304 @@ pub fn body(ui: &mut Ui, w: &What) {
             let name = smooth_platform::util::file_stem(p);
             ui.spot(r, &name, 12.0, Act::Wallpaper(p.clone()));
         }
+    }
+}
+
+fn phone_header(ui: &mut Ui, a: &mut Rect, has_notes: bool, connected: bool) {
+    let c = ui.c;
+    let mut head = a.cut_top(34.0);
+    a.cut_top(8.0);
+    if has_notes {
+        let w = ui.p.measure(tr("Clear everything"), 13.0, 600) + 22.0;
+        ui.button(head.cut_right(w), None, tr("Clear everything"), Kind::Quiet, Act::PhoneNotesClear);
+        head.cut_right(6.0);
+    }
+    ui.p.circle(head.x + 4.0, head.cy(), 5.0, if connected { c.good } else { c.faint });
+    head.cut_left(14.0);
+    ui.text(tr("Phone Link"), head, 18.0, 800, ui.c.text);
+}
+
+fn phone_panel(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let notes = super::bar::phone_notes(st);
+    let on = st.phone_link;
+    phone_header(ui, &mut a, !notes.is_empty(), on);
+    let mut card = a.cut_top(66.0);
+    a.cut_top(10.0);
+    ui.card(card);
+    card = card.inset(16.0, 0.0);
+    ui.p.circle(card.x + 5.0, card.cy(), 5.0, if on { c.good } else { c.faint });
+    card.cut_left(16.0);
+    if !notes.is_empty() {
+        let count = notes.len().to_string();
+        let w = ui.p.measure(&count, 13.0, 700) + 4.0;
+        ui.right(&count, card.cut_right(w), 13.0, 700, c.accent);
+    }
+    ui.text(tr(if on { "Phone Link is connected" } else { "Phone Link is not running" }), card, 13.0, 500, if on { c.text } else { c.dim });
+
+    let mut row = a.cut_top(48.0);
+    a.cut_top(10.0);
+    let half = row.w / 2.0 - 8.0;
+    let call_r = row.cut_left(half);
+    ui.button(call_r, Some(g::PHONE), tr("Call"), Kind::Normal, Act::Url("ms-phone:".into()));
+    let msg_r = rect(row.x + half + 8.0, row.y, half, row.h);
+    ui.button(msg_r, Some(g::CLOSE), tr("Messages"), Kind::Normal, Act::Url("ms-phone:".into()));
+
+    if notes.is_empty() {
+        ui.empty(a, g::PHONE, tr("No phone notifications"), if on { "" } else { tr("Open Phone Link to connect your phone") });
+    } else {
+        ui.out.body = Some((a, notes.len() as f32 * 100.0));
+    }
+}
+
+fn phone_feed(ui: &mut Ui, notes: &[&smooth_platform::notify::Note]) {
+    let (st, c) = (ui.st, ui.c);
+    let mut a = ui.p.area();
+    for n in notes {
+        let mut r = a.cut_top(100.0);
+        r = r.inset(0.0, 6.0);
+        let hit = rect(r.x, r.y + 3.0, r.w, r.h - 6.0);
+        ui.spot(hit, &format!("{}: {}. {}", n.app, n.title, n.body), 12.0, Act::NoteOpen(n.id));
+        r.cut_left(12.0);
+        let face_r = r.cut_left(46.0).center(42.0, 42.0);
+        ui.p.fill(face_r, 10.0, c.track);
+        match &n.face {
+            Some(f) => ui.st.icon(&format!("{}{}", crate::icons::BIG, f.path)).map_or_else(
+                || ui.p.icon_mid(g::PHONE, face_r, 20.0, c.dim),
+                |b| ui.p.image(&b, face_r, 9.0, 1.0),
+            ),
+            None => ui.p.icon_mid(g::PHONE, face_r, 20.0, c.dim),
+        }
+        r.cut_left(12.0);
+        ui.icon_button(r.cut_right(36.0).center(32.0, 32.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+        ui.right(&super::home::ago(st, n.at), rect(r.right() - 68.0, r.y + 10.0, 64.0, 16.0), 11.5, 400, c.faint);
+        ui.text(&n.title, rect(r.x, r.y + 8.0, r.w - 72.0, 20.0), 14.0, 700, c.text);
+        let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
+        ui.p.text(&body, rect(r.x, r.y + 30.0, r.w, 40.0), smooth_compose::TextStyle { size: 13.0, weight: 400, align: smooth_compose::Align::Left, color: c.dim, wrap: true });
+        if n != notes.last().unwrap() {
+            ui.p.fill(rect(r.x, r.bottom(), r.w, 1.0), 0.0, c.line.alpha(0.3));
+        }
+    }
+}
+
+/// The DynaSmooth Island: an expandable pill for music, clipboard, weather, greeting, phone.
+/// Content pages cycle on wheel scroll; hover shows the time; auto-retracts after `retract_ms`.
+pub(crate) fn dynasmooth_panel(f: &mut Flow, st: &State) {
+    let c = f.c;
+    let page = st.dynasmooth_page;
+    let expanded = st.dynasmooth_expanded;
+
+    // Header: title + close when expanded
+    if expanded {
+        f.gap(11.0);
+        f.add(26.0, |ui, r| ui.p.icon_mid(g::BELL, r, 16.0, c.accent));
+        f.gap(6.0);
+        f.text(tr("DynaSmooth"), 13.0, 700, c.text);
+        f.gap(6.0);
+        let w = f.sh.measure(tr("×"), 13.0, 600, None).0 + 4.0;
+        f.add(w, |ui, r| {
+            let s = ui.spot(r, tr("Close"), 12.0, Act::Toggle(What::Island(Island::Pill)));
+            s.glow = None;
+        });
+        f.gap(14.0);
+    }
+
+    // Content area
+    match page % 5 {
+        0 if st.cfg.bar.dynasmooth.show_greeting => dynasmooth_greeting(f, st, expanded),
+        1 if st.cfg.bar.dynasmooth.show_weather => dynasmooth_weather(f, st, expanded),
+        2 if st.cfg.bar.dynasmooth.show_phone => dynasmooth_phone(f, st, expanded),
+        3 => dynasmooth_music(f, st, expanded),
+        _ => dynasmooth_clipboard(f, st, expanded),
+    }
+
+    if expanded {
+        f.gap(14.0);
+        // Page indicator dots
+        let dot_w = 6.0;
+        let gap = 4.0;
+        for i in 0..5 {
+            let active = page % 5 == i;
+            f.add(dot_w, |ui, r| {
+                ui.p.fill(r.center(dot_w, dot_w), dot_w / 2.0, if active { c.accent } else { c.track.alpha(0.3) });
+            });
+            if i < 4 { f.gap(gap); }
+        }
+    }
+}
+
+fn dynasmooth_greeting(f: &mut Flow, st: &State, expanded: bool) {
+    let c = f.c;
+    let name = if st.cfg.general.name.is_empty() {
+        st.user.split(' ').next().unwrap_or("")
+    } else {
+        &st.cfg.general.name
+    };
+    let greeting = if name.is_empty() {
+        crate::views::bar::greeting(st)
+    } else {
+        let hello = match minutes(st.now) / 60 {
+            5..=11 => tr("Good morning"),
+            12..=17 => tr("Good afternoon"),
+            18..=22 => tr("Good evening"),
+            _ => tr("Good night"),
+        };
+        format!("{hello}, {name}")
+    };
+    f.gap(14.0);
+    f.add(30.0, |ui, r| ui.p.icon_mid(g::SUN, r, 16.0, c.accent));
+    f.gap(10.0);
+    let w = f.sh.measure(&greeting, 14.0, 700, None).0 + 4.0;
+    f.add(w, |ui, r| ui.text(&greeting, r, 14.0, 700, c.text));
+    f.gap(8.0);
+    let date = smooth_core::i18n::long_date(Date::of(st.now));
+    let w = f.sh.measure(&date, 11.0, 400, None).0 + 4.0;
+    f.add(w, |ui, r| ui.text(&date, r, 11.0, 400, c.dim));
+    f.gap(14.0);
+    if expanded {
+        let now = st.now;
+        let h = now.rem_euclid(86400) / 3600;
+        let m = (now.rem_euclid(3600) / 60) as u32;
+        let time = format!("{h:02}:{m:02}");
+        let w = f.sh.measure(&time, 26.0, 800, None).0 + 4.0;
+        f.add(w, |ui, r| ui.text(&time, r, 26.0, 800, c.text));
+        f.gap(14.0);
+    }
+}
+
+fn dynasmooth_weather(f: &mut Flow, st: &State, expanded: bool) {
+    let c = f.c;
+    let Some(weather) = &st.weather else {
+        f.gap(14.0);
+        f.add(30.0, |ui, r| ui.p.icon_mid(g::OFFLINE, r, 16.0, c.dim));
+        f.gap(10.0);
+        f.text(tr("No weather"), 13.0, 600, c.dim);
+        f.gap(14.0);
+        return;
+    };
+    f.gap(14.0);
+    f.add(34.0, |ui, r| {
+        let glyph = crate::views::bar::sky_glyph(weather.sky, weather.day);
+        ui.p.sign(glyph, r, 13.0);
+    });
+    f.gap(10.0);
+    let temp = crate::views::bar::degrees(st, weather.temp);
+    let w = f.sh.measure(&temp, 20.0, 700, None).0 + 4.0;
+    f.add(w, |ui, r| ui.text(&temp, r, 20.0, 700, c.text));
+    f.gap(8.0);
+    f.text(&sky_name(weather.sky), 11.0, 400, c.dim);
+    f.gap(10.0);
+    if expanded {
+        let feels = format!("{} {}", tr("Feels like"), crate::views::bar::degrees(st, weather.feels));
+        let w = f.sh.measure(&feels, 11.0, 400, None).0 + 4.0;
+        f.add(w, |ui, r| ui.text(&feels, r, 11.0, 400, c.dim));
+        f.gap(6.0);
+        let hum = smooth_core::i18n::percent(weather.humidity.round());
+        let w = f.sh.measure(&hum, 11.0, 400, None).0 + 4.0;
+        f.add(w, |ui, r| ui.text(&hum, r, 11.0, 400, c.dim));
+        f.gap(14.0);
+    }
+}
+
+fn dynasmooth_phone(f: &mut Flow, st: &State, expanded: bool) {
+    let c = f.c;
+    let notes = crate::views::bar::phone_notes(st);
+    let on = st.phone_link;
+    f.gap(14.0);
+    f.add(26.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 4.0, if on { c.good } else { c.faint }));
+    f.gap(8.0);
+    f.text(tr(if on { "Phone Link is connected" } else { "Phone Link is not running" }), 13.0, 500, if on { c.text } else { c.dim });
+    f.gap(10.0);
+    if !notes.is_empty() {
+        let n = &notes[0];
+        let w = f.sh.measure(&n.title, 13.0, 600, None).0 + 4.0;
+        f.add(w.clamp(40.0, 200.0), |ui, r| ui.text(&n.title, r, 13.0, 600, c.text));
+        f.gap(4.0);
+        let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
+        let w = f.sh.measure(&body, 11.0, 400, None).0 + 4.0;
+        f.add(w.clamp(40.0, 240.0), |ui, r| ui.text(&body, r, 11.0, 400, c.dim));
+    } else {
+        f.text(tr("No phone notifications"), 11.0, 400, c.dim);
+    }
+    f.gap(14.0);
+    if expanded && on {
+        f.add(30.0, |ui, r| ui.p.icon_mid(g::PHONE, r, 16.0, c.accent));
+        f.gap(8.0);
+        f.text(tr("Open Phone Link"), 13.0, 600, c.text);
+        f.gap(14.0);
+    }
+}
+
+fn dynasmooth_music(f: &mut Flow, st: &State, expanded: bool) {
+    let c = f.c;
+    let Some(t) = &st.track else {
+        f.gap(14.0);
+        f.add(30.0, |ui, r| ui.p.icon_mid(g::MUSIC, r, 16.0, c.dim));
+        f.gap(10.0);
+        f.text(tr("No music"), 13.0, 600, c.dim);
+        f.gap(14.0);
+        return;
+    };
+    f.gap(14.0);
+    f.add(34.0, |ui, r| match &st.cover {
+        Some(k) => ui.p.image(&k.1, r, 9.0, 1.0),
+        None => ui.picture(&IconRef::App(t.app.clone()), r.center(26.0, 26.0)),
+    });
+    f.gap(10.0);
+    let w = f.sh.measure(&t.title, 13.0, 600, None).0 + 4.0;
+    f.add(w.clamp(40.0, 220.0), |ui, r| ui.text(&t.title, r, 13.0, 600, c.text));
+    f.gap(6.0);
+    if !t.artist.is_empty() {
+        let w = f.sh.measure(&t.artist, 11.0, 400, None).0 + 4.0;
+        f.add(w.clamp(40.0, 220.0), |ui, r| ui.text(&t.artist, r, 11.0, 400, c.dim));
+        f.gap(6.0);
+    }
+    if expanded {
+        f.add(30.0, |ui, r| ui.p.icon_mid(if t.playing { g::PAUSE } else { g::PLAY }, r, 16.0, c.accent));
+        f.gap(14.0);
+    }
+}
+
+fn dynasmooth_clipboard(f: &mut Flow, st: &State, expanded: bool) {
+    let c = f.c;
+    let newest_id = st.newest() as u64;
+    f.gap(14.0);
+    match st.stash.get(newest_id) {
+        Some(item) => {
+            match &item.kind {
+                smooth_core::stash::StashKind::Text(text) => {
+                    f.add(30.0, |ui, r| ui.p.icon_mid(g::CLIPBOARD, r, 16.0, c.accent));
+                    f.gap(10.0);
+                    let w = f.sh.measure(text, 13.0, 400, None).0 + 4.0;
+                    f.add(w.clamp(40.0, 240.0), |ui, r| ui.text(text, r, 13.0, 400, c.text));
+                }
+                smooth_core::stash::StashKind::Image(_) => {
+                    f.add(30.0, |ui, r| ui.p.icon_mid(g::IMAGE, r, 16.0, c.accent));
+                    f.gap(10.0);
+                    f.text(tr("Image copied"), 13.0, 600, c.text);
+                }
+                smooth_core::stash::StashKind::Files(_) => {
+                    f.add(30.0, |ui, r| ui.p.icon_mid(g::FILE, r, 16.0, c.accent));
+                    f.gap(10.0);
+                    f.text(tr("Files copied"), 13.0, 600, c.text);
+                }
+                smooth_core::stash::StashKind::Code { .. } => {
+                    f.add(30.0, |ui, r| ui.p.icon_mid(g::KEY, r, 16.0, c.accent));
+                    f.gap(10.0);
+                    f.text(tr("Code copied"), 13.0, 600, c.text);
+                }
+            }
+        }
+        None => {
+            f.add(30.0, |ui, r| ui.p.icon_mid(g::CLIPBOARD, r, 16.0, c.dim));
+            f.gap(10.0);
+            f.text(tr("Nothing copied"), 13.0, 600, c.dim);
+        }
+    }
+    f.gap(14.0);
+    if expanded {
+        f.text(tr("Ctrl+V to paste"), 11.0, 400, c.dim);
+        f.gap(14.0);
     }
 }
 

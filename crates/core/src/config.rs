@@ -86,6 +86,7 @@ pub enum Island {
     Status,
     Pill,
     Apps,
+    Phone,
     Memory,
     Cpu,
     Disk,
@@ -102,6 +103,7 @@ impl Island {
         Island::Status,
         Island::Pill,
         Island::Apps,
+        Island::Phone,
         Island::Memory,
         Island::Cpu,
         Island::Disk,
@@ -142,6 +144,8 @@ pub struct General {
     pub account_picture: bool,
     pub size: Size,
     pub replace_taskbar: bool,
+    /// The Windows taskbar slides away and comes back when the pointer reaches its screen edge, instead of staying hidden.
+    pub taskbar_autohide: bool,
     pub win_key: bool,
     pub alt_tab: bool,
     pub media_keys: bool,
@@ -261,6 +265,58 @@ pub enum Stand {
     End,
 }
 
+/// How the bar lies on a screen: as it always did, or over windows without keeping space.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Overlay {
+    /// The bar keeps its space: maximised windows end above it.
+    Off,
+    /// No space is kept, and the space between the islands shows the window behind.
+    Transparent,
+    /// No space is kept, and a see-through strip lies behind the islands.
+    Translucent,
+}
+
+/// Where the DynaSmooth Island sits on the screen edge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DynaSmoothPosition {
+    /// At the bottom edge (with a bottom bar) or top edge (with a top bar).
+    Down,
+    /// At the opposite edge from the bar.
+    Up,
+}
+
+/// Settings for the DynaSmooth Island: an expandable pill for music, clipboard, weather, greeting, phone.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DynaSmooth {
+    /// Whether the DynaSmooth Island is enabled.
+    pub enabled: bool,
+    /// Where the island sits: down (with the bar) or up (opposite edge).
+    pub position: DynaSmoothPosition,
+    /// How long the expanded island stays open before retracting, in milliseconds.
+    pub retract_ms: u64,
+    /// Show "Hello {name}" greeting.
+    pub show_greeting: bool,
+    /// Show weather.
+    pub show_weather: bool,
+    /// Show phone link info.
+    pub show_phone: bool,
+}
+impl Default for DynaSmooth {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            position: DynaSmoothPosition::Down,
+            retract_ms: 2000,
+            show_greeting: true,
+            show_weather: true,
+            show_phone: true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Bar {
@@ -296,9 +352,18 @@ pub struct Bar {
     /// Maximised windows keep that gap on every side of the screen, not only to the bar.
     pub gap_around: bool,
     pub edge_gap: u8,
+    /// Screens whose bar lies over windows, by the place of the screen. Missing: `Overlay::Off`.
+    pub overlay: BTreeMap<String, Overlay>,
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
+    /// Icons grow under the pointer.
     pub magnify: bool,
+    /// How much an icon grows right under the pointer: 1.0 means no growth, 1.3 means 30 % larger.
+    pub dock_strength: f32,
+    /// Tray icons in the background also grow under the pointer.
+    pub reactive_trays: bool,
+    /// DynaSmooth Island: an expandable pill for music, clipboard, weather, greeting, phone.
+    pub dynasmooth: DynaSmooth,
     /// An app lights up under the pointer, as everything else does.
     pub app_glow: bool,
     pub middle_click_closes: bool,
@@ -445,6 +510,7 @@ impl Default for General {
             account_picture: true,
             size: Size::Normal,
             replace_taskbar: true,
+            taskbar_autohide: false,
             win_key: true,
             alt_tab: true,
             media_keys: true,
@@ -493,6 +559,10 @@ impl Default for Look {
     }
 }
 impl Bar {
+    /// How the bar lies over windows on the screen at `place`.
+    pub fn over(&self, place: &str) -> Overlay {
+        self.overlay.get(place).copied().unwrap_or(Overlay::Off)
+    }
     /// Whether panels open beside the bar and leave the islands where they are. Next to an upright one they always do: it
     /// is too narrow to grow into one.
     pub fn floats(&self) -> bool {
@@ -572,8 +642,12 @@ impl Default for Bar {
             work_area_gap: 8,
             gap_around: false,
             edge_gap: 8,
+            overlay: BTreeMap::new(),
             icon_size: 26.0,
             magnify: true,
+            dock_strength: 1.30,
+            reactive_trays: false,
+            dynasmooth: DynaSmooth::default(),
             app_glow: false,
             middle_click_closes: false,
             labels: true,
@@ -630,9 +704,9 @@ impl Config {
     /// One bad value must not throw away the whole file, so each section is read on its own.
     pub fn parse(text: &str) -> Config {
         let Ok(mut t) = text.parse::<toml::Table>() else { return Config::default() };
-        // An island that is no more must not cost the order of the others.
+        // Unknown or retired islands must not wipe out the rest of the bar order.
         if let Some(order) = t.get_mut("bar").and_then(|b| b.get_mut("order")).and_then(|o| o.as_array_mut()) {
-            order.retain(|i| i.as_str() != Some("ai"));
+            order.retain(|i| i.clone().try_into::<Island>().is_ok());
         }
         fn section<T: for<'a> Deserialize<'a> + Default + Serialize>(t: &toml::Table, k: &str) -> T {
             let Some(v) = t.get(k) else { return T::default() };
@@ -698,6 +772,8 @@ impl Config {
         self.bar.work_area_gap = self.bar.work_area_gap.min(Bar::GAP_MAX);
         self.bar.edge_gap = self.bar.edge_gap.min(Bar::GAP_MAX);
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
+        self.bar.dock_strength = if self.bar.dock_strength.is_finite() { self.bar.dock_strength.clamp(1.0, 2.0) } else { 1.30 };
+        self.bar.dynasmooth.retract_ms = self.bar.dynasmooth.retract_ms.clamp(500, 10000);
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
@@ -843,6 +919,18 @@ mod tests {
         let changed = Config::parse("[bar]\nedge_gap = 24\nwork_area_gap = 0");
         assert_eq!((changed.bar.edge_gap, changed.bar.work_area_gap), (24, 0));
         assert_eq!(Config::parse("[bar]\nedge_gap = 240").bar.edge_gap, Bar::GAP_MAX);
+    }
+
+    #[test]
+    fn the_overlay_mode_is_per_screen_and_defaults_to_off() {
+        let mut c = Config::default();
+        assert_eq!(c.bar.over("0,0"), Overlay::Off);
+        assert!(!c.bar.order.contains(&Island::Phone), "the phone comes by itself");
+        c.bar.overlay.insert("-1920,0".into(), Overlay::Translucent);
+        let back = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert_eq!(back, c);
+        assert_eq!((back.bar.over("-1920,0"), back.bar.over("0,0")), (Overlay::Translucent, Overlay::Off));
+        assert_eq!(Config::parse("[bar]\noverlay = { \"0,0\" = \"transparent\" }").bar.over("0,0"), Overlay::Transparent);
     }
 
     #[test]

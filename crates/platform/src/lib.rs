@@ -14,6 +14,7 @@ pub mod layout;
 pub mod media;
 pub mod net;
 pub mod notify;
+pub mod phonelink;
 pub mod power;
 pub mod privacy;
 pub mod shell;

@@ -126,26 +126,39 @@ pub fn finish(time: Duration) -> bool {
 
 /// It is being given back, so nobody may hide it again.
 static RETURNED: AtomicBool = AtomicBool::new(false);
+/// The Windows taskbar is left to Explorer's own auto-hide instead of being covered.
+static AUTO: AtomicBool = AtomicBool::new(false);
 
 pub fn hidden() -> bool {
     note().exists()
 }
-pub fn hide() {
-    ask(|| {
+pub fn hide(autohide: bool) {
+    ask(move || {
         let state = (!hidden()).then(|| unsafe { SHAppBarMessage(ABM_GETSTATE, &mut data(HWND::default())) } as u32);
         if state.is_some_and(|s| smooth_core::store::write_atomic(&note(), s.to_string().as_bytes()).is_err()) {
             return;
         }
         RETURNED.store(false, SeqCst);
-        // Out of sight first: that needs no answer.
-        cover();
-        set_state(ABS_AUTOHIDE);
-        cover();
+        AUTO.store(autohide, SeqCst);
+        if autohide {
+            // It was covered before, or starts out visible: hand the windows back and let Explorer slide them away.
+            for h in explorer_bars() {
+                unsafe {
+                    let _ = ShowWindowAsync(h, SW_SHOWNA);
+                }
+            }
+            set_state(ABS_AUTOHIDE);
+        } else {
+            // Out of sight first: that needs no answer.
+            cover();
+            set_state(ABS_AUTOHIDE);
+            cover();
+        }
     });
 }
 /// Hide what Explorer has shown again.
 pub fn cover() {
-    if RETURNED.load(SeqCst) || !hidden() {
+    if RETURNED.load(SeqCst) || AUTO.load(SeqCst) || !hidden() {
         return;
     }
     for h in explorer_bars() {
@@ -162,6 +175,13 @@ pub fn cover_again() {
     cover();
     ask(|| {
         if !RETURNED.load(SeqCst) && hidden() {
+            if AUTO.load(SeqCst) {
+                for h in explorer_bars() {
+                    unsafe {
+                        let _ = ShowWindowAsync(h, SW_SHOWNA);
+                    }
+                }
+            }
             set_state(ABS_AUTOHIDE);
             cover();
         }
@@ -183,6 +203,7 @@ pub fn restore() {
         return;
     }
     RETURNED.store(true, SeqCst);
+    AUTO.store(false, SeqCst);
     let show = || {
         for h in &bars {
             unsafe {

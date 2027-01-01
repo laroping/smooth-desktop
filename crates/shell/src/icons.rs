@@ -32,6 +32,9 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     if let Some(p) = key.strip_prefix("wall:") {
         return image::load(p, 280).ok();
     }
+    if let Some(i) = key.strip_prefix("wallpaper:") {
+        return i.parse().ok().and_then(crate::wallpapers::thumb);
+    }
     if let Some(p) = key.strip_prefix(FACE) {
         return image::load(p, 128).ok();
     }
