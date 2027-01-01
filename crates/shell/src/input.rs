@@ -318,12 +318,19 @@ impl App {
                 let was_apps = slot == Slot::Bar(Island::Apps);
                 let was_trays = self.st.cfg.bar.reactive_trays && slot == Slot::Bar(Island::Status);
                 if was_apps || was_trays {
+                    self.screens[k].lens_over = None;
                     self.screens[k].magnify(None, self.motion);
                 }
             }
         }
         if let Some((_, slot, place)) = hit {
             let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.hover(cx, place));
+            // Tell the lens which island it is centred on, so tray icons grow under the pointer too.
+            if over_apps {
+                self.screens[n].lens_over = Some(Island::Apps);
+            } else if over_trays {
+                self.screens[n].lens_over = Some(Island::Status);
+            }
             if over_magnifiable && !matches!(was, Some((w, s, _)) if w == win && s == slot) {
                 self.screens[n].magnify(at, self.motion);
             }
@@ -771,6 +778,7 @@ impl App {
             Slide::EdgeGap => self.set(|c| c.bar.edge_gap = (f32::from(Bar::GAP_MAX) * v).round() as u8),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
             Slide::DockStrength => self.set(|c| c.bar.dock_strength = 1.0 + v),
+            Slide::DynasmoothRetract => self.set(|c| c.bar.dynasmooth.retract_ms = ((0.5 + v * 9.5) * 1000.0) as u64),
         }
     }
     fn slide_end(&mut self, s: &Slide) {

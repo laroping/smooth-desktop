@@ -133,6 +133,7 @@ pub enum Slide {
     Corners,
     IconSize,
     DockStrength,
+    DynasmoothRetract,
     WorkAreaGap,
     EdgeGap,
     ShadowStrength,
@@ -363,6 +364,8 @@ pub enum Pill {
     /// When it starts, and its title.
     Next(i64, String),
     Idle,
+    /// DynaSmooth Island: expandable pill for music, clipboard, weather, greeting, phone.
+    DynaSmooth,
 }
 impl Pill {
     /// Whether it has sentences to tell. Everything else fits on an upright bar, one thing below the other.
@@ -453,6 +456,12 @@ pub struct State {
     pub screen: ScreenTime,
     /// Windows Phone Link is running: the phone island comes out by itself.
     pub phone_link: bool,
+    /// DynaSmooth Island state.
+    pub dynasmooth_page: usize,
+    /// Whether the DynaSmooth Island is expanded.
+    pub dynasmooth_expanded: bool,
+    /// When the expanded island should auto-retract.
+    pub dynasmooth_until: Option<Instant>,
     pub github: Vec<(Date, u8, u32)>,
     pub wallpaper: Option<Rc<Bitmap>>,
     /// The picture file Windows shows on the desktop, when it is one.
@@ -602,6 +611,9 @@ impl State {
             stash: Default::default(),
             screen: Default::default(),
             phone_link: false,
+            dynasmooth_page: 0,
+            dynasmooth_expanded: false,
+            dynasmooth_until: None,
             github: vec![],
             wallpaper: None,
             wallpath: None,
@@ -810,6 +822,9 @@ impl State {
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if !passing {
             return self.lasting();
+        }
+        if self.dynasmooth_expanded {
+            return Pill::DynaSmooth;
         }
         if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume

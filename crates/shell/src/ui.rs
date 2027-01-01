@@ -93,6 +93,9 @@ pub mod g {
     pub const VIDEO: char = '\u{E714}';
     pub const DOWNLOAD: char = '\u{E896}';
     pub const PHONE: char = '\u{E8EA}';
+    pub const MUSIC: char = '\u{E8C3}';
+    pub const CLIPBOARD: char = '\u{E8C8}';
+    pub const IMAGE: char = '\u{E790}';
     pub const BATTERY: [char; 11] = ['\u{E850}', '\u{E851}', '\u{E852}', '\u{E853}', '\u{E854}', '\u{E855}', '\u{E856}', '\u{E857}', '\u{E858}', '\u{E859}', '\u{E83F}'];
     pub const CHARGING: [char; 11] = ['\u{E85A}', '\u{E85B}', '\u{E85C}', '\u{E85D}', '\u{E85E}', '\u{E85F}', '\u{E860}', '\u{E861}', '\u{E862}', '\u{E83E}', '\u{EA93}'];
 }

@@ -277,6 +277,46 @@ pub enum Overlay {
     Translucent,
 }
 
+/// Where the DynaSmooth Island sits on the screen edge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DynaSmoothPosition {
+    /// At the bottom edge (with a bottom bar) or top edge (with a top bar).
+    Down,
+    /// At the opposite edge from the bar.
+    Up,
+}
+
+/// Settings for the DynaSmooth Island: an expandable pill for music, clipboard, weather, greeting, phone.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DynaSmooth {
+    /// Whether the DynaSmooth Island is enabled.
+    pub enabled: bool,
+    /// Where the island sits: down (with the bar) or up (opposite edge).
+    pub position: DynaSmoothPosition,
+    /// How long the expanded island stays open before retracting, in milliseconds.
+    pub retract_ms: u64,
+    /// Show "Hello {name}" greeting.
+    pub show_greeting: bool,
+    /// Show weather.
+    pub show_weather: bool,
+    /// Show phone link info.
+    pub show_phone: bool,
+}
+impl Default for DynaSmooth {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            position: DynaSmoothPosition::Down,
+            retract_ms: 2000,
+            show_greeting: true,
+            show_weather: true,
+            show_phone: true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Bar {
@@ -322,6 +362,8 @@ pub struct Bar {
     pub dock_strength: f32,
     /// Tray icons in the background also grow under the pointer.
     pub reactive_trays: bool,
+    /// DynaSmooth Island: an expandable pill for music, clipboard, weather, greeting, phone.
+    pub dynasmooth: DynaSmooth,
     /// An app lights up under the pointer, as everything else does.
     pub app_glow: bool,
     pub middle_click_closes: bool,
@@ -605,6 +647,7 @@ impl Default for Bar {
             magnify: true,
             dock_strength: 1.30,
             reactive_trays: false,
+            dynasmooth: DynaSmooth::default(),
             app_glow: false,
             middle_click_closes: false,
             labels: true,
@@ -730,6 +773,7 @@ impl Config {
         self.bar.edge_gap = self.bar.edge_gap.min(Bar::GAP_MAX);
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         self.bar.dock_strength = if self.bar.dock_strength.is_finite() { self.bar.dock_strength.clamp(1.0, 2.0) } else { 1.30 };
+        self.bar.dynasmooth.retract_ms = self.bar.dynasmooth.retract_ms.clamp(500, 10000);
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }

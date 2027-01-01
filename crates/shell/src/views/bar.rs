@@ -30,10 +30,10 @@ pub const SHOT_ROUND: f32 = 10.0;
 pub const CODE_SIZE: (f32, f32) = (400.0, 196.0);
 
 /// Lays things out along the bar: from left to right, or `down`. Without a painter it only measures.
-struct Flow<'u, 'a, 'p> {
+pub(crate) struct Flow<'u, 'a, 'p> {
     ui: Option<&'u mut Ui<'a, 'p>>,
-    sh: &'u Shared,
-    c: Palette,
+    pub(crate) sh: &'u Shared,
+    pub(crate) c: Palette,
     /// How far it has got, and how thick the island is.
     x: f32,
     h: f32,
@@ -73,7 +73,7 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
         self.h - 12.0
     }
     /// A number with its unit: on an upright bar each has a line.
-    fn number(&mut self, s: &str, size: f32, weight: u16, col: Color) {
+    pub(crate) fn number(&mut self, s: &str, size: f32, weight: u16, col: Color) {
         let (n, unit) = s.rsplit_once(' ').unwrap_or((s, ""));
         self.text(n, size, weight, col);
         if !unit.is_empty() {
@@ -82,20 +82,20 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
         }
     }
     /// Between a sign and its number. They are closer below each other.
-    fn step(&mut self, w: f32) {
+    pub(crate) fn step(&mut self, w: f32) {
         self.x += if self.down { 2.0 } else { w };
     }
-    fn add(&mut self, w: f32, f: impl FnOnce(&mut Ui<'a, 'p>, Rect)) {
+    pub(crate) fn add(&mut self, w: f32, f: impl FnOnce(&mut Ui<'a, 'p>, Rect)) {
         let r = if self.down { rect(0.0, self.x, self.h, w) } else { rect(self.x, 0.0, w, self.h) };
         if let Some(ui) = &mut self.ui {
             f(ui, r);
         }
         self.x += w;
     }
-    fn gap(&mut self, w: f32) {
+    pub(crate) fn gap(&mut self, w: f32) {
         self.x += w;
     }
-    fn text(&mut self, s: &str, size: f32, weight: u16, col: Color) {
+    pub(crate) fn text(&mut self, s: &str, size: f32, weight: u16, col: Color) {
         self.sized(s, s, size, weight, col);
     }
     /// Text in the space `like` would take, so that the island does not twitch with every digit.
@@ -885,6 +885,17 @@ fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     match st.pill() {
         Pill::Idle => idle(f, st),
+        Pill::DynaSmooth => {
+            if st.dynasmooth_expanded {
+                crate::views::widgets::dynasmooth_panel(f, st);
+            } else {
+                f.gap(11.0);
+                f.add(26.0, |ui, r| ui.p.icon_mid(g::BELL, r, 16.0, c.dim));
+                f.gap(10.0);
+                f.text(tr("DynaSmooth"), 13.0, 600, c.text);
+                f.gap(18.0);
+            }
+        }
         Pill::Agents => {
             let list = st.busy_agents();
             let Some(a) = list.first() else { return };

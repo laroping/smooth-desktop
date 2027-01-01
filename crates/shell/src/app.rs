@@ -714,6 +714,46 @@ impl App {
         }
     }
 
+    /// Expand the DynaSmooth Island when music plays, clipboard changes, or phone news arrives.
+    fn check_dynasmooth(&mut self) {
+        if !self.st.cfg.bar.dynasmooth.enabled {
+            return;
+        }
+        // Don't expand if a panel is already open.
+        if self.shown.panel.is_some() {
+            return;
+        }
+        // Don't expand if already expanded.
+        if self.st.dynasmooth_expanded {
+            // Check if it's time to retract.
+            if let Some(until) = self.st.dynasmooth_until {
+                if Instant::now() >= until {
+                    self.st.dynasmooth_expanded = false;
+                    self.st.dynasmooth_until = None;
+                    self.dirty |= topic::PILL;
+                }
+            }
+            return;
+        }
+        // Music playing → music page.
+        if self.st.track.as_ref().is_some_and(|t| t.playing) {
+            self.expand_dynasmooth(3);
+            return;
+        }
+        // Phone notifications → phone page.
+        if !crate::views::bar::phone_notes(&self.st).is_empty() {
+            self.expand_dynasmooth(2);
+            return;
+        }
+    }
+
+    fn expand_dynasmooth(&mut self, page: usize) {
+        self.st.dynasmooth_expanded = true;
+        self.st.dynasmooth_page = page;
+        self.st.dynasmooth_until = Some(Instant::now() + Duration::from_millis(self.st.cfg.bar.dynasmooth.retract_ms));
+        self.dirty |= topic::PILL;
+    }
+
     fn tick(&mut self, t: Tick) {
         match t {
             Tick::Minute => {
@@ -740,6 +780,7 @@ impl App {
                     self.timer_done();
                 }
                 self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
+                self.check_dynasmooth();
             }
             Tick::Stats => {
                 let open = self.top_shown().is_some();

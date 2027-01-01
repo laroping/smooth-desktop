@@ -248,6 +248,8 @@ pub struct Overlay {
     /// When the islands have come back over the edge. Until then nothing can lie beneath them.
     arrived: Instant,
     hide_at: Option<Instant>,
+    /// Which island the magnification lens is centred on, so tray icons in the Status island grow under the pointer too.
+    pub(crate) lens_over: Option<Island>,
 }
 
 impl Overlay {
@@ -322,6 +324,7 @@ impl Overlay {
             under: vec![],
             arrived: Instant::now(),
             hide_at: None,
+            lens_over: None,
         };
         win::visible(show, true);
         win::visible(input, true);
@@ -1071,7 +1074,7 @@ impl Overlay {
         let _ = self.lens.strength(at.is_some() as u8 as f32, motion.popover());
     }
     pub fn lens_to(&self, at: (f32, f32)) {
-        let from = self.island(Island::Apps).map_or(0.0, |r| self.seat(r).at);
+        let from = self.lens_over.and_then(|i| self.island(i)).map_or(0.0, |r| self.seat(r).at);
         let _ = self.lens.follow((self.edge.turn(at).0 - from) * self.scale);
     }
 

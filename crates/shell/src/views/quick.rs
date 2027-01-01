@@ -39,13 +39,15 @@ pub(super) fn toggle_pin(key: String) -> Act {
 pub(super) fn tray_icon(ui: &mut Ui, i: usize, q: Rect) {
     let tip = tray_label(ui.st, i);
     let key = ui.st.tray_key(i);
+    let reactive = ui.st.cfg.bar.reactive_trays;
     let s = ui.spot(q, &tip, 11.0, Act::Tray(i));
     s.alt = Act::TrayMenu(i);
     s.tip = Some(tip.clone());
     s.drag = Some(key.clone());
+    s.glow = if reactive { Some(10.0) } else { None };
     let draw = ui.st.icon(&format!("tray:{i}")).map_or(Drawn::Letter(tip), |b| Drawn::Icon(b, 1.0));
     // Not a part of the page, so that it can be dragged and the others can make room.
-    ui.out.sprites.push(Sprite { key: format!("tray@{key}"), r: q.center(16.0, 16.0), draw, magnify: ui.st.cfg.bar.reactive_trays });
+    ui.out.sprites.push(Sprite { key: format!("tray@{key}"), r: q.center(16.0, 16.0), draw, magnify: reactive });
 }
 fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
     st.screens.iter().find(|s| s.monitor == ctx.monitor)

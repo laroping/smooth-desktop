@@ -668,6 +668,28 @@ fn rows(l: &mut List, p: Page) {
                 let k = id.clone();
                 l.button(&st.app_name(id), tr("Hidden from the bar"), tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_apps.retain(|x| *x != k))));
             }
+            l.section(tr("DynaSmooth Island"));
+            l.toggle(tr("Enable DynaSmooth Island"), tr("Expandable pill for music, clipboard, weather, greeting, phone"), cfg.bar.dynasmooth.enabled, |c| c.bar.dynasmooth.enabled ^= true);
+            if cfg.bar.dynasmooth.enabled {
+                let pos_items = [
+                    (tr("Down").to_string(), true, Act::Set(Rc::new(|c| { c.bar.dynasmooth.position = smooth_core::config::DynaSmoothPosition::Down; }))),
+                    (tr("Up").to_string(), false, Act::Set(Rc::new(|c| { c.bar.dynasmooth.position = smooth_core::config::DynaSmoothPosition::Up; }))),
+                ];
+                l.choose(tr("Position"), tr("Where the island sits on the screen edge"), &pos_items);
+                let retract = (cfg.bar.dynasmooth.retract_ms as f32 / 1000.0).clamp(0.5, 10.0);
+                if let Some(mut q) = l.row(tr("Auto-retract after"), tr("Seconds before the island closes"), 230.0) {
+                    let value = q.cut_right(48.0);
+                    let r = rect(q.right() - 172.0, q.cy() - 15.0, 172.0, 30.0);
+                    let seconds = retract - 0.5;
+                    let slider_max = 9.5;
+                    l.ui.slider(r, seconds / slider_max, None, tr("Auto-retract"), Slide::DynasmoothRetract);
+                    let secs = (cfg.bar.dynasmooth.retract_ms / 1000).to_string();
+                    l.ui.right(&format!("{}s", secs), value, 12.5, 400, l.ui.c.text);
+                }
+                l.toggle(tr("Show greeting"), tr("Hello {name} on the island"), cfg.bar.dynasmooth.show_greeting, |c| c.bar.dynasmooth.show_greeting ^= true);
+                l.toggle(tr("Show weather"), tr("Current temperature and condition"), cfg.bar.dynasmooth.show_weather, |c| c.bar.dynasmooth.show_weather ^= true);
+                l.toggle(tr("Show phone"), tr("Phone Link status and notifications"), cfg.bar.dynasmooth.show_phone, |c| c.bar.dynasmooth.show_phone ^= true);
+            }
         }
         Page::Home => {
             l.section(tr("What the pill opens"));
