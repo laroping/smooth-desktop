@@ -47,20 +47,28 @@ pub fn show_painted(h: HWND, show: impl FnOnce()) {
             for l in lists.into_iter().filter(|l| !l.is_null() && IsWindowVisible(*l) != 0) { super::list_proc::ground(l); }
         }
         let fades = animates() && SetWindowLongW(h, GWL_EXSTYLE, GetWindowLongW(h, GWL_EXSTYLE) | WS_EX_LAYERED as i32) >= 0 && SetLayeredWindowAttributes(h, 0, 0, LWA_ALPHA) != 0;
-        // What the layers in it have painted while it was cloaked Windows has thrown away: where they are there would be a hole, until
-        // something paints them again. So that is done once more, before anybody sees it. One that the bar hides is not seen anyway.
+        // The layers in it have not painted anything yet, see `layer`: where they are there would be a hole. So they do that before anybody
+        // sees the window. One that the bar hides is not seen anyway.
         let (mut c, mut a, mut how) = (0, 0u8, 0);
         let again = !fades && winrust_common::frost::on(h) && GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED != 0;
         let hides = again && GetPropW(h, winrust_common::veil::MARK).is_null() && GetLayeredWindowAttributes(h, &mut c, &mut a, &mut how) != 0 && (a, how) == (255, LWA_ALPHA);
         if hides { SetLayeredWindowAttributes(h, 0, 0, LWA_ALPHA); }
         cloak(0);
-        if again { RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_NOERASE | RDW_ALLCHILDREN | RDW_UPDATENOW); }
+        if again { EnumChildWindows(h, Some(layer), 0); }
         if hides {
             DwmFlush();
             SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA);
         }
         if fades { fade_in(h); }
     }
+}
+
+/// One of the layers in a window is painted. To paint the window and all that is in it does not reach them.
+unsafe extern "system" fn layer(c: HWND, _: LPARAM) -> i32 {
+    if GetWindowLongW(c, GWL_EXSTYLE) as u32 & WS_EX_LAYERED != 0 && IsWindowVisible(c) != 0 {
+        RedrawWindow(c, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    }
+    1
 }
 
 /// Are windows to open with the animation of Windows, and not out of the bar?
