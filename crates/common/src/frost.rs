@@ -375,7 +375,7 @@ pub fn alpha(pixels: &mut [u32], through: &[u32], kept: u32) {
         // how much is missing for a solid pixel, of 255
         let open = (255 - kept.min(255)) * FAR.saturating_sub(far) / FAR;
         let a = 255 - open;
-        let mixed = |s: u32| part(rgb, s).saturating_sub(part(near, s) * open / 255).min(a) << s;
+        let mixed = |s: u32| part(rgb, s).saturating_sub((part(near, s) * open + 127) / 255).min(a) << s;
         a << 24 | mixed(16) | mixed(8) | mixed(0)
     };
     // Whole areas have one colour: those are passed in steps of eight.

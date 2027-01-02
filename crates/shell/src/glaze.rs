@@ -74,10 +74,15 @@ impl Glaze {
         });
         told.recv_timeout(Duration::from_millis(100)).ok().map(|win| Glaze { way, win })
     }
-    /// As `Genie::go`, which has just been called.
-    pub fn go(&self, from: f32, to: f32, time: Duration) {
+    /// As `Genie::go`, which has just been called. If that did not `wait`, the time of its curves began with the image before.
+    pub fn go(&self, from: f32, to: f32, time: Duration, waited: bool) {
+        let since = Instant::now() - if waited { Duration::ZERO } else { image() };
         let mut w = self.way.lock().unwrap_or_else(|e| e.into_inner());
-        (w.from, w.to, w.time, w.since) = (from, to, time, Some(Instant::now()));
+        // From its place it is to be there with the very next image: it has the shape of the window already.
+        if from == 0.0 && w.since.is_none() {
+            let _ = unsafe { SetLayeredWindowAttributes(hwnd(self.win), COLORREF(0), 255, LWA_ALPHA) };
+        }
+        (w.from, w.to, w.time, w.since) = (from, to, time, Some(since));
     }
 }
 impl Drop for Glaze {

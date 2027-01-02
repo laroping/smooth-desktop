@@ -108,7 +108,7 @@ impl Flight {
         // One on glass hides itself as soon as we are done here.
         let ok = self.genie.go(self.from, to, self.time, comes || !self.sheer).is_ok();
         if let Some(g) = &self.glaze {
-            g.go(self.from, to, self.time);
+            g.go(self.from, to, self.time, comes || !self.sheer);
         }
         self.left = Some(Instant::now());
         self.cover = None;
@@ -141,7 +141,7 @@ impl Flight {
         }
         (self.from, self.time, self.left) = (from, time, Some(Instant::now()));
         if let Some(g) = &glaze {
-            g.go(from, 0.0, time);
+            g.go(from, 0.0, time, true);
         }
         drop(std::mem::replace(&mut self.glaze, glaze));
         drop(std::mem::replace(&mut self.genie, genie));
