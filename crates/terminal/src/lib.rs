@@ -832,7 +832,12 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             InvalidateRect(h, null(), 0);
             0
         }
+        WM_EXITSIZEMOVE => {
+            winrust_common::sizes::keep(h, "terminal");
+            0
+        }
         WM_DESTROY => {
+            winrust_common::sizes::keep(h, "terminal");
             APP.with(|a| a.borrow_mut().take());
             PostQuitMessage(0);
             0
@@ -851,6 +856,7 @@ pub fn run() {
         let class = wide(CLASS);
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: instance, lpszClassName: class.as_ptr(), hCursor: LoadCursorW(null_mut(), IDC_ARROW), ..std::mem::zeroed() });
         let dpi = GetDpiForSystem() as i32;
+        let others = !FindWindowW(class.as_ptr(), null()).is_null();
         let h = CreateWindowExW(0, class.as_ptr(), wide("Smooth Terminal").as_ptr(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 980 * dpi / 96, 620 * dpi / 96, null_mut(), null_mut(), instance, null());
         if h.is_null() {
             return;
@@ -868,7 +874,8 @@ pub fn run() {
         app.fonts();
         APP.with(|a| *a.borrow_mut() = Some(app));
         dress(h);
-        ShowWindow(h, SW_SHOW);
+        // as large as the last time, and beside another one
+        winrust_common::sizes::show(h, winrust_common::sizes::load("terminal"), if others { 28 * dpi / 96 } else { 0 });
         let (shell, dir) = asked(std::env::args().skip(1));
         with(|a| {
             let first = a.shells.iter().position(|s| Some(s.short) == shell.as_deref()).unwrap_or(0);

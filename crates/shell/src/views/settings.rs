@@ -487,11 +487,14 @@ fn rows(l: &mut List, p: Page) {
                 let items = [(tr("Built-in").to_string(), !other, Act::Set(Rc::new(|c| c.general.tasks_exe.clear()))), (name, other, Act::ChooseTasks)];
                 l.choose(tr("Task Manager"), tr("Which one opens with Ctrl+Shift+Esc and from everywhere else"), &items);
             }
-            l.toggle(crate::parts::TERMINAL_NAME, tr("Tabs of PowerShell and Command Prompt, among the apps and with Ctrl+Alt+T"), cfg.general.terminal, |c| c.general.terminal ^= true);
+            l.toggle(crate::parts::TERMINAL_NAME, tr("Tabs of PowerShell and Command Prompt, among the apps and with Ctrl+Alt+T"), st.general().terminal,
+                // On because it replaces those of Windows: switched off, it does not do that either.
+                if st.general().terminal { |c| (c.general.terminal, c.general.replace_terminal) = (false, Some(false)) } else { |c| c.general.terminal = true });
             let swap = crate::swap::wanted(&cfg.general, st.permanent.active);
             l.toggle(tr("Replace the terminals of Windows"), tr("Ours opens for Terminal, PowerShell and the Command Prompt, also with Win+R and in folders"), swap,
                 if swap { |c| c.general.replace_terminal = Some(false) } else { |c| c.general.replace_terminal = Some(true) });
-            l.toggle(crate::parts::NOTEPAD_NAME, tr("Text files in tabs, among the apps and in the file manager. The Notepad of Windows stays as it is"), cfg.general.notepad, |c| c.general.notepad ^= true);
+            l.toggle(crate::parts::NOTEPAD_NAME, tr("Text files in tabs, among the apps and in the file manager. The Notepad of Windows stays as it is"), st.general().notepad,
+                if st.general().notepad { |c| (c.general.notepad, c.general.replace_notepad) = (false, Some(false)) } else { |c| c.general.notepad = true });
             let swap = crate::swap::notepad_wanted(&cfg.general, st.permanent.active);
             l.toggle(tr("Replace the Notepad of Windows"), tr("Ours opens from Start, the bar, Win+R and folders. Other programs may still open that of Windows"), swap,
                 if swap { |c| c.general.replace_notepad = Some(false) } else { |c| c.general.replace_notepad = Some(true) });

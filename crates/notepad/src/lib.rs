@@ -898,6 +898,13 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             acts::menu(h, Hot::File);
             0
         }
+        WM_EXITSIZEMOVE => {
+            with(|a| {
+                a.kept.place = remember::place_of(h);
+                remember::save(&a.kept);
+            });
+            0
+        }
         WM_CLOSE => {
             if acts::may_end(h) {
                 with(|a| {

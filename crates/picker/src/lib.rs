@@ -234,8 +234,10 @@ pub fn open(owner: HWND, folder: Option<&Path>, spec: &str, external: bool) -> C
         if GetMonitorInfoW(MonitorFromWindow(owner,MONITOR_DEFAULTTONEAREST), &mut area)==0 { return Choice::Windows; }
         let r=area.rcWork;
         let dpi=owner_dpi(owner);
-        let width=(860*dpi/96).min(r.right-r.left);
-        let height=(570*dpi/96).min(r.bottom-r.top);
+        // as large as the last time, in the middle
+        let (wide,high)=winrust_common::sizes::load("picker").map_or((860*dpi/96,570*dpi/96),|(_,p)| (p[2]-p[0],p[3]-p[1]));
+        let width=wide.min(r.right-r.left);
+        let height=high.min(r.bottom-r.top);
         let title=format!("{}  ·  WinRust Explorer",t!("Открыть","Open", ar: "فتح",ja:"開く",pt:"Abrir",zh:"打开", es: "Abrir",tw:"開啟", uk: "Відкрити", de: "Öffnen", pl: "Otwórz"));
         // Cross-process ownership attaches the input queues. Keep the host free
         // to process its hide request and its own validation messages.
@@ -254,7 +256,7 @@ pub fn open(owner: HWND, folder: Option<&Path>, spec: &str, external: bool) -> C
             run(h,&view,folder.map_or_else(home,Path::to_path_buf),&filters,host)
         } else { Choice::Windows };
         if disable { EnableWindow(owner,1); }
-        if IsWindow(h)!=0 { DestroyWindow(h); }
+        if IsWindow(h)!=0 { winrust_common::sizes::keep(h,"picker"); DestroyWindow(h); }
         if !parent.is_null() && IsWindow(parent)!=0 { SetActiveWindow(parent); }
         result
     }

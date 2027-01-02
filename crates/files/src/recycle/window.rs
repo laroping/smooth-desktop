@@ -153,7 +153,8 @@ pub(super) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
             }
             0
         }
-        WM_DESTROY => { PostQuitMessage(0); 0 }
+        WM_EXITSIZEMOVE => { winrust_common::sizes::keep(h, "bin"); 0 }
+        WM_DESTROY => { winrust_common::sizes::keep(h, "bin"); PostQuitMessage(0); 0 }
         _ => DefWindowProcW(h, m, wp, lp),
     }
 }

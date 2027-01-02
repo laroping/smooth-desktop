@@ -111,6 +111,16 @@ mod tests {
         st.permanent.active = true;
         let all = st.general();
         assert!(all.run_window && all.terminal && all.notepad && all.own_files && all.own_tasks);
+        // So it is with the settings of somebody who had that mode before there was any of this, and each can be switched off.
+        let file = std::env::temp_dir().join(format!("smooth-before-{}.toml", std::process::id()));
+        std::fs::write(&file, "[general]\nreplace_taskbar = true\nown_files = false\nown_tasks = false\nterminal = false\nrun_window = false\n").unwrap();
+        st.cfg = Config::load(&file);
+        let _ = std::fs::remove_file(&file);
+        let all = st.general();
+        assert!(all.run_window && all.terminal && all.notepad && all.own_files && all.own_tasks);
+        assert!(all.choose_files.is_none() && all.smooth_snip.is_none(), "where nothing is chosen they are on in that mode");
+        (st.cfg.general.replace_terminal, st.cfg.general.replace_notepad) = (Some(false), Some(false));
+        assert!(!st.general().terminal && !st.general().notepad);
         st.cfg.general.own_run = Some(false);
         assert!(!st.general().run_window);
         g.replace_terminal = Some(false);

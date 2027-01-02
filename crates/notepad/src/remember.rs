@@ -1,7 +1,5 @@
 //! What is the same the next time: where the window was, whether long lines are wrapped, and the zoom. In a small file of its own.
 use std::path::PathBuf;
-use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
-use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Kept {
@@ -51,36 +49,7 @@ fn parse(s: &str) -> Kept {
     k
 }
 
-pub unsafe fn place_of(h: HWND) -> Option<(bool, [i32; 4])> {
-    unsafe {
-        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..std::mem::zeroed() };
-        if GetWindowPlacement(h, &mut p) == 0 {
-            return None;
-        }
-        let r = p.rcNormalPosition;
-        // as an icon it remembers what it was before
-        let max = p.showCmd == SW_SHOWMAXIMIZED as u32 || p.showCmd == SW_SHOWMINIMIZED as u32 && p.flags & WPF_RESTORETOMAXIMIZED != 0;
-        Some((max, [r.left, r.top, r.right, r.bottom]))
-    }
-}
-/// Shows the window where it was. Windows brings it back onto a screen if that one is gone. `beside`: another one lies there.
-pub unsafe fn show(h: HWND, place: Option<(bool, [i32; 4])>, beside: i32) {
-    unsafe {
-        let Some((max, [l, t, r, b])) = place else {
-            ShowWindow(h, SW_SHOWNORMAL);
-            return;
-        };
-        let p = WINDOWPLACEMENT {
-            length: size_of::<WINDOWPLACEMENT>() as u32,
-            flags: 0,
-            showCmd: if max { SW_SHOWMAXIMIZED } else { SW_SHOWNORMAL } as u32,
-            ptMinPosition: POINT { x: -1, y: -1 },
-            ptMaxPosition: POINT { x: -1, y: -1 },
-            rcNormalPosition: RECT { left: l + beside, top: t + beside, right: r + beside, bottom: b + beside },
-        };
-        SetWindowPlacement(h, &p);
-    }
-}
+pub use winrust_common::sizes::{place_of, show};
 
 #[cfg(test)]
 mod tests {
