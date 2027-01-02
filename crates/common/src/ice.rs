@@ -1,0 +1,120 @@
+//! What is open on the glass, or pointed at, is a tile of ice: clear inside, and with a smooth white gloss along its edge. Light comes
+//! from above on the left: what looks that way shines, and the other sides only glimmer. Without glass everything stays flat.
+use std::ptr::null_mut;
+use windows_sys::Win32::Foundation::RECT;
+use windows_sys::Win32::Graphics::Gdi::*;
+
+/// Is there ice at all? It belongs to the glass.
+pub fn on() -> bool {
+    crate::home::look().is_some_and(|l| l.clear) && !crate::style::style().square()
+}
+
+/// The colour of a tab or a place that is open, on `ground`: clear, and hardly more than a breath of the accent. Without ice it
+/// is the one of the style.
+pub fn open(ground: u32) -> u32 {
+    let p = crate::style::pal();
+    if on() { crate::style::mix(ground, crate::style::mix(p.accent, p.text, 0.4), 0.17) } else { p.active }
+}
+/// What is only pointed at has this much of the light.
+pub const FAINT: f32 = 0.45;
+
+/// How much white lies on an edge that looks into the direction `x`, `y` (of length 1).
+fn gloss(x: f32, y: f32) -> f32 {
+    let to = (-x - y) * std::f32::consts::FRAC_1_SQRT_2;
+    0.12 + 0.5 * to.max(0.0).powf(2.24) + 0.07 * (-to).max(0.0).powi(3)
+}
+/// How much of that is left so far inside, in units of the interface.
+fn within(deep: f32) -> f32 {
+    let t = ((2.3 - deep) / 1.1).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+/// White and black on the middle of a pixel, each 0 to 1. `r`: how round the corners are. All in pixels but `scale`.
+fn light_at(x: f32, y: f32, (w, h): (f32, f32), r: f32, scale: f32, light: bool) -> (f32, f32) {
+    // From the middle of the nearest corner, or straight to the nearest side.
+    let (ax, ay) = (x - w / 2.0, y - h / 2.0);
+    let (qx, qy) = (ax.abs() - (w / 2.0 - r), ay.abs() - (h / 2.0 - r));
+    let out = if qx > 0.0 && qy > 0.0 { qx.hypot(qy) - r } else { qx.max(qy) - r };
+    let covered = (0.5 - out).clamp(0.0, 1.0);
+    if covered <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let (nx, ny) = if qx > 0.0 && qy > 0.0 {
+        let l = qx.hypot(qy).max(0.001);
+        (qx / l * ax.signum(), qy / l * ay.signum())
+    } else if qx > qy { (ax.signum(), 0.0) } else { (0.0, ay.signum()) };
+    let deep = (-out).max(0.0) / scale;
+    let edge = gloss(nx, ny) * within(deep);
+    // All of it is a little lighter above, and right inside of the lower edge there is a little shade.
+    let soft = 0.04 * (1.0 - y / h);
+    let shade = 0.07 * (nx + ny).max(0.0).min(1.0) * ((6.0 - deep) / 4.0).clamp(0.0, 1.0);
+    // White on white needs a line to be seen at all.
+    let line = if light { 0.10 * (1.0 - deep / 1.2).clamp(0.0, 1.0) } else { 0.0 };
+    ((edge + soft).min(1.0) * covered, (shade + line) * covered)
+}
+
+/// The light on a tile that is filled already. `across`: how wide the circle of its corners is. `much`: 1 for what is open, less for
+/// what is only pointed at.
+///
+/// # Safety
+/// `dc` is a valid DC.
+pub unsafe fn shine(dc: HDC, r: RECT, across: i32, much: f32, scale: f32) {
+    let (w, h) = (r.right - r.left, r.bottom - r.top);
+    if !on() || much < 0.02 || w < 6 || h < 6 || w > 8000 || h > 2000 {
+        return;
+    }
+    let light = crate::style::style().light();
+    let (size, round) = ((w as f32, h as f32), (across as f32 / 2.0).min(w.min(h) as f32 / 2.0).max(0.0));
+    unsafe {
+        let mut info: BITMAPINFO = std::mem::zeroed();
+        info.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
+        let mut bits = null_mut();
+        let mem = CreateCompatibleDC(dc);
+        let bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        if !bmp.is_null() && !bits.is_null() {
+            let old = SelectObject(mem, bmp as HGDIOBJ);
+            let px = std::slice::from_raw_parts_mut(bits as *mut u32, (w * h) as usize);
+            let pixel = |x: i32, y: i32| {
+                let (white, black) = light_at(x as f32 + 0.5, y as f32 + 0.5, size, round, scale, light);
+                let (white, black) = (white * much, black * much);
+                let (a, c) = (1.0 - (1.0 - white) * (1.0 - black), white);
+                let (a, c) = ((a * 255.0).round() as u32, (c * 255.0).round() as u32);
+                a << 24 | c.min(a) * 0x0001_0101
+            };
+            // Between its round ends every column is the same.
+            let end = (round + 7.0 * scale).ceil() as i32;
+            let same = (end, w - end);
+            for (y, line) in px.chunks_exact_mut(w as usize).enumerate() {
+                let middle = pixel(w / 2, y as i32);
+                for (x, p) in line.iter_mut().enumerate() {
+                    *p = if (same.0..same.1).contains(&(x as i32)) { middle } else { pixel(x as i32, y as i32) };
+                }
+            }
+            GdiAlphaBlend(dc, r.left, r.top, w, h, mem, 0, 0, w, h, BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 });
+            SelectObject(mem, old);
+        }
+        if !bmp.is_null() {
+            DeleteObject(bmp as HGDIOBJ);
+        }
+        DeleteDC(mem);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_light_comes_from_above_on_the_left() {
+        let d = std::f32::consts::FRAC_1_SQRT_2;
+        let (top, left, corner, bottom, right) = (gloss(0.0, -1.0), gloss(-1.0, 0.0), gloss(-d, -d), gloss(0.0, 1.0), gloss(1.0, 0.0));
+        assert!((top - left).abs() < 0.001 && (bottom - right).abs() < 0.001);
+        assert!((0.33..0.37).contains(&top) && (0.6..0.64).contains(&corner) && (0.1..0.16).contains(&bottom), "{top} {corner} {bottom}");
+    }
+    #[test]
+    fn the_gloss_is_as_strong_along_the_whole_of_an_edge_and_gone_inside() {
+        let at = |x: f32, y: f32| light_at(x, y, (200.0, 30.0), 12.0, 1.0, false).0;
+        assert_eq!(at(40.5, 0.5), at(160.5, 0.5));
+        assert!(at(100.5, 0.5) > 0.35 && at(100.5, 1.5) > 0.2 && at(100.5, 4.5) < 0.05, "it fades softly");
+        assert_eq!(at(0.5, 0.5), 0.0, "nothing outside of a round corner");
+        assert!((0..200).all(|x| (0..30).all(|y| { let (w, b) = light_at(x as f32 + 0.5, y as f32 + 0.5, (200.0, 30.0), 12.0, 1.0, true); (0.0..=1.0).contains(&w) && (0.0..=1.0).contains(&b) })));
+    }
+}

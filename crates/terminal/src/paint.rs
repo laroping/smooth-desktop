@@ -5,6 +5,7 @@ use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::Graphics::GdiPlus::*;
+use winrust_common::ice::FAINT;
 use winrust_common::style::{mix, pal, rgb, style};
 
 /// The sixteen colours programs name, on dark and on light ground.
@@ -130,6 +131,12 @@ pub unsafe fn draw(app: &mut App, h: HWND, dc: HDC, width: i32, height: i32) -> 
     }
 }
 
+/// The light on such a rectangle, where there is glass.
+unsafe fn ice(dc: HDC, r: RECT, radius: i32, much: f32, scale: f32) {
+    let across = winrust_common::home::rounded((r.right - r.left) as f32, (r.bottom - r.top) as f32, radius as f32, scale) * 2.0;
+    unsafe { winrust_common::ice::shine(dc, r, across.round() as i32, much, scale) };
+}
+
 unsafe fn tabs(app: &mut App, dc: HDC, width: i32, ground: u32) {
     unsafe {
         let (p, scale, l) = (pal(), app.dpi as f32 / 96.0, app.layout(width));
@@ -145,9 +152,10 @@ unsafe fn tabs(app: &mut App, dc: HDC, width: i32, ground: u32) {
             let lit = app.moves.to(What::Hot(id), 0.0, hot as u8 as f32);
             let cross = app.moves.to(What::Cross(id), 0.0, (app.hot == Hot::Close(i)) as u8 as f32);
             let r = RECT { left: x.round() as i32, right: (x + w).round() as i32, ..*r };
-            let back = mix(mix(ground, p.hover, lit), p.active, on);
+            let back = mix(mix(ground, p.hover, lit), winrust_common::ice::open(ground), on);
             if on > 0.01 || lit > 0.01 {
                 round(dc, r, back, app.px(11));
+                ice(dc, r, app.px(11), on.max(FAINT * lit), scale);
             }
             let (at, room) = (l.closes[i], l.tabs[i].right - l.closes[i].right);
             let close = RECT { left: r.right - room - (at.right - at.left), right: r.right - room, ..at };
@@ -157,6 +165,7 @@ unsafe fn tabs(app: &mut App, dc: HDC, width: i32, ground: u32) {
             }
             if cross > 0.01 {
                 round(dc, close, mix(back, p.text, 0.15 * cross), app.px(8));
+                ice(dc, close, app.px(8), FAINT * cross, scale);
             }
             strokes(dc, close, scale, &CROSS, mix(mix(ground, p.dim, 0.75), p.text, cross.max(0.6 * on)));
             end = end.max(x + w + app.px(6) as f32);
@@ -171,6 +180,7 @@ unsafe fn tabs(app: &mut App, dc: HDC, width: i32, ground: u32) {
             let lit = app.moves.to(what, 0.0, (app.hot == hot || hot == Hot::Choose && app.menu.is_some()) as u8 as f32);
             if lit > 0.01 {
                 round(dc, r, mix(ground, p.hover, lit), app.px(10));
+                ice(dc, r, app.px(10), FAINT * lit, scale);
             }
             let ink = mix(mix(ground, p.text, 0.75), p.text, lit);
             if what == What::Add {

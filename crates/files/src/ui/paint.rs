@@ -21,6 +21,14 @@ pub(crate) unsafe fn fill(dc: HDC, r: RECT, c: u32, rad: i32) {
     winrust_common::style::finish(dc, r, c, rad);
 }
 
+/// The light on a tile that `fill` has just made, where there is glass. `much`: 1 if it is chosen, less if it is only pointed at.
+pub(crate) unsafe fn ice(dc: HDC, r: RECT, rad: i32, much: f32) {
+    winrust_common::ice::shine(dc, r, across(r, rad), much, SCALE.get());
+}
+/// The colour of a tab or a place that is open.
+pub(crate) fn lit() -> u32 { winrust_common::ice::open(pal().bg) }
+pub(crate) use winrust_common::ice::FAINT;
+
 /// Fast flat rectangle fill using the stock DC_BRUSH (no CreateSolidBrush / DeleteObject churn).
 pub(crate) unsafe fn fill_rect_solid(dc: HDC, r: &RECT, c: u32) {
     let prev = SetDCBrushColor(dc, c);
@@ -110,7 +118,10 @@ pub(crate) fn error_red() -> u32 { mix(winrust_common::style::rgb(224, 48, 48), 
 /// A rounded highlight that eases in on hover and flashes in the accent colour on click; `base` is what it sits on.
 pub(crate) unsafe fn glow(dc: HDC, key: i32, r: RECT, base: u32, to: u32, rad: i32, on: bool) {
     let (t, p) = (hv(key, on), press_t(key));
-    if t > 0.01 || p > 0.0 { fill(dc, r, mix(mix(base, to, t), pal().accent, 0.45 * p), rad); }
+    if t > 0.01 || p > 0.0 {
+        fill(dc, r, mix(mix(base, to, t), pal().accent, 0.45 * p), rad);
+        ice(dc, r, rad, FAINT * t.max(p));
+    }
 }
 
 /// Draws nothing outside of `r`.
@@ -160,10 +171,11 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
         let on = i == active;
         let (th, ta) = (hv(TAB + i as i32, hot == TAB + i as i32 || hot == CLOSE + i as i32), hv(TAB_ACTIVE + i as i32, on));
         let p = press_t(TAB + i as i32);
-        let base = mix(mix(mix(pal().bg, pal().hover, th), pal().active, ta), pal().accent, 0.35 * p);
+        let base = mix(mix(mix(pal().bg, pal().hover, th), lit(), ta), pal().accent, 0.35 * p);
         let (picked, pulled) = drag.map_or((false, false), |d| (d.from == i, d.from == i && d.outside && (l.tabs.len() > 1 || !d.target.is_null())));
         // the dragged tab is dimmed in its old place (or lit while it is being pulled out into a new window)
         fill(dc, *t, if pulled { mix(base, pal().accent, 0.45) } else if picked { mix(base, pal().bg, 0.55) } else { base }, sc(8));
+        ice(dc, *t, sc(8), ta.max(FAINT * th) * if picked { 0.4 } else { 1.0 });
         SelectObject(dc, f_txt);
         // what is in it keeps its size while the tab opens
         let whole = rc(t.left, t.top, t.left + whole.right - whole.left, t.bottom);
@@ -177,7 +189,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
             SelectObject(dc, f_small);
             let c = glyph::fit(dc, "\u{E711}", c);
             // lit in a shade of the accent, as the tab is
-            glow(dc, CLOSE + i as i32, c, mix(pal().bg, pal().active, ta), mix(mix(pal().bg, pal().active, ta.max(0.7)), pal().text, 0.18), sc(6), hot == CLOSE + i as i32);
+            glow(dc, CLOSE + i as i32, c, mix(pal().bg, lit(), ta), mix(mix(pal().bg, lit(), ta.max(0.7)), pal().text, 0.18), sc(6), hot == CLOSE + i as i32);
             text(dc, "\u{E711}", c, mix(pal().dim, pal().text, if hot == CLOSE + i as i32 { 1.0 } else { 0.4 }), DT_CENTER);
         }
     }
@@ -210,7 +222,11 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
         let r = glyph::fit(dc, "\u{E710}", rc(plus_x, l.plus.top, plus_x + l.plus.right - l.plus.left, l.plus.bottom));
         // no flash of the accent colour: the new tab answers the click
         let lit = hv(PLUS, hot == PLUS);
-        if lit > 0.01 { fill(dc, r, mix(pal().bg, pal().hover, lit), sc(6)); }
+        // of ice it is always there, and round
+        if winrust_common::ice::on() {
+            fill(dc, r, mix(pal().bg, pal().hover, 0.55 + 0.45 * lit), sc(20));
+            ice(dc, r, sc(20), 0.7 + 0.3 * lit);
+        } else if lit > 0.01 { fill(dc, r, mix(pal().bg, pal().hover, lit), sc(6)); }
         text(dc, "\u{E710}", r, pal().dim, DT_CENTER);
     }
 
@@ -257,6 +273,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     let f = hv(2000, focused);
     fill(dc, l.pill, mix(pill(), pal().accent, f), sc(10)); // the corners of a row in the pane
     fill(dc, rc(l.pill.left + 1, l.pill.top + 1, l.pill.right - 1, l.pill.bottom - 1), pill(), sc(9));
+    ice(dc, l.pill, sc(10), FAINT * 0.6);
     SelectObject(dc, f_glyph);
     let searching = SEARCHING.with_borrow(|s| s.clone());
     text(dc, if recent() && !asking() { "\u{E823}" } else if searching.is_some() || asking() { "\u{E721}" } else { "\u{E838}" }, rc(l.pill.left + sc(10), l.pill.top, l.pill.left + sc(38), l.pill.bottom), mix(pal().dim, pal().accent, f), DT_CENTER);
