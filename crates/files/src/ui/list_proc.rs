@@ -61,8 +61,9 @@ type Stand = (isize, isize, i32, i32, i32, i32);
 thread_local!(static STAND: Cell<Stand> = const { Cell::new((0, 0, 0, 0, 0, 0)) });
 /// What is on the list is laid beneath it, so that only its ground is see-through. `r`: what has just been painted, or all of it if
 /// it has moved.
+pub(crate) unsafe fn layered(h: HWND) -> bool { winrust_common::frost::on(h) && GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED != 0 }
 pub(crate) unsafe fn firm(h: HWND, r: Option<RECT>) {
-    if !winrust_common::frost::on(h) || GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED == 0 || IsWindowVisible(h) == 0 || crate::details::covered() { return; }
+    if !layered(h) || IsWindowVisible(h) == 0 || crate::details::covered() { return; }
     let (mut all, mut at): (RECT, POINT) = std::mem::zeroed();
     GetClientRect(h, &mut all);
     SendMessageW(h, LVM_GETORIGIN, 0, &mut at as *mut _ as isize);
@@ -75,7 +76,8 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
     let mut r: RECT = std::mem::zeroed();
     GetUpdateRect(h, &mut r, 0);
     let done = list_step(h, m, wp, lp, id, data);
-    firm(h, Some(r));
+    // while it slides its picture is there already
+    if slide::moving(h) { STAND.set((0, 0, 0, 0, 0, 0)); } else { firm(h, Some(r)); }
     done
 }
 unsafe fn list_step(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {

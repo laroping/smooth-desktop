@@ -371,6 +371,20 @@ pub fn clear(h: HWND, r: RECT) {
     }
 }
 
+/// The same with a picture that is made for it already, see `beneath`: `r` of the client area of `child` has what begins at `top` in it.
+///
+/// # Safety
+/// `from` is a valid DC.
+pub unsafe fn beneath_from(child: HWND, r: RECT, from: HDC, top: i32) {
+    unsafe {
+        let up = GetParent(child);
+        let mut at = windows_sys::Win32::Foundation::POINT { x: r.left, y: r.top };
+        MapWindowPoints(child, up, &mut at, 1);
+        let to = GetDCEx(up, null_mut(), DCX_CACHE);
+        BitBlt(to, at.x, at.y, r.right - r.left, r.bottom - r.top, from, r.left, top, SRCCOPY);
+        ReleaseDC(up, to);
+    }
+}
 /// Such a layer makes all that is on it see-through, its text and its pictures too, and they look faded. So what is not its ground
 /// is laid beneath it once more: both together are solid, and only the ground lets the glass through. `r` is in the client area of `child`.
 pub fn beneath(child: HWND, r: RECT, through: &[u32]) {

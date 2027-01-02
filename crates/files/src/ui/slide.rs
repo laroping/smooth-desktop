@@ -35,7 +35,37 @@ impl Drop for Picture {
     }
 }
 /// `shown` is where it is on the screen: until the next frame every paint, also that of a single row, keeps to it.
-struct Slide { list: isize, at: Animated, shown: i32, all: Picture, head: i32 }
+/// `firm` is the same picture for what lies beneath the list on glass, see `ui::firm`.
+struct Slide { list: isize, at: Animated, shown: i32, all: Picture, firm: Option<Firm>, head: i32 }
+/// Only as far as it was seen it is made, `from` to `till` as `Picture` counts: each row once, however often it is shown.
+struct Firm { all: Picture, from: Cell<i32>, till: Cell<i32> }
+impl Firm {
+    /// As large as `all`, with what an earlier one has of it.
+    unsafe fn of(all: &Picture, was: Option<&Firm>) -> Option<Firm> {
+        let new = Firm { all: Picture::new(all.dc, all.top, all.w, all.h)?, from: Cell::new(0), till: Cell::new(0) };
+        if let Some(w) = was.filter(|w| w.all.w == all.w) {
+            let (a, b) = (w.from.get().max(all.top), w.till.get().min(all.top + all.h));
+            if a < b {
+                BitBlt(new.all.dc, 0, a - all.top, all.w, b - a, w.all.dc, 0, a - w.all.top, SRCCOPY);
+                (new.from.set(a), new.till.set(b));
+            }
+        }
+        Some(new)
+    }
+    /// Makes what is missing between `a` and `b`.
+    unsafe fn see(&self, all: &Picture, a: i32, b: i32) {
+        let make = |a: i32, b: i32| if a < b { winrust_common::frost::put(self.all.dc, all.dc, rc(0, a - all.top, all.w, b - all.top), &[listbg(), headbg()], 0); };
+        let (from, till) = (self.from.get(), self.till.get());
+        if b < from || a > till || from >= till {
+            make(a, b);
+            (self.from.set(a), self.till.set(b));
+        } else {
+            make(a, from);
+            make(till, b);
+            (self.from.set(a.min(from)), self.till.set(b.max(till)));
+        }
+    }
+}
 thread_local! {
     static NOW: RefCell<Option<Slide>> = const { RefCell::new(None) };
     static CARRY: Cell<f32> = const { Cell::new(0.0) };
@@ -129,7 +159,8 @@ unsafe fn lay(list: HWND, row_h: i32, act: impl FnOnce() -> LRESULT) -> LRESULT 
     let (mut at, mut shown) = was.as_ref().map_or_else(|| (Animated::new(from as f32), from), |s| (s.at, s.shown));
     // The old picture, and where its first row is in it. Nothing in it is pointed at: a highlight would go along with its row.
     if !moving { unpoint(); }
-    let old = match was { Some(s) => Some((s.all, 0)), None => view(list, dc, head, w, h, from).map(|p| (p, head)) };
+    let mut was_firm = None;
+    let old = match was { Some(s) => { was_firm = s.firm; Some((s.all, 0)) } None => view(list, dc, head, w, h, from).map(|p| (p, head)) };
     // Not the list's own WM_SETREDRAW, which still moves what is on the screen.
     let mut made = None;
     let result = unseen(list, || {
@@ -166,7 +197,8 @@ unsafe fn lay(list: HWND, row_h: i32, act: impl FnOnce() -> LRESULT) -> LRESULT 
         result
     });
     if let Some(all) = made {
-        NOW.set(Some(Slide { list: list as isize, at, shown, all, head }));
+        let firm = if super::list_proc::layered(list) { Firm::of(&all, was_firm.as_ref()) } else { None };
+        NOW.set(Some(Slide { list: list as isize, at, shown, all, firm, head }));
         winrust_common::frames::next(list, TIMER);
     }
     ReleaseDC(list, dc);
@@ -191,6 +223,13 @@ pub(crate) unsafe fn paint(list: HWND) -> bool {
         let from = (s.shown - s.all.top).max(0);
         BitBlt(dc, 0, s.head, s.all.w, s.all.h - from, s.all.dc, 0, from, SRCCOPY);
         EndPaint(list, &ps);
+        if let Some(f) = &s.firm {
+            let mut r: RECT = std::mem::zeroed();
+            GetClientRect(list, &mut r);
+            let tall = (r.bottom - s.head).min(s.all.h - from);
+            f.see(&s.all, s.all.top + from, s.all.top + from + tall);
+            winrust_common::frost::beneath_from(list, rc(0, s.head, s.all.w, s.head + tall), f.all.dc, from);
+        }
         true
     })
 }
