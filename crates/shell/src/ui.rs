@@ -135,6 +135,8 @@ pub struct Spot {
     pub take: Option<u64>,
     /// The sprite that gives way when this is pressed.
     pub pic: Option<String>,
+    /// Its row is left out while only a part of it would be in view: there for the keys, but not for the pointer.
+    pub unseen: bool,
 }
 
 impl Spot {
@@ -281,6 +283,7 @@ impl<'a, 'p> Ui<'a, 'p> {
             drag: None,
             take: None,
             pic: None,
+            unseen: false,
         });
         self.out.spots.last_mut().unwrap()
     }

@@ -858,7 +858,7 @@ impl Page {
     pub fn hit(&self, x: f32, y: f32) -> Option<Place> {
         if let Some(b) = self.body.as_ref().filter(|b| b.area.contains(x, y)) {
             let (bx, by) = (x - b.area.x, y - b.area.y + b.scroll);
-            return b.out.spots.iter().rposition(|s| s.r.contains(bx, by)).map(Place::Body);
+            return b.out.spots.iter().rposition(|s| !s.unseen && s.r.contains(bx, by)).map(Place::Body);
         }
         self.out.spots.iter().rposition(|s| s.r.contains(x, y)).map(Place::Chrome)
     }

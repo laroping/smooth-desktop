@@ -67,7 +67,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     a.cut_bottom(8.0);
     // Measure the page by laying it out without painting.
     let h = {
-        let mut l = List { ui, a: rect(0.0, 0.0, a.w, 1e5), dry: true, viewport: None, clipped: false, find: None, begun: false };
+        let mut l = List { ui, a: rect(0.0, 0.0, a.w, 1e5), dry: true, viewport: None, clipped: None, find: None, begun: false };
         l.fill(p);
         1e5 - l.a.h
     };
@@ -83,7 +83,7 @@ pub fn body(ui: &mut Ui, p: Page) {
 
 pub(super) fn body_in_view(ui: &mut Ui, p: Page, viewport: Option<(f32, f32)>) {
     let a = ui.p.area();
-    let mut list = List { ui, a, dry: false, viewport, clipped: false, find: None, begun: false };
+    let mut list = List { ui, a, dry: false, viewport, clipped: None, find: None, begun: false };
     list.fill(p);
     list.finish_row();
 }
@@ -103,7 +103,8 @@ struct List<'u, 'a, 'p> {
     a: Rect,
     dry: bool,
     viewport: Option<(f32, f32)>,
-    clipped: bool,
+    /// The row is not painted. Its spots begin here.
+    clipped: Option<usize>,
     /// Set while only the rows are wanted that have to do with what is looked for.
     find: Option<Find>,
     /// There is a heading above already.
@@ -120,7 +121,10 @@ type Pick<'x> = (&'x str, bool, Change);
 
 impl List<'_, '_, '_> {
     fn finish_row(&mut self) {
-        if std::mem::take(&mut self.clipped) { self.ui.p.unclip(); }
+        if let Some(from) = self.clipped.take() {
+            self.ui.p.unclip();
+            self.ui.out.spots[from..].iter_mut().for_each(|s| s.unseen = true);
+        }
     }
     /// The rows of a page, or those of all pages that have to do with what is looked for.
     fn fill(&mut self, p: Page) {
@@ -190,7 +194,7 @@ impl List<'_, '_, '_> {
         // clipped fragments of buttons at the bottom of the viewport.
         if self.viewport.is_some_and(|(top, bottom)| r.y < top || r.bottom() > bottom) {
             self.ui.p.clip(rect(0.0, 0.0, 0.0, 0.0));
-            self.clipped = true;
+            self.clipped = Some(self.ui.out.spots.len());
         }
         self.ui.p.fill(r, ROW_RADIUS, c.card);
         let q = rect(r.x + ROW_PAD, r.y, (r.w - ROW_PAD - CTL_PAD).max(0.0), r.h);
@@ -223,7 +227,7 @@ impl List<'_, '_, '_> {
         }
         if self.viewport.is_some_and(|(top, bottom)| r.y < top || r.bottom() > bottom) {
             self.ui.p.clip(rect(0.0, 0.0, 0.0, 0.0));
-            self.clipped = true;
+            self.clipped = Some(self.ui.out.spots.len());
         }
         let c = self.ui.c;
         self.ui.p.fill(r, ROW_RADIUS, c.card);
@@ -1018,6 +1022,18 @@ mod tests {
             let rows = spots.iter().filter(|s| s.label == "Show again" || matches!(s.act, Act::Unfold(_)));
             (rows.map(|s| (s.role, if s.label == "Show again" { s.detail.clone() } else { format!("{}, {}", s.label, s.detail) })).collect::<Vec<_>>(), high)
         };
+        // A row that is cut by the edge of the list is not painted, and what is not seen is not pressed.
+        gfx.offscreen(W as u32, 4000, 1.0, |painter| {
+            painter.inner(rect(0.0, 0.0, 600.0, 4000.0), |painter| {
+                let (top, bottom) = (160.0, 460.0);
+                let mut ui = Ui::new(painter, &st, Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 });
+                body_in_view(&mut ui, Page::Search, Some((top, bottom)));
+                let (off, on): (Vec<_>, Vec<_>) = ui.out.spots.iter().partition(|s| s.unseen);
+                assert!(!on.is_empty() && on.iter().all(|s| s.r.y >= top && s.r.bottom() <= bottom), "only what is in view is pressed");
+                assert!(!off.is_empty() && off.iter().all(|s| s.r.y < top + 86.0 || s.r.bottom() > bottom - 86.0));
+            });
+        })
+        .unwrap();
         let button = |t: &str| (Role::Button, t.to_string());
         let (none, low) = shown(&st, Page::Search);
         assert!(none.is_empty(), "nothing is hidden, so there is no row");

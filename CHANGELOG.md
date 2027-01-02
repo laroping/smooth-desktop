@@ -16,6 +16,7 @@
 - Our terminal can take the place of the ones of Windows: from Start, the bar, the search, Win+R, the menu of the Start button and folders. On in Permanent mode (Settings, General; #112).
 - The task manager is of glass, too, with the same tiles of ice. Its tips, and those of the file manager and the Notepad, are glass as well.
 - Win+R opens only the Run window where the bar is hidden. The bar no longer comes out with it (#124).
+- A button in the settings that has been scrolled out of view can no longer be pressed (#125).
 - The red behind the × of a window reaches the very edge: there was a thin line left above it.
 - Deleting what only an administrator may delete no longer shows an error about a "NAP packet" although it worked (#120).
 - Whoever chose the full menu of Windows for the desktop gets back to ours: in that menu, and in Settings, General (#119).
