@@ -144,6 +144,7 @@ pub enum Slide {
     Corners,
     Cover,
     Gloss,
+    Frost,
     IconSize,
     BarHeight,
     WorkAreaGap,

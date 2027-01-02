@@ -328,6 +328,8 @@ pub struct Look {
     pub cover: f32,
     /// How strong the gloss along the edges of its tiles is, 0 to 1, with the usual one in the middle.
     pub gloss: f32,
+    /// How white that glass is, 0 (clear) to 1.
+    pub frost: f32,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
     /// `#rrggbb`; empty follows the wallpaper.
@@ -717,6 +719,7 @@ impl Default for Look {
             blur: Blur::Smooth,
             cover: 0.5,
             gloss: 0.5,
+            frost: 0.0,
             tint: 0.62,
             accent: String::new(),
             font: String::new(),
@@ -952,6 +955,7 @@ impl Config {
         for v in [&mut self.look.cover, &mut self.look.gloss] {
             *v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.5 };
         }
+        self.look.frost = if self.look.frost.is_finite() { self.look.frost.clamp(0.0, 1.0) } else { 0.0 };
         self.look.corners = if self.look.corners.is_finite() { self.look.corners.clamp(0.0, 100.0).round() } else { 100.0 };
         self.look.shadow.repair();
         self.bar.work_area_gap = self.bar.work_area_gap.min(Bar::GAP_MAX);

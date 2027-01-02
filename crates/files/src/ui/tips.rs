@@ -129,7 +129,58 @@ unsafe fn tip_picture(tw: HWND, at: POINT, size: (i32, i32), glass: bool) {
 pub(crate) unsafe fn hide_tip(hwnd: HWND) {
     KillTimer(hwnd, TIP_TIMER);
     let tw = TIPWND.get() as HWND;
-    if !tw.is_null() && IsWindowVisible(tw) != 0 { ShowWindow(tw, SW_HIDE); }
+    for w in [tw, HINT.get() as HWND] { if !w.is_null() && IsWindowVisible(w) != 0 { ShowWindow(w, SW_HIDE); } }
+}
+
+thread_local!(static HINT: Cell<isize> = const { Cell::new(0) });
+/// The hint of a dragged tab on glass: it goes with the pointer, so what is behind it is blurred live.
+unsafe extern "system" fn hint_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    match m {
+        WM_ERASEBKGND => 1,
+        WM_NCHITTEST => HTTRANSPARENT as LRESULT,
+        WM_PAINT => {
+            let (mut ps, mut r): (PAINTSTRUCT, RECT) = std::mem::zeroed();
+            let to = BeginPaint(h, &mut ps);
+            GetClientRect(h, &mut r);
+            if r.right > 0 && r.bottom > 0 {
+                menu::ghost::canvas(r.right, r.bottom, |dc, bits| {
+                    fill(dc, r, pal().bg, 0);
+                    hint_text(dc, r);
+                    let round = if winrust_common::style::style().square() { 0 } else { sc(16) };
+                    winrust_common::ice::shine(dc, r, round, 0.7, SCALE.get());
+                    GdiFlush();
+                    winrust_common::frost::alpha(bits, &[pal().bg], winrust_common::frost::tinted(150).into());
+                    BitBlt(to, 0, 0, r.right, r.bottom, dc, 0, 0, SRCCOPY);
+                });
+            }
+            EndPaint(h, &ps);
+            0
+        }
+        _ => DefWindowProcW(h, m, wp, lp),
+    }
+}
+unsafe fn hint_text(dc: HDC, r: RECT) {
+    let f = font(12, 400, ui_face()) as HFONT;
+    let of = SelectObject(dc, f);
+    SetBkMode(dc, TRANSPARENT as i32);
+    SetTextColor(dc, pal().text);
+    let mut tr = rc(sc(10), sc(5), r.right - sc(9), r.bottom - sc(5));
+    TIPTEXT.with_borrow(|s| { DrawTextW(dc, w(s).as_ptr(), -1, &mut tr, DT_LEFT | DT_NOPREFIX | DT_WORDBREAK); });
+    SelectObject(dc, of);
+    DeleteObject(f);
+}
+/// None where there is no glass.
+unsafe fn hint_window(hwnd: HWND) -> Option<HWND> {
+    if !winrust_common::ice::on() { return None; }
+    if HINT.get() == 0 {
+        let (inst, class) = (GetModuleHandleW(ptr::null()), w("RxHint"));
+        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(hint_proc), hInstance: inst, lpszClassName: class.as_ptr(), ..std::mem::zeroed() });
+        let h = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, class.as_ptr(), ptr::null(), WS_POPUP, 0, 0, 1, 1, GetAncestor(hwnd, GA_ROOT), ptr::null_mut(), inst, ptr::null());
+        HINT.set(h as isize);
+    }
+    let h = HINT.get() as HWND;
+    // once more each time it comes: the settings may say something else now
+    (!h.is_null() && (IsWindowVisible(h) != 0 || winrust_common::frost::piece(h))).then_some(h)
 }
 
 /// Shows the tooltip of toolbar element `k` right under its button.
@@ -171,13 +222,17 @@ pub(crate) unsafe fn tip_at(hwnd: HWND, text: String, r: RECT) {
 
 /// Floating hint that follows the pointer while a dragged tab is outside the tab bar.
 pub(crate) unsafe fn show_drag_hint(hwnd: HWND, x: i32, y: i32, text: &str) {
-    let tw = tip_window(hwnd);
+    let hint = hint_window(hwnd);
+    let tw = hint.unwrap_or_else(|| tip_window(hwnd));
     if tw.is_null() { return; }
     let fresh = TIPTEXT.with_borrow(|s| s.as_str() != text);
-    if fresh {
-        let size = tip_size(tw, text);
-        TIPSIZE.set(size);
+    if fresh || hint.is_some() && IsWindowVisible(tw) == 0 {
+        TIPSIZE.set(tip_size(tw, text));
         TIPTEXT.replace(text.to_owned());
+        if hint.is_some() { InvalidateRect(tw, ptr::null(), 0); }
+    }
+    if fresh && hint.is_none() {
+        let size = TIPSIZE.get();
         let mut r = rc(0, 0, 0, 0);
         GetWindowRect(tw, &mut r);
         tip_picture(tw, POINT { x: r.left, y: r.top }, size, false);
@@ -194,7 +249,8 @@ pub(crate) unsafe fn show_drag_hint(hwnd: HWND, x: i32, y: i32, text: &str) {
     };
     let px = (pt.x + sc(16)).clamp(area.left, (area.right - t_w).max(area.left));
     let py = if pt.y + sc(18) + t_h <= area.bottom { pt.y + sc(18) } else { (pt.y - t_h - sc(12)).max(area.top) };
-    SetWindowPos(tw, HWND_TOPMOST, px, py, t_w, t_h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    SetWindowPos(tw, HWND_TOPMOST, px, py, t_w, t_h, SWP_NOACTIVATE | SWP_SHOWWINDOW | if hint.is_some() { SWP_NOCOPYBITS } else { 0 });
+    if hint.is_some() { UpdateWindow(tw); }
 }
 
 /// Hides the toolbar tooltip now (the window went inactive while the pointer still rested on a button).

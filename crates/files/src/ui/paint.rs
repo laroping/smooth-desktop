@@ -198,7 +198,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
         let base = pressed(mix(mix(pal().bg, pal().hover, th), lit(), ta), 0.35 * p, p);
         let (picked, pulled) = drag.map_or((false, false), |d| (d.from == i, d.from == i && d.outside && (l.tabs.len() > 1 || !d.target.is_null())));
         // the dragged tab is dimmed in its old place (or lit while it is being pulled out into a new window)
-        fill(dc, *t, if pulled { mix(base, pal().accent, 0.45) } else if picked { mix(base, pal().bg, 0.55) } else { base }, pill_r);
+        fill(dc, *t, if pulled { if winrust_common::ice::on() { mix(base, pal().text, 0.16) } else { mix(base, pal().accent, 0.45) } } else if picked { mix(base, pal().bg, 0.55) } else { base }, pill_r);
         ice(dc, *t, pill_r, ta.max(FAINT * th) * if picked { 0.4 } else { 1.0 });
         SelectObject(dc, f_txt);
         // what is in it keeps its size while the tab opens

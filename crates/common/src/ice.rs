@@ -190,8 +190,9 @@ pub fn pane(under: &mut [u32], w: usize, h: usize, by: usize, ground: u32) {
     }
     let kept = u32::from(crate::frost::tinted(150));
     let own = (ground & 0xFF) << 16 | (ground & 0xFF00) | (ground >> 16 & 0xFF);
+    let veil = crate::frost::veil();
     for p in under {
-        let mix = |s: u32| (((*p >> s & 255) * (255 - kept) + (own >> s & 255) * kept) / 255) << s;
+        let mix = |s: u32| ((((*p >> s & 255) * (255 - veil) / 255 + veil) * (255 - kept) + (own >> s & 255) * kept) / 255) << s;
         *p = mix(0) | mix(8) | mix(16);
     }
 }

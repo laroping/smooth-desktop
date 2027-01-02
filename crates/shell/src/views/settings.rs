@@ -527,7 +527,7 @@ fn rows(l: &mut List, p: Page) {
             if !cfg.look.old_files && cfg.look.glass != Glass::Solid {
                 l.pick(tr("Blur of the windows"), tr("File manager, terminal, notepad and the Run window"), picks!(cfg.look.blur, look.blur; tr("Off") => Blur::Clear, tr("Smooth") => Blur::Smooth, tr("Frosted") => Blur::Frosted));
                 l.toggle(tr("Tiles of ice"), tr("Tabs, buttons and what you point at, in all of these windows"), cfg.look.tiles, |c| c.look.tiles ^= true);
-                for (name, sub, v, slide) in [(tr("Cover of files and text"), tr("Less lets more of what is behind the windows through"), cfg.look.cover, Slide::Cover), (tr("Gloss on the glass"), tr("The light along the edges of tabs and buttons"), cfg.look.gloss, Slide::Gloss)] {
+                for (name, sub, v, slide) in [(tr("Cover of files and text"), tr("Less lets more of what is behind the windows through"), cfg.look.cover, Slide::Cover), (tr("Gloss on the glass"), tr("The light along the edges of tabs and buttons"), cfg.look.gloss, Slide::Gloss), (tr("Frost on the glass"), tr("More makes it whiter, like a window on a cold day"), cfg.look.frost, Slide::Frost)] {
                     if let Some(mut q) = l.row(name, sub, 230.0) {
                         let value = q.cut_right(48.0);
                         let r = rect(q.right() - 172.0, q.cy() - 15.0, 172.0, 30.0);
@@ -536,8 +536,8 @@ fn rows(l: &mut List, p: Page) {
                     }
                 }
                 let d = smooth_core::config::Look::default();
-                if (cfg.look.blur, cfg.look.cover, cfg.look.gloss) != (d.blur, d.cover, d.gloss) {
-                    l.button(tr("Glass as it was"), "", tr("Restore"), Act::Set(Rc::new(move |c| (c.look.blur, c.look.cover, c.look.gloss) = (d.blur, d.cover, d.gloss))));
+                if (cfg.look.blur, cfg.look.cover, cfg.look.gloss, cfg.look.frost) != (d.blur, d.cover, d.gloss, d.frost) {
+                    l.button(tr("Glass as it was"), "", tr("Restore"), Act::Set(Rc::new(move |c| (c.look.blur, c.look.cover, c.look.gloss, c.look.frost) = (d.blur, d.cover, d.gloss, d.frost))));
                 }
             }
             accent(l);

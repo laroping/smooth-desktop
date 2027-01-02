@@ -349,7 +349,8 @@ impl List {
         let open = (255.0 - f32::from(winrust_common::frost::tinted(DENSE))) * (APART - far).max(0.0) / APART;
         let a = 255.0 - open;
         let m = parts.map(|(c, g)| (c - g * open / 255.0).clamp(0.0, a));
-        [m[0], m[1], m[2], a]
+        let veil = open * winrust_common::frost::veil() as f32 / 255.0;
+        [m[0] + veil, m[1] + veil, m[2] + veil, a + veil]
     }
 }
 

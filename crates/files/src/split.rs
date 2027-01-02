@@ -113,6 +113,22 @@ pub(crate) unsafe fn side(at: POINT) -> Option<bool> {
     let top = ui::bar_height(h) + ui::chrome_height(r.right);
     (p.x >= 0 && p.x < r.right && p.y >= top && p.y < r.bottom).then_some(p.x >= r.right / 2)
 }
+/// White with more or less of it in each pixel, or black on a light ground.
+unsafe fn tile(win: HWND, at: POINT, (w, h): (i32, i32)) {
+    let (gap, light) = (sc(6), winrust_common::style::style().light());
+    if w <= 2 * gap || h <= 2 * gap { return; }
+    menu::ghost::canvas(w, h, |dc, bits| {
+        let r = RECT { left: gap, top: gap, right: w - gap, bottom: h - gap };
+        ui::fill(dc, r, if light { 0x0010_1010 } else { 0x0026_2626 }, sc(12));
+        if !light { winrust_common::ice::shine(dc, r, sc(24), 1.0, ui::sc(100) as f32 / 100.0); }
+        windows_sys::Win32::Graphics::Gdi::GdiFlush();
+        for p in bits.iter_mut() {
+            let much = (*p & 255).max(*p >> 8 & 255).max(*p >> 16 & 255);
+            *p = if light { much << 24 } else { much * 0x0101_0101 };
+        }
+        menu::ghost::put(win, dc, at, (w, h), 255);
+    });
+}
 /// Shades that side. None: nothing any more.
 pub(crate) unsafe fn shade(right: Option<bool>) {
     let old = SHADE.get() as HWND;
@@ -132,10 +148,17 @@ pub(crate) unsafe fn shade(right: Option<bool>) {
         let s = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, class.as_ptr(), ptr::null(), WS_POPUP, 0, 0, 0, 0, h, ptr::null_mut(), inst, ptr::null());
         let before = SetClassLongPtrW(s, GCLP_HBRBACKGROUND, CreateSolidBrush(pal().accent) as isize);
         if before != 0 { DeleteObject(before as _); }
-        SetLayeredWindowAttributes(s, 0, 56, LWA_ALPHA);
+        if !winrust_common::ice::on() { SetLayeredWindowAttributes(s, 0, 56, LWA_ALPHA); }
         SHADE.set(s as isize);
         s
     } else { old };
+    if winrust_common::ice::on() {
+        // A tile of ice, a little smaller than the half. Its picture is made only once.
+        let size = (r.right - mid, r.bottom - top);
+        let mut is: RECT = std::mem::zeroed();
+        GetWindowRect(shade, &mut is);
+        if old.is_null() || (is.right - is.left, is.bottom - is.top) != size { tile(shade, p, size); }
+    }
     SetWindowPos(shade, HWND_TOP, p.x, p.y, r.right - mid, r.bottom - top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 

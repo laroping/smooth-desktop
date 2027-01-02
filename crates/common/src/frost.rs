@@ -184,8 +184,13 @@ pub fn again(h: HWND) {
     if on(h) && root(h) == h { unsafe { tell(h, true); } }
 }
 
-/// How much of its ground a small window asking something keeps: its title bar, which Windows paints, is nothing but glass.
-pub const ASKS: u32 = 0;
+/// How much of its ground a small window asking something keeps: its title bar, which Windows paints, is nothing but glass. So there is no
+/// frost on the rest of it either, or the two would not look like one.
+pub const ASKS: u32 = 0x1_0000;
+/// How much white lies on the glass, of 255: the frost of the settings. Even all of it leaves the glass half of what is behind.
+pub fn veil() -> u32 { crate::home::look().map_or(0, |l| (l.frost.clamp(0.0, 1.0) * 128.0).round() as u32) }
+/// The same as a pixel with nothing else on it, premultiplied.
+fn white(much: u32) -> u32 { much * 0x0101_0101 }
 
 unsafe fn dress(h: HWND) -> bool {
     unsafe {
@@ -203,6 +208,12 @@ unsafe fn dress(h: HWND) -> bool {
         set(34, -2); // and no line around it
         true
     }
+}
+/// Glass for a small piece that has no frame, such as a hint that goes with the pointer: with a live blur, and the round corners of Windows.
+/// What is painted on it goes through `alpha`.
+pub fn piece(h: HWND) -> bool {
+    let round = if crate::style::style().square() { 1i32 } else { 2 };
+    unsafe { DwmSetWindowAttribute(h, 33, (&raw const round).cast(), 4); dress(h) }
 }
 /// Glass for a small window that keeps the title bar of Windows: that one, too, and all of it the same. Paint it with
 /// `retouch` and `ASKS`. Call it before the window is shown.
@@ -384,11 +395,30 @@ unsafe extern "system" fn around_fields(h: HWND, m: u32, w: WPARAM, l: LPARAM, _
         done
     }
 }
+/// Lays frost where there is nothing.
+unsafe fn whiten(dc: HDC, r: RECT, much: u32) {
+    unsafe {
+        let mut info: BITMAPINFO = std::mem::zeroed();
+        info.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: 1, biHeight: 1, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
+        let (mem, mut bits) = (CreateCompatibleDC(dc), null_mut());
+        let bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        if !bmp.is_null() {
+            let old = SelectObject(mem, bmp as HGDIOBJ);
+            *(bits as *mut u32) = white(much);
+            let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+            GdiAlphaBlend(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, mem, 0, 0, 1, 1, blend);
+            SelectObject(mem, old);
+            DeleteObject(bmp as HGDIOBJ);
+        }
+        DeleteDC(mem);
+    }
+}
 /// Takes away what lies under such a layer: only the glass is to be seen through it. `r` is in the client area of `h`.
 pub fn clear(h: HWND, r: RECT) {
     unsafe {
         let dc = GetDCEx(h, null_mut(), DCX_CACHE); // not without its children, as usually
         PatBlt(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, BLACKNESS);
+        if veil() > 0 { whiten(dc, r, veil()); }
         ReleaseDC(h, dc);
     }
 }
@@ -441,7 +471,8 @@ pub fn set_kept(h: HWND, kept: u8) {
 /// Lets what is behind through where pixels have one of the `through` colours (COLORREF), as premultiplied BGRA. The further a
 /// pixel is from them, the more solid it is: text has no fringes that way, and what is marked lies on the glass as a tint.
 /// GDI leaves alpha at zero, so every pixel has to be set.
-pub fn alpha(pixels: &mut [u32], through: &[u32], kept: u32) {
+pub fn alpha(pixels: &mut [u32], through: &[u32], kept: u32) { frosted(pixels, through, kept & 0xFFFF, if kept == ASKS { 0 } else { veil() }) }
+fn frosted(pixels: &mut [u32], through: &[u32], kept: u32, veil: u32) {
     /// Colours this far apart have nothing to do with each other: about as far as a text is from its ground. Nearer, and the
     /// edges of letters would be solid while they are still dark, which is seen as a rough seam around them.
     const FAR: u32 = 200;
@@ -454,7 +485,8 @@ pub fn alpha(pixels: &mut [u32], through: &[u32], kept: u32) {
         let open = (255 - kept.min(255)) * FAR.saturating_sub(far) / FAR;
         let a = 255 - open;
         let mixed = |s: u32| part(rgb, s).saturating_sub((part(near, s) * open + 127) / 255).min(a) << s;
-        a << 24 | mixed(16) | mixed(8) | mixed(0)
+        // the frost is behind what is painted, so there is only as much of it as of the glass
+        (a << 24 | mixed(16) | mixed(8) | mixed(0)) + white(open * veil / 255)
     };
     // Whole areas have one colour: those are passed in steps of eight.
     let (mut at, n) = (0, pixels.len());
@@ -531,7 +563,7 @@ impl Shown {
     #[allow(clippy::too_many_arguments)]
     pub unsafe fn put(&mut self, to: HDC, from: HDC, size: (i32, i32), dirty: HRGN, moved: Option<(RECT, i32)>, zones: &[(RECT, u32)], through: &[u32], seen: RECT) {
         unsafe {
-            let how = (zones.iter().map(|z| (z.0.left, z.0.top, z.0.right, z.0.bottom, z.1)).collect::<Vec<_>>(), through.to_vec());
+            let how = (zones.iter().map(|z| (z.0.left, z.0.top, z.0.right, z.0.bottom, z.1)).collect::<Vec<_>>(), through.iter().copied().chain([veil()]).collect::<Vec<_>>());
             let mut all = self.how != how;
             if self.size != size {
                 self.free();
@@ -636,6 +668,16 @@ mod tests {
         assert!(tint > 176 && tint < 255, "a tint lies on the glass: {tint}");
         // premultiplied: no channel is above the alpha
         for v in p { assert!([16, 8, 0].iter().all(|s| (v >> s & 255) <= v >> 24), "{v:x}"); }
+    }
+    #[test]
+    fn frost_lies_on_the_glass_and_not_on_what_is_painted() {
+        let ground = 0x0020_2020;
+        let all = |kept, veil| { let mut p = [ground, 0x00FF_FFFF, 0x0040_4040]; frosted(&mut p, &[ground], kept, veil); p };
+        let (none, some) = (all(120, 0), all(120, 128));
+        assert_eq!(some[1], 0xFFFF_FFFF, "text stays as it is");
+        assert!(some[0] >> 24 > none[0] >> 24 && some[0] & 255 > none[0] & 255 && some[0] >> 24 < 255, "{:x} {:x}", none[0], some[0]);
+        assert_eq!(all(0, 128)[0], white(128), "a list lies on nothing but the frost");
+        for kept in [0, 73, 200, 255] { for veil in [0, 40, 128] { for v in all(kept, veil) { assert!([16, 8, 0].iter().all(|s| (v >> s & 255) <= v >> 24), "{v:x}"); } } }
     }
     #[test]
     fn areas_and_single_pixels_come_out_the_same() {

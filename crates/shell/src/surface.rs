@@ -76,7 +76,14 @@ pub fn glass(st: &State, what: &What) -> smooth_core::color::Palette {
     if *what == What::Run {
         let (l, ice) = (&st.cfg.look, smooth_core::color::rgb(0x86909c));
         let t = smooth_core::color::Palette::new(p.dark, ice, l.tint).tint;
-        let over = |c: smooth_core::color::Color| c.alpha(f32::from(winrust_common::frost::covered((c.a * 255.0).round() as u8, l.cover)) / 255.0);
+        let over = |c: smooth_core::color::Color| {
+            let a = f32::from(winrust_common::frost::covered((c.a * 255.0).round() as u8, l.cover)) / 255.0;
+            // the frost lies behind it
+            let veil = (1.0 - a) * l.frost * 0.5;
+            let all = (a + veil).max(0.001);
+            let part = |v: f32| (v * a + veil) / all;
+            smooth_core::color::Color { r: part(c.r), g: part(c.g), b: part(c.b), a: all }
+        };
         p.tint = (over(t.0), over(t.1));
         p.rim = p.rim.alpha((p.rim.a * 2.0 * l.gloss).min(1.0));
     }
