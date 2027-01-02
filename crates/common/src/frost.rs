@@ -15,8 +15,11 @@ const USUAL: f32 = 0.62;
 
 /// `kept` of 255 as the tint of the bar wants it.
 pub fn tinted(kept: u8) -> u8 {
-    by(kept, crate::home::look().map_or(USUAL, |l| l.tint))
+    let light = crate::style::style().light();
+    by(if light { paper(kept) } else { kept }, crate::home::look().map_or(USUAL, |l| l.tint))
 }
+/// Dark letters need a light ground, whatever is behind the window: so a light one covers twice as much of it.
+fn paper(kept: u8) -> u8 { 255 - (255 - kept) / 2 }
 fn by(kept: u8, tint: f32) -> u8 {
     let more = if tint > USUAL { 1.0 - 0.95 * ((tint - USUAL) / (0.95 - USUAL)).min(1.0) } else { 1.0 + 0.35 * ((USUAL - tint) / (USUAL - 0.3)).min(1.0) };
     (255.0 - (255.0 - f32::from(kept)) * more).round() as u8
@@ -293,6 +296,10 @@ mod tests {
     fn a_list_covers_more_or_less_and_usually_as_much_as_it_was_meant() {
         assert_eq!((covered(200, 0.5), covered(200, 1.0), covered(200, 0.0)), (200, 255, 50));
         assert!(covered(200, 0.3) < 200 && covered(200, 0.7) > 200);
+    }
+    #[test]
+    fn a_light_window_lets_less_through() {
+        assert!([KEPT, LIST, 212].iter().all(|k| paper(*k) > *k && paper(*k) < 255));
     }
     #[test]
     fn white_ground_does_not_overflow() {

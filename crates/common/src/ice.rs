@@ -46,9 +46,11 @@ fn light_at(x: f32, y: f32, (w, h): (f32, f32), r: f32, scale: f32, light: bool)
     let edge = gloss(nx, ny) * within(deep);
     // All of it is a little lighter above, and right inside of the lower edge there is a little shade.
     let soft = 0.04 * (1.0 - y / h);
-    let shade = 0.07 * (nx + ny).max(0.0).min(1.0) * ((6.0 - deep) / 4.0).clamp(0.0, 1.0);
-    // White on white needs a line to be seen at all.
-    let line = if light { 0.10 * (1.0 - deep / 1.2).clamp(0.0, 1.0) } else { 0.0 };
+// Not on a light ground: there it is stronger than the light, and the tile would seem to hang to one side.
+    let shade = if light { 0.0 } else { 0.07 * (nx + ny).clamp(0.0, 1.0) * ((6.0 - deep) / 4.0).clamp(0.0, 1.0) };
+    // White on white needs a line to be seen at all, the same on every side.
+    let line = if light { 0.16 * (1.5 - deep).clamp(0.0, 1.0) } else { 0.0 };
+    let edge = if light { edge * 0.5 } else { edge };
     ((edge + soft).min(1.0) * covered, (shade + line) * covered)
 }
 
@@ -129,6 +131,8 @@ mod tests {
         assert_eq!(at(40.5, 0.5), at(160.5, 0.5));
         assert!(at(100.5, 0.5) > 0.35 && at(100.5, 1.5) < 0.15 && at(100.5, 4.5) < 0.05, "it fades softly");
         assert_eq!(at(0.5, 0.5), 0.0, "nothing outside of a round corner");
+        let dark = |x: f32, y: f32| light_at(x, y, (200.0, 30.0), 12.0, 1.0, true).1;
+        assert!([(100.5, 29.5), (0.5, 15.5), (199.5, 15.5)].iter().all(|p| (dark(p.0, p.1) - dark(100.5, 0.5)).abs() < 0.001), "on a light ground the line is even");
         assert!((0..200).all(|x| (0..30).all(|y| { let (w, b) = light_at(x as f32 + 0.5, y as f32 + 0.5, (200.0, 30.0), 12.0, 1.0, true); (0.0..=1.0).contains(&w) && (0.0..=1.0).contains(&b) })));
     }
 }
