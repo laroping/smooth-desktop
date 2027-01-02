@@ -108,7 +108,7 @@ unsafe fn tip_picture(tw: HWND, at: POINT, size: (i32, i32)) {
         GdiFlush();
         let line = pal().line;
         let line = (line & 255) << 16 | line & 0xFF00 | line >> 16 & 255;
-        menu::ghost::cut(bits, tip_w, if winrust_common::style::style().square() { 0.0 } else { sc(6) as f32 }, Some(line));
+        menu::ghost::cut(bits, tip_w, if winrust_common::style::style().square() { 0.0 } else { winrust_common::home::rounded(size.0 as f32, size.1 as f32, sc(6) as f32, SCALE.get()) }, Some(line));
         menu::ghost::put(tw, dc, at, size, 255);
     });
 }

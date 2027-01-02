@@ -51,7 +51,7 @@ unsafe fn ends(list: HWND) -> Option<Ends> {
 
 unsafe fn see(on: bool) {
     for h in [list(), window()] {
-        if !h.is_null() && winrust_common::frost::on(h) { winrust_common::frost::sheer(h, true, if on { winrust_common::frost::LIST } else { 0 }, None); }
+        if !h.is_null() && winrust_common::frost::on(h) { winrust_common::frost::sheer(h, true, if on { winrust_common::frost::list() } else { 0 }, None); }
     }
 }
 unsafe fn end() {
@@ -92,7 +92,7 @@ pub(super) unsafe fn around(h: HWND, opens: bool, act: impl FnOnce()) {
     show(win);
     // Its picture is only there with the next frame. Shown any sooner, for that frame there would be nothing at all.
     windows_sys::Win32::Graphics::Dwm::DwmFlush();
-    SetLayeredWindowAttributes(win, 0, if winrust_common::frost::on(h) { winrust_common::frost::LIST } else { 255 }, LWA_ALPHA);
+    SetLayeredWindowAttributes(win, 0, if winrust_common::frost::on(h) { winrust_common::frost::list() } else { 255 }, LWA_ALPHA);
     see(false);
     act();
     let after = place(l);

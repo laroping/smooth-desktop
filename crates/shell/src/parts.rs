@@ -163,16 +163,11 @@ fn look() -> home::Look {
         clear: !cfg.look.old_files && sys.transparency && cfg.look.glass != smooth_core::config::Glass::Solid,
         glass: sys.transparency && cfg.look.glass != smooth_core::config::Glass::Solid,
         tint: cfg.look.tint,
-        square: square(&cfg.look),
+        corners: cfg.look.corners / 100.0,
         typing_filters: cfg.general.typing_filters,
         flies: cfg.look.genie,
         lang: Lang::parse(smooth_core::i18n::resolve(&cfg.general.language, sys.language)),
     }
-}
-
-/// Windows knows only round and square corners for a window, so from here on they are square.
-pub fn square(look: &smooth_core::config::Look) -> bool {
-    look.corners < 35.0
 }
 
 /// The colour the bar has now, which may come from the wallpaper. The windows take it from here.
@@ -181,6 +176,22 @@ pub fn share_accent(c: Color) {
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     let (file, text) = (util::data_dir().join(ACCENT), format!("#{:02x}{:02x}{:02x}", byte(c.r), byte(c.g), byte(c.b)));
     if std::fs::read_to_string(&file).ok().as_deref() != Some(&text) && std::fs::write(&file, text).is_ok() {
+        restyle();
+    }
+}
+
+/// The windows are as clear as the bar, and what is in them as round. They read that from the settings, once these are written.
+pub fn share_shape(look: &smooth_core::config::Look, written: bool) {
+    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+    static SAID: AtomicU32 = AtomicU32::new(0);
+    let now = look.tint.to_bits() ^ (look.corners as u32).rotate_left(1) | 1;
+    if !written {
+        // as it was when the program started
+        let _ = SAID.compare_exchange(0, now, Relaxed, Relaxed);
+        return;
+    }
+    let was = SAID.swap(now, Relaxed);
+    if was != 0 && was != now {
         restyle();
     }
 }

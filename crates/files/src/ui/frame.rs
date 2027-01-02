@@ -71,6 +71,7 @@ fn fade_in(h: HWND) {
         }
         SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA);
         SetWindowLongW(h, GWL_EXSTYLE, GetWindowLongW(h, GWL_EXSTYLE) & !(WS_EX_LAYERED as i32));
+        winrust_common::frost::again(h);
     });
 }
 

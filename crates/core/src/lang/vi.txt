@@ -765,3 +765,4 @@ One strip of glass = Một dải kính liền
 When maximised = Khi phóng to
 Glow at the edge = Ánh sáng ở mép
 Where you touch it to bring the bar back = Nơi bạn chạm để gọi thanh trở lại
+Restart it to get its own menu = Khởi động lại để mở trình đơn riêng

@@ -473,6 +473,23 @@ unsafe fn answer_appbar(sh: &ShShared, msg: &AppBarMsg) -> LRESULT {
     LRESULT(1)
 }
 
+/// Ends the program of a stand-in and starts it once more, as it was started before. Now that we are there it gives its
+/// icon to us, and its own menu can be opened. False: Windows did not allow it.
+pub fn restart(pid: u32, exe: &str) -> bool {
+    let args = crate::util::arguments(pid);
+    if !crate::wins::end_task(pid) {
+        return false;
+    }
+    // Most allow only one of themselves.
+    for _ in 0..100 {
+        if crate::util::process_path(pid).is_none() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
+    crate::util::run(exe, &args.unwrap_or_default(), false)
+}
+
 /// `VanguardTrayWindowClass`, `BackgroundModeTrayIconClass` and the like.
 fn for_tray(h: HWND) -> bool {
     let mut name = [0u16; 256];
@@ -838,6 +855,26 @@ pub fn double_click_time() -> std::time::Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A script without a window writes down what it was given each time it starts.
+    #[test]
+    #[ignore = "starts the script host of Windows"]
+    fn a_program_is_started_again_as_it_was() {
+        let at = std::env::temp_dir().join(format!("smooth-again-{}", std::process::id()));
+        std::fs::create_dir_all(&at).unwrap();
+        let (script, notes) = (at.join("a b.vbs"), at.join("notes.txt"));
+        std::fs::write(&script, format!("Set f = CreateObject(\"Scripting.FileSystemObject\").OpenTextFile(\"{}\", 8, True)\nf.WriteLine WScript.Arguments(0)\nf.Close\nWScript.Sleep 8000", notes.display())).unwrap();
+        let host = std::env::var("SystemRoot").unwrap() + r"\System32\wscript.exe";
+        let mut first = std::process::Command::new(&host).arg(&script).arg("one two").spawn().unwrap();
+        let lines = |n: usize| (0..100).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            std::fs::read_to_string(&notes).is_ok_and(|t| t.lines().filter(|l| *l == "one two").count() == n)
+        });
+        assert!(lines(1));
+        assert!(restart(first.id(), &host));
+        assert!(lines(2), "{:?}", std::fs::read_to_string(&notes));
+        let _ = first.wait();
+        let _ = std::fs::remove_dir_all(&at);
+    }
     fn wire(what: u32, uid: u32, flags: u32, tip: &str) -> Vec<u8> {
         let mut b = vec![0u8; 8 + 956];
         let mut put = |at: usize, v: u32| b[at..at + 4].copy_from_slice(&v.to_le_bytes());

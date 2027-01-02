@@ -57,6 +57,14 @@ fn own_targets(v: Vec<(App, bool)>) -> Vec<App> {
         .collect()
 }
 
+/// A shortcut whose program is not there any more: some uninstallers leave theirs behind. One on a drive that is not
+/// plugged in now, or that may not be read, stays.
+fn gone(target: &str) -> bool {
+    let p = Path::new(target);
+    let missing = |p: &Path| std::fs::metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+    target.get(1..3) == Some(":\\") && p.ancestors().last().is_some_and(Path::exists) && missing(p)
+}
+
 /// Everything in the Start menu's app list.
 pub fn installed() -> Vec<App> {
     let read = || -> Result<Vec<(App, bool)>> {
@@ -89,7 +97,7 @@ pub fn installed() -> Vec<App> {
     // Manuals and web links next to programs only get in the way.
     v.retain(|a| {
         let t = a.target.to_lowercase();
-        !(t.starts_with("http") || a.id.starts_with("http") || [".url", ".chm", ".txt", ".pdf", ".html", ".htm", ".rtf"].iter().any(|e| t.ends_with(e)))
+        !gone(&a.target) && !(t.starts_with("http") || a.id.starts_with("http") || [".url", ".chm", ".txt", ".pdf", ".html", ".htm", ".rtf"].iter().any(|e| t.ends_with(e)))
     });
     let entries = Entries::new(entries());
     let windows = std::env::var("SystemRoot").unwrap_or_default().to_lowercase() + "\\";
@@ -685,6 +693,15 @@ pub fn watch(post: Post<()>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_shortcut_to_a_program_that_is_gone_is_not_an_app() {
+        let here = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+        assert!(!gone(&here) && !gone(r"C:\Windows"));
+        assert!(gone(&(here + ".gone")) && gone(r"C:\no such folder\at all.exe"));
+        // names of Windows, links, and what is on a drive that is not there
+        let none = ('D'..='Z').rev().find(|d| !Path::new(&format!("{d}:\\")).exists()).unwrap();
+        assert!(!gone("") && !gone("Microsoft.Windows.Explorer") && !gone("http://a.b") && !gone(r"\\server\x.exe") && !gone(&format!("{none}:\\x.exe")));
+    }
     #[test]
     fn an_app_becomes_a_shortcut() {
         assert_eq!(file_name(r#" A/B: "the game"?. "#), "A B the game");

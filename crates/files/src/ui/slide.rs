@@ -39,10 +39,25 @@ struct Slide { list: isize, at: Animated, shown: i32, all: Picture, head: i32 }
 thread_local! {
     static NOW: RefCell<Option<Slide>> = const { RefCell::new(None) };
     static CARRY: Cell<f32> = const { Cell::new(0.0) };
+    /// Rows the wheel was turned by since the last frame. A free wheel turns several times in between.
+    static TURNED: Cell<f32> = const { Cell::new(0.0) };
 }
 
 /// What the picture has to cover: from where it is seen now to where it will rest.
 fn span(at: i32, to: i32, view: i32) -> (i32, i32) { (at.min(to), at.max(to) + view) }
+
+/// The list never follows further behind than this many times its height. What is further away than that it leaves out.
+const BEHIND: i32 = 2;
+/// How much closer to `to` it has to be seen from now on.
+fn leap(shown: i32, to: i32, view: i32) -> i32 {
+    let (far, most) = (to - shown, BEHIND * view);
+    if far.abs() > most { far - most * far.signum() } else { 0 }
+}
+/// The places from which the list has to be painted to cover `from` to `till`, each `step` further.
+fn stops(from: i32, till: i32, row_h: i32, step: i32) -> Vec<i32> {
+    let first = from.max(0) / row_h * row_h;
+    (0..).map(|i| first + i * step).take_while(|t| *t < till).take(BEHIND as usize + 2).collect()
+}
 
 unsafe fn head_h(list: HWND) -> i32 {
     let hdr = SendMessageW(list, LVM_GETHEADER, 0, 0) as HWND;
@@ -58,25 +73,27 @@ unsafe fn view(list: HWND, dc: HDC, head: i32, w: i32, h: i32, top: i32) -> Opti
     Some(p)
 }
 
-/// What is on the screen now, or what the list would paint where that is not up to date.
-unsafe fn seen_now(list: HWND, dc: HDC, head: i32, w: i32, h: i32, top: i32) -> Option<Picture> {
-    if GetUpdateRect(list, ptr::null_mut(), 0) != 0 { return view(list, dc, head, w, h, top); }
-    let p = Picture::new(dc, top, w, head + h)?;
-    BitBlt(p.dc, 0, 0, w, head + h, dc, 0, 0, SRCCOPY);
-    Some(p)
-}
-
 /// `rows` further down, or up. False: this list has to do it by itself.
 pub(crate) unsafe fn turn(list: HWND, rows: f32, row_h: i32) -> bool {
     if !winrust_common::motion::enabled() || row_h <= 0 { return false; }
+    if moving(list) {
+        // With the next frame, all at once: painted for every turn, a list could not keep up with a free wheel.
+        let before = TURNED.get();
+        TURNED.set(if before * rows < 0.0 { rows } else { before + rows });
+        return true;
+    }
+    if let Some(by) = steps(list, rows) { around(list, row_h, || SendMessageW(list, LVM_SCROLL, 0, (by * row_h) as isize)); }
+    true
+}
+/// By how many whole rows the list goes for that, if at all.
+unsafe fn steps(list: HWND, rows: f32) -> Option<i32> {
     let want = rows + if CARRY.get() * rows > 0.0 { CARRY.get() } else { 0.0 };
     let whole = want.trunc() as i32;
     CARRY.set(want - whole as f32); // a touchpad gives less than a row at a time
     let from = SendMessageW(list, LVM_GETTOPINDEX, 0, 0) as i32;
     let last = (SendMessageW(list, LVM_GETITEMCOUNT, 0, 0) - SendMessageW(list, LVM_GETCOUNTPERPAGE, 0, 0)).max(0) as i32;
     let by = (from + whole).clamp(0, last.max(from)) - from;
-    if by != 0 { around(list, row_h, || SendMessageW(list, LVM_SCROLL, 0, (by * row_h) as isize)); }
-    true
+    (by != 0).then_some(by)
 }
 
 /// Does `act` while nothing of it is to be seen: what it moves on the screen, the next paint brings.
@@ -93,6 +110,12 @@ pub(crate) unsafe fn unseen(list: HWND, act: impl FnOnce() -> LRESULT) -> LRESUL
 
 /// Does `act`, which may take the list to other rows, and lets them slide there.
 pub(crate) unsafe fn around(list: HWND, row_h: i32, act: impl FnOnce() -> LRESULT) -> LRESULT {
+    let result = lay(list, row_h, act);
+    RedrawWindow(list, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_FRAME | RDW_NOERASE | RDW_UPDATENOW);
+    result
+}
+/// The same, and the caller brings it to the screen.
+unsafe fn lay(list: HWND, row_h: i32, act: impl FnOnce() -> LRESULT) -> LRESULT {
     let head = head_h(list);
     let mut cr: RECT = std::mem::zeroed();
     GetClientRect(list, &mut cr);
@@ -103,33 +126,57 @@ pub(crate) unsafe fn around(list: HWND, row_h: i32, act: impl FnOnce() -> LRESUL
     let dc = GetDC(list);
     let was = NOW.take().filter(|s| s.list == list as isize && s.all.w == w && s.head == head);
     let moving = was.is_some();
-    let (mut at, shown) = was.as_ref().map_or_else(|| (Animated::new(from as f32), from), |s| (s.at, s.shown));
-    // the old picture, and where its first row is in it
-    let old = match was { Some(s) => Some((s.all, 0)), None => seen_now(list, dc, head, w, h, from).map(|p| (p, head)) };
+    let (mut at, mut shown) = was.as_ref().map_or_else(|| (Animated::new(from as f32), from), |s| (s.at, s.shown));
+    // The old picture, and where its first row is in it. Nothing in it is pointed at: a highlight would go along with its row.
+    if !moving { unpoint(); }
+    let old = match was { Some(s) => Some((s.all, 0)), None => view(list, dc, head, w, h, from).map(|p| (p, head)) };
     // Not the list's own WM_SETREDRAW, which still moves what is on the screen.
-    let result = unseen(list, act);
-    let to = top();
-    let (a, b) = span(shown, to, h);
-    if moving || to != from {
-        let done = (|| {
+    let mut made = None;
+    let result = unseen(list, || {
+        let result = act();
+        let to = top();
+        if !moving && to == from { return result; }
+        let now = Instant::now();
+        let by = leap(shown, to, h);
+        if by != 0 {
+            shown += by;
+            at.shift(now, by as f32);
+        }
+        let (a, b) = span(shown, to, h);
+        made = (|| {
             let (old, skip) = old?;
-            if b - a > 4 * h { return None; } // too far: it is simply there
-            let new = view(list, dc, head, w, h, to)?;
             let all = Picture::new(dc, a, w, b - a)?;
             fill_rect_solid(all.dc, &rc(0, 0, w, b - a), listbg());
-            BitBlt(all.dc, 0, old.top - a, w, old.h - skip, old.dc, 0, skip, SRCCOPY);
-            BitBlt(all.dc, 0, to - a, w, h, new.dc, 0, head, SRCCOPY);
+            let put = |p: &Picture, skip: i32| { BitBlt(all.dc, 0, p.top - a, w, p.h - skip, p.dc, 0, skip, SRCCOPY); };
+            put(&old, skip);
+            put(&view(list, dc, head, w, h, to)?, head);
+            // Between what was seen and where it goes there may be rows that are in neither.
+            let (first, last) = (old.top.max(a), (old.top + old.h - skip).min(b));
+            let (gap, end) = if to >= shown { (last.max(a), to) } else { (to + h, if first < last { first } else { b }) };
+            if gap < end {
+                for stop in stops(gap, end, row_h, (h / row_h).max(1) * row_h) {
+                    SendMessageW(list, LVM_SCROLL, 0, (stop - top()) as isize);
+                    put(&view(list, dc, head, w, h, top())?, head);
+                }
+                SendMessageW(list, LVM_SCROLL, 0, (to - top()) as isize);
+            }
             Some(all)
         })();
-        if let Some(all) = done {
-            if at.target() != to as f32 { at.go(Instant::now(), to as f32, Some(WAY)); }
-            NOW.set(Some(Slide { list: list as isize, at, shown, all, head }));
-            winrust_common::frames::next(list, TIMER);
-        }
+        if made.is_some() && at.target() != to as f32 { at.go(now, to as f32, Some(WAY)); }
+        result
+    });
+    if let Some(all) = made {
+        NOW.set(Some(Slide { list: list as isize, at, shown, all, head }));
+        winrust_common::frames::next(list, TIMER);
     }
     ReleaseDC(list, dc);
-    RedrawWindow(list, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_FRAME | RDW_NOERASE | RDW_UPDATENOW);
     result
+}
+
+/// No row is pointed at until the list rests.
+fn unpoint() {
+    ROWHOT.set(-1);
+    HV.with_borrow_mut(|m| m.retain(|k, _| *k < ROW_KEY));
 }
 
 /// It is on its way.
@@ -150,6 +197,15 @@ pub(crate) unsafe fn paint(list: HWND) -> bool {
 
 pub(crate) unsafe fn tick(list: HWND) {
     KillTimer(list, TIMER);
+    let turned = TURNED.take();
+    let mut frame = false;
+    if turned != 0.0 && moving(list) {
+        let (row_h, _) = smooth_scroll::scroll_metrics(list);
+        if let Some(by) = steps(list, turned) {
+            lay(list, row_h, || SendMessageW(list, LVM_SCROLL, 0, (by * row_h) as isize));
+            frame = true; // the scrollbar has moved, too
+        }
+    }
     let now = Instant::now();
     let mut r: RECT = std::mem::zeroed();
     GetClientRect(list, &mut r);
@@ -162,8 +218,10 @@ pub(crate) unsafe fn tick(list: HWND) {
     }));
     if over { return cancel(list); }
     r.top = head;
-    InvalidateRect(list, &r, 0);
-    UpdateWindow(list);
+    if frame { RedrawWindow(list, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_FRAME | RDW_NOERASE | RDW_UPDATENOW); } else {
+        InvalidateRect(list, &r, 0);
+        UpdateWindow(list);
+    }
     winrust_common::frames::next(list, TIMER);
 }
 
@@ -171,6 +229,7 @@ pub(crate) unsafe fn tick(list: HWND) {
 pub(crate) unsafe fn cancel(list: HWND) {
     if NOW.with_borrow(|s| s.as_ref().is_none_or(|s| s.list != list as isize)) { return; }
     drop(NOW.take());
+    TURNED.set(0.0);
     InvalidateRect(list, ptr::null(), 0);
     // another row is under the pointer now
     let mut p: POINT = std::mem::zeroed();
@@ -182,7 +241,17 @@ pub(crate) unsafe fn cancel(list: HWND) {
 
 #[cfg(test)]
 mod tests {
-    use super::span;
+    use super::{leap, span, stops};
+    #[test]
+    fn a_free_wheel_leaves_out_what_is_too_far_and_nothing_else() {
+        assert_eq!((leap(0, 500, 300), leap(0, 900, 300), leap(900, 0, 300)), (0, 300, -300));
+        // what is left is covered without a hole
+        let (shown, to) = (leap(0, 5000, 300), 5000);
+        assert_eq!(to - shown, 600);
+        let all = stops(shown, to, 32, 288);
+        assert!(all[0] <= shown && all.windows(2).all(|w| w[1] - w[0] == 288) && all.last().unwrap() + 288 >= to);
+        assert!(stops(640, 640, 32, 288).is_empty());
+    }
     #[test]
     fn the_picture_covers_the_way() {
         assert_eq!(span(0, 90, 300), (0, 390));

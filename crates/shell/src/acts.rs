@@ -473,6 +473,15 @@ impl App {
                     });
                 }
             }
+            Act::TrayRestart(i) => {
+                let Some((pid, exe)) = self.st.tray.get(i).and_then(|t| Some((tray::owner_pid(t), t.stand_in.clone()?))).filter(|t| t.0 != 0) else { return };
+                let (link, name) = (self.link.clone(), self.st.tray[i].tip.clone());
+                util::thread("restart", move || {
+                    if !tray::restart(pid, &exe) {
+                        link.send(crate::jobs::Msg::Denied(name));
+                    }
+                });
+            }
             Act::TrayMenu(i) if self.st.tray.get(i).is_some_and(|t| t.stand_in.is_some()) => {
                 let t = &self.st.tray[i];
                 let pid = tray::owner_pid(t);

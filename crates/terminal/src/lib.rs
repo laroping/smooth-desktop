@@ -104,15 +104,23 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
 
+/// What is typed has the colour of all other text, and not yellow for a command and grey for its options. Who has chosen colours
+/// in a profile, which was read by then, keeps them.
+const PLAIN: &str = concat!(
+    " -NoExit -Command \"try { $e = [string][char]27; $o = Get-PSReadLineOption; if ($o.CommandColor -eq ($e + '[93m')) { $c = @{}; ",
+    "foreach ($n in 'Command','Parameter','Operator','String','Number','Variable','Keyword','Member','Type') { $c[$n] = $e + '[39m' }; ",
+    "Set-PSReadLineOption -Colors $c } } catch {}; Remove-Variable e,o,c,n -ErrorAction Ignore\""
+);
+
 fn shells() -> Vec<Shell> {
     let system = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
     let mut v = vec![];
     let programs = std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into());
     let new = format!(r"{programs}\PowerShell\7\pwsh.exe");
     if std::path::Path::new(&new).exists() {
-        v.push(Shell { name: "PowerShell 7", command: format!("\"{new}\" -NoLogo") });
+        v.push(Shell { name: "PowerShell 7", command: format!("\"{new}\" -NoLogo{PLAIN}") });
     }
-    v.push(Shell { name: "PowerShell", command: format!("\"{system}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoLogo") });
+    v.push(Shell { name: "PowerShell", command: format!("\"{system}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoLogo{PLAIN}") });
     v.push(Shell { name: "Command Prompt", command: format!("\"{system}\\System32\\cmd.exe\"") });
     v
 }

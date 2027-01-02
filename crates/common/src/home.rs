@@ -25,8 +25,8 @@ pub struct Look {
     /// Is there glass at all, and how dark is it?
     pub glass: bool,
     pub tint: f32,
-    /// Corners are square there.
-    pub square: bool,
+    /// How round corners are there, 0 to 1. Those of the windows themselves stay as they are.
+    pub corners: f32,
     /// Letters typed in a folder leave only the names with them. Otherwise they go to the next name that begins with them.
     pub typing_filters: bool,
     /// New windows fly out of the bar there.
@@ -43,6 +43,36 @@ pub fn set_look(ask: fn() -> Look) {
 
 pub fn look() -> Option<Look> {
     *LOOK.lock().unwrap()
+}
+
+/// Corners of `radius` on a box of that size, as round as those of the bar. A circle stays one, and so does what is as thin as a
+/// switch, a line or a dot. All in pixels; `scale` is how many of them there are to one at 100 %.
+pub fn rounded(w: f32, h: f32, radius: f32, scale: f32) -> f32 {
+    rounded_by(look().map_or(1.0, |l| l.corners), w, h, radius, scale)
+}
+fn rounded_by(part: f32, w: f32, h: f32, radius: f32, scale: f32) -> f32 {
+    let least = w.min(h);
+    let whole = radius * 2.0 >= least - 0.5;
+    if part >= 1.0 || least <= 12.0 * scale || whole && (least <= 26.0 * scale || (w - h).abs() < 1.0) {
+        radius
+    } else {
+        radius.min(least / 2.0) * part.max(0.0)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::rounded_by;
+    #[test]
+    fn corners_follow_those_of_the_bar() {
+        assert_eq!(rounded_by(1.0, 200.0, 30.0, 99.0, 1.0), 99.0, "nothing changes unless it was chosen");
+        assert_eq!((rounded_by(0.5, 200.0, 30.0, 9.0, 1.0), rounded_by(0.0, 200.0, 30.0, 9.0, 1.0)), (4.5, 0.0));
+        assert_eq!(rounded_by(0.5, 200.0, 30.0, 99.0, 1.0), 7.5);
+        // a dot, a scrollbar, a switch and a round button
+        for (w, h) in [(8.0, 8.0), (4.0, 300.0), (40.0, 24.0), (36.0, 36.0)] {
+            assert_eq!(rounded_by(0.0, w, h, 18.0, 1.0), 18.0, "{w} x {h}");
+        }
+        assert_eq!(rounded_by(0.0, 80.0, 48.0, 24.0, 2.0), 24.0, "the same switch on a screen with 200 %");
+    }
 }
 
 pub(crate) fn refresh_look() {

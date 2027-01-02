@@ -192,6 +192,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             // Its own menu is out of reach, so at least offer to bring it up.
             if let Some(n) = st.tray.iter().position(|t| t.pin_key == *key && t.stand_in.is_some()) {
                 rows.push(i(g::WINDOW, tr("Open"), Act::Tray(n)));
+                rows.push(i(g::RESTART, tr("Restart it to get its own menu"), Act::TrayRestart(n)));
             }
             rows.push(i(glyph, label, super::quick::toggle_pin(key.clone())));
             if let Some(pid) = pid {

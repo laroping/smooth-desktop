@@ -89,6 +89,8 @@ pub enum Msg {
     ChosenRun(String),
     /// An app that Windows would not start, and what it says about that.
     Refused(String, String),
+    /// Windows said no to ending a program.
+    Denied(String),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
 }

@@ -29,6 +29,7 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
             || (m == WM_SETTINGCHANGE && (wp == SPI_SETNONCLIENTMETRICS as usize || (desk() && wp == SPI_SETICONTITLELOGFONT as usize)));
         let windows_changed = (m == WM_THEMECHANGED || (m == WM_SETTINGCHANGE && wp == 0))
             && winrust_common::style::refresh_windows_look();
+        if !desk() && (style_changed || windows_changed || matches!(m, WM_DISPLAYCHANGE | WM_POWERBROADCAST) || m == 0x031E /* WM_DWMCOMPOSITIONCHANGED */) { winrust_common::frost::again(h); }
         if style_changed || windows_changed {
             if !desk() { winrust_common::xfade::over(h); }
             // the topbar switched the WinRust style or UI font: take it now (the desktop's list keeps its see-through colours)

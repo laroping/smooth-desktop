@@ -1,5 +1,17 @@
 # Changes
 
+## 1.0.15
+
+- The tint and the round corners you choose for the bar (Settings, Appearance) are those of the file manager and the terminal, too, and the corners also those of the task manager. The windows themselves keep their corners.
+- The file manager keeps up with a wheel that turns very fast: it no longer halts and leaps, and takes a quarter of the processor for it.
+- Glass reaches windows that are open when it is switched on. One that Windows had taken the glass from was nearly black until it was closed; now it asks for it again.
+- What you type in Smooth Terminal is as white as all other text, unless you chose colours of your own. Its list of shells shows what is written under it, and no longer what is behind the window.
+- A to-do that is being moved is tinted in the accent, and less grey.
+- Apps that were uninstalled are gone from Start, also where the uninstaller left its shortcut behind (#107).
+- Icons in the tray whose program does not tell us of them, such as Focusrite Notifier, can be started again from their menu. After that their own menu opens (#103).
+- In Permanent mode programs that ask where the taskbar is get an answer. Tailscale shows its icon again (#105, by Asadulelah).
+- Wallpaper Engine comes back after it was closed, and wallpapers such as those of FrameRust are seen (#106, by Asadulelah).
+
 ## 1.0.14
 
 New, and apart from the glass of the file manager off or as it was until you choose otherwise (most of it by Anderneku, #47):

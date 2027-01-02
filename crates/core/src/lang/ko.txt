@@ -763,3 +763,4 @@ One strip of glass = 하나의 유리 띠
 When maximised = 최대화할 때
 Glow at the edge = 가장자리 빛
 Where you touch it to bring the bar back = 막대를 다시 불러오려고 닿은 곳
+Restart it to get its own menu = 다시 시작하여 자체 메뉴 사용

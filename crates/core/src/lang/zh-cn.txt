@@ -764,3 +764,4 @@ One strip of glass = 一整条玻璃
 When maximised = 窗口最大化时
 Glow at the edge = 边缘光晕
 Where you touch it to bring the bar back = 在您触碰边缘以唤回任务栏的位置
+Restart it to get its own menu = 重新启动以使用其自带菜单

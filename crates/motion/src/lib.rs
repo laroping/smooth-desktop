@@ -110,6 +110,11 @@ impl Animated {
     pub fn settled(&self, now: Instant) -> bool {
         self.instant || now.saturating_duration_since(self.start).as_secs_f32() > self.spring.settle(0.0005)
     }
+    /// Somewhere else from now on, by so much, and as fast as it was. Its target stays.
+    pub fn shift(&mut self, now: Instant, by: f32) {
+        let (x, v) = self.at(now);
+        *self = Self { from: x + by, velocity: v, start: now, instant: false, ..*self };
+    }
     pub fn set(&mut self, value: f32) {
         *self = Self { target: value, from: value, velocity: 0.0, instant: true, ..*self };
     }

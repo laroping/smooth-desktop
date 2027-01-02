@@ -85,7 +85,7 @@ unsafe fn corners(w: i32, h: i32, inset: i32, r: i32) -> [HWND; STEPS] {
         windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(win, 34, (&raw const none).cast(), 4);
         SetLayeredWindowAttributes(win, 0, ((i + 1) * 255 / (STEPS + 1)) as u8, LWA_ALPHA);
         SetWindowRgn(win, all, 0);
-        winrust_common::style::set_glass(win, chrome::tint(), Some(chrome::DENSE));
+        winrust_common::style::set_glass(win, chrome::tint(), Some(winrust_common::frost::tinted(chrome::DENSE)));
         win
     })
 }

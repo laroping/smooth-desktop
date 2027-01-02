@@ -268,6 +268,8 @@ pub enum Act {
     Plan(u128),
     Tray(usize),
     TrayMenu(usize),
+    /// Of an icon whose program never told us of it: start that again.
+    TrayRestart(usize),
     Wallpaper(String),
     ScreenDay(i64),
     Url(String),

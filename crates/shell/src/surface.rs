@@ -316,7 +316,7 @@ impl Body {
                     if mine {
                         // It lies on the others while it passes over them.
                         p.fill(a.inset(0.0, 1.0), 10.0, cx.st.pal.solid);
-                        p.fill(a.inset(0.0, 1.0), 10.0, cx.st.pal.raised);
+                        p.fill(a.inset(0.0, 1.0), 10.0, cx.st.pal.accent.alpha(0.16));
                     }
                     todo_row(&mut Ui::new(p, cx.st, cx.ctx), a, i)
                 })?;

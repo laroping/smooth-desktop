@@ -761,3 +761,4 @@ One strip of glass = Jeden pas szkła
 When maximised = Gdy okno jest zmaksymalizowane
 Glow at the edge = Poświata przy krawędzi
 Where you touch it to bring the bar back = W miejscu, którego dotykasz, by przywołać pasek
+Restart it to get its own menu = Uruchom ponownie, by mieć jego własne menu

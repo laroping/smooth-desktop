@@ -59,7 +59,13 @@ unsafe fn round(dc: HDC, r: RECT, c: u32, radius: i32) {
         GdipSetPixelOffsetMode(g, PixelOffsetModeHalf);
         let mut path: *mut GpPath = null_mut();
         GdipCreatePath(FillModeAlternate, &mut path);
-        let d = (radius * 2).min(r.right - r.left).min(r.bottom - r.top) as f32;
+        let (wide, tall) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
+        let d = (winrust_common::home::rounded(wide, tall, radius as f32, GetDeviceCaps(dc, LOGPIXELSY as i32) as f32 / 96.0) * 2.0).min(wide).min(tall);
+        if d < 1.0 {
+            GdipDeletePath(path);
+            GdipDeleteGraphics(g);
+            return fill(dc, r, c);
+        }
         let (x, y, w, h) = (r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32);
         GdipAddPathArc(path, x, y, d, d, 180.0, 90.0);
         GdipAddPathArc(path, x + w - d, y, d, d, 270.0, 90.0);
@@ -288,8 +294,9 @@ unsafe fn grid(app: &mut App, h: HWND, dc: HDC, width: i32, height: i32, ground:
     }
 }
 
-/// How much of the list's own colour stays over the blur, of 255. A little more than in the file manager, whose windows are lighter.
-const DENSE: f32 = 160.0;
+/// How much of the list stays over what is behind the window, of 255: as much as of the window. Its glass is for what is written
+/// in the window; with the desktop in it, it looked like a hole.
+const DENSE: u8 = 234;
 /// Of black, right at the edge of the list, and how far its shadow goes.
 const SHADE: f32 = 0.10;
 const FAR: i32 = 18;
@@ -366,7 +373,7 @@ pub unsafe fn menu(app: &mut App, dc: HDC, pixels: &mut [u32], width: i32, heigh
     if w == 0 || h == 0 {
         return None;
     }
-    let tint = mix(p.bg, p.text, 0.07);
+    let tint = mix(p.bg, p.text, 0.12);
     let spot = |y: usize| (at.top as usize + y) * width as usize + at.left as usize;
     unsafe {
         GdiFlush();
@@ -378,7 +385,7 @@ pub unsafe fn menu(app: &mut App, dc: HDC, pixels: &mut [u32], width: i32, heigh
         // COLORREF and pixels have red and blue the other way round
         let own = (tint & 0xFF) << 16 | (tint & 0xFF00) | (tint >> 16 & 0xFF);
         for c in &mut ground {
-            *c = [0, 8, 16].into_iter().map(|s| ((channel(*c, s) * 0.35 + channel(own, s) * 0.65).round() as u32) << s).sum();
+            *c = [0, 8, 16].into_iter().map(|s| ((channel(*c, s) * 0.5 + channel(own, s) * 0.5).round() as u32) << s).sum();
         }
         for (y, line) in ground.chunks(w).enumerate() {
             pixels[spot(y)..][..w].copy_from_slice(line);
@@ -399,7 +406,7 @@ pub unsafe fn menu(app: &mut App, dc: HDC, pixels: &mut [u32], width: i32, heigh
         for (y, line) in under.chunks(w).enumerate() {
             pixels[spot(y)..][..w].copy_from_slice(line);
         }
-        Some(List { at, ground, drawn, radius: (round_by + row.left - panel.left) as f32, shown: t, glass, reach: app.px(FAR) })
+        Some(List { at, ground, drawn, radius: winrust_common::home::rounded(w as f32, h as f32, (round_by + row.left - panel.left) as f32, scale), shown: t, glass, reach: app.px(FAR) })
     }
 }
 
@@ -434,7 +441,7 @@ impl List {
             return [parts[0].0, parts[1].0, parts[2].0, 0.0];
         }
         let far = parts.iter().map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
-        let open = (255.0 - DENSE) * (APART - far).max(0.0) / APART;
+        let open = (255.0 - f32::from(winrust_common::frost::tinted(DENSE))) * (APART - far).max(0.0) / APART;
         let a = 255.0 - open;
         let m = parts.map(|(c, g)| (c - g * open / 255.0).clamp(0.0, a));
         [m[0], m[1], m[2], a]
@@ -460,7 +467,7 @@ mod tests {
         let mut px = vec![0xFF10_1010u32; 120 * 100];
         list.lay(&mut px, 120, 100);
         let at = |x: usize, y: usize| px[y * 120 + x];
-        assert_eq!(at(60, 50) >> 24, DENSE as u32);
+        assert_eq!(at(60, 50) >> 24, u32::from(DENSE));
         assert!(at(31, 31) >> 24 == 255 && at(31, 31) & 255 <= 0x10, "the corner is the window, in the shadow");
         assert!(at(60, 72) & 255 < 0x10 && at(5, 5) == 0xFF10_1010);
         // premultiplied: no channel is above the alpha

@@ -6,9 +6,24 @@ use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::{Controls::MARGINS, Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass}, WindowsAndMessaging::*};
 
 /// How much of a background colour stays over the blur, of 255.
-pub const KEPT: u32 = 138;
+const KEPT: u8 = 138;
 /// The same of a list of files: names are to be read.
-pub const LIST: u8 = 190;
+const LIST: u8 = 190;
+/// The tint of the bar from which these are meant. Darker glass there is darker here, and clearer glass clearer.
+const USUAL: f32 = 0.62;
+
+/// `kept` of 255 as the tint of the bar wants it.
+pub fn tinted(kept: u8) -> u8 {
+    by(kept, crate::home::look().map_or(USUAL, |l| l.tint))
+}
+fn by(kept: u8, tint: f32) -> u8 {
+    let more = if tint > USUAL { 1.0 - 0.95 * ((tint - USUAL) / (0.95 - USUAL)).min(1.0) } else { 1.0 + 0.35 * ((USUAL - tint) / (USUAL - 0.3)).min(1.0) };
+    (255.0 - (255.0 - f32::from(kept)) * more).round() as u8
+}
+/// How much of their background colours the bars of the file manager keep over the blur, of 255.
+pub fn bars() -> u32 { tinted(KEPT).into() }
+/// The same of a list of files.
+pub fn list() -> u8 { tinted(LIST) }
 const MARK: [u16; 12] = [b'S' as u16, b'm' as u16, b'o' as u16, b'o' as u16, b't' as u16, b'h' as u16, b'F' as u16, b'r' as u16, b'o' as u16, b's' as u16, b't' as u16, 0];
 
 /// Glass belongs to a window of its own. What lies in it, also of another process, shows that one's.
@@ -26,12 +41,7 @@ pub fn frame(h: HWND) {
     let (wanted, was) = (crate::home::look().is_some_and(|l| l.clear), on(h));
     if wanted == was || root(h) != h { return; }
     unsafe {
-        let kind: i32 = if wanted { 3 } else { 1 }; // acrylic, or none
-        let done = DwmSetWindowAttribute(h, 38, &kind as *const _ as _, 4) >= 0;
-        let empty = CreateRectRgn(0, 0, -1, -1);
-        let how = DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION, fEnable: i32::from(wanted && done), hRgnBlur: empty, fTransitionOnMaximized: 0 };
-        let glass = DwmEnableBlurBehindWindow(h, &how) >= 0 && wanted && done;
-        DeleteObject(empty as _);
+        let glass = tell(h, wanted);
         if glass { SetPropW(h, MARK.as_ptr(), 1 as _); } else { RemovePropW(h, MARK.as_ptr()); }
         if glass != was {
             let none = if glass { -2i32 } else { -1 }; // no line around it, or that of Windows
@@ -45,6 +55,24 @@ pub fn frame(h: HWND) {
         // in the half beside this folder, too
         if glass != was { RedrawWindow(h, null(), null_mut(), RDW_INVALIDATE | RDW_ALLCHILDREN); }
     }
+}
+
+/// Tells Windows whether there is to be glass behind `h`. False: there is none.
+unsafe fn tell(h: HWND, wanted: bool) -> bool {
+    unsafe {
+        let kind: i32 = if wanted { 3 } else { 1 }; // acrylic, or none
+        let done = DwmSetWindowAttribute(h, 38, &kind as *const _ as _, 4) >= 0;
+        let empty = CreateRectRgn(0, 0, -1, -1);
+        let how = DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION, fEnable: i32::from(wanted && done), hRgnBlur: empty, fTransitionOnMaximized: 0 };
+        let glass = DwmEnableBlurBehindWindow(h, &how) >= 0 && wanted && done;
+        DeleteObject(empty as _);
+        glass
+    }
+}
+/// Once more, for a window that has glass: Windows can lose it, when a window stops being a layer or the screens change, and
+/// does not say so. What lies on it would then be seen on black.
+pub fn again(h: HWND) {
+    if on(h) && root(h) == h { unsafe { tell(h, true); } }
 }
 
 /// How much of its ground a small window asking something keeps: its title bar, which Windows paints, is nothing but glass.
@@ -107,8 +135,8 @@ const KEPT_MARK: [u16; 11] = [b'S' as u16, b'm' as u16, b'o' as u16, b'o' as u16
 /// How much of its background colours `h` keeps over the blur, of 255.
 pub fn kept(h: HWND) -> u32 {
     match unsafe { GetPropW(h, KEPT_MARK.as_ptr()) } as usize {
-        0 => KEPT,
-        n => n.min(255) as u32,
+        0 => bars(),
+        n => tinted(n.min(255) as u8).into(),
     }
 }
 
@@ -184,6 +212,15 @@ mod tests {
         assert!(tint > 176 && tint < 255, "a tint lies on the glass: {tint}");
         // premultiplied: no channel is above the alpha
         for v in p { assert!([16, 8, 0].iter().all(|s| (v >> s & 255) <= v >> 24), "{v:x}"); }
+    }
+    #[test]
+    fn the_tint_makes_it_clearer_or_darker() {
+        for kept in [KEPT, LIST, 234] {
+            assert_eq!(by(kept, USUAL), kept);
+            let all: Vec<u8> = [0.3, 0.45, 0.62, 0.8, 0.95].map(|t| by(kept, t)).into();
+            assert!(all.windows(2).all(|w| w[0] < w[1]), "{all:?}");
+            assert!(all[4] >= 249 && all[0] > kept / 2, "{all:?}");
+        }
     }
     #[test]
     fn white_ground_does_not_overflow() {

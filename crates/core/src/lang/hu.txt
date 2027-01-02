@@ -762,3 +762,4 @@ One strip of glass = Egyetlen üvegcsík
 When maximised = Teljes méretű ablaknál
 Glow at the edge = Fény a szélen
 Where you touch it to bring the bar back = Ahol megérinti, hogy a sáv visszatérjen
+Restart it to get its own menu = Újraindítás a saját menüje eléréséhez

@@ -273,6 +273,37 @@ pub fn expand(s: &str) -> String {
     let n = unsafe { windows::Win32::System::Environment::ExpandEnvironmentStringsW(&HSTRING::from(s), Some(&mut b)) } as usize;
     if n == 0 || n > b.len() { s.to_string() } else { String::from_utf16_lossy(&b[..n - 1]) }
 }
+/// What a running program was started with, without its own name.
+pub fn arguments(pid: u32) -> Option<String> {
+    use windows::Wdk::System::Threading::{NtQueryInformationProcess, PROCESSINFOCLASS};
+    use windows::Win32::Foundation::UNICODE_STRING;
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    const LINE: PROCESSINFOCLASS = PROCESSINFOCLASS(60);
+    let line = unsafe {
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        // room for the longest line there can be, aligned for the head of it
+        let mut b = vec![0u64; 8200];
+        let mut n = 0;
+        let done = NtQueryInformationProcess(p, LINE, b.as_mut_ptr().cast(), 65600, &mut n);
+        let _ = windows::Win32::Foundation::CloseHandle(p);
+        done.ok().ok()?;
+        let s = &*(b.as_ptr() as *const UNICODE_STRING);
+        if s.Buffer.is_null() {
+            return None;
+        }
+        String::from_utf16_lossy(std::slice::from_raw_parts(s.Buffer.0, usize::from(s.Length) / 2))
+    };
+    Some(after_name(&line).to_string())
+}
+/// A command line without the program it begins with.
+fn after_name(line: &str) -> &str {
+    let line = line.trim_start();
+    match line.strip_prefix('"') {
+        Some(l) => l.split_once('"').map_or("", |p| p.1),
+        None => line.split_once([' ', '\t']).map_or("", |p| p.1),
+    }
+    .trim()
+}
 pub fn open(target: &str) -> bool {
     run(target, "", false)
 }
@@ -510,6 +541,12 @@ pub fn give_back() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn what_a_program_was_started_with() {
+        assert_eq!(super::after_name(r#""C:\a b\c.exe" --tray "x y""#), r#"--tray "x y""#);
+        assert_eq!((super::after_name(r"C:\c.exe -a  b"), super::after_name(r"C:\c.exe"), super::after_name(r#""C:\c.exe""#)), ("-a  b", "", ""));
+        assert!(super::arguments(std::process::id()).is_some_and(|a| std::env::args().skip(1).all(|x| a.contains(&x))));
+    }
     #[test]
     fn knows_the_language_of_windows() {
         let name = super::ui_language();

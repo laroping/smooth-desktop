@@ -30,7 +30,7 @@ pub unsafe fn paint_status(h: HWND) {
         fill(dc, g, pal().bg, 0);
         let mid = (g.left + g.right) / 2;
         fill(dc, rc(mid, g.top, mid + 1, g.bottom), pal().line, 0);
-        put(g, &[pal().bg], winrust_common::frost::KEPT);
+        put(g, &[pal().bg], winrust_common::frost::bars());
     }
     // The window paints the left margin. The list and its header paint the right one, before the scrollbar.
     let (top, bottom) = (bar_height(h) + chrome_height(cr.right), cr.bottom - sc(status_h()));
@@ -62,7 +62,7 @@ pub unsafe fn paint_status(h: HWND) {
             draw_marquee(dc, rc(nw, top, right, bottom), m);
         }
         // as much of it as of the list beside it
-        put(rc(nw, top, right, bottom), &[listbg(), pal().bg], winrust_common::frost::LIST.into());
+        put(rc(nw, top, right, bottom), &[listbg(), pal().bg], winrust_common::frost::list().into());
     }
 
     let choosing = crate::chooser::on() && !crate::split::is_half();
@@ -102,7 +102,7 @@ pub unsafe fn paint_status(h: HWND) {
         SelectObject(dc, of);
         DeleteObject(f);
     }
-    put(strip, &[pal().bg], winrust_common::frost::KEPT);
+    put(strip, &[pal().bg], winrust_common::frost::bars());
     EndPaint(h, &ps);
 }
 

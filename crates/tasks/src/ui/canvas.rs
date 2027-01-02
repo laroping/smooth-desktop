@@ -47,8 +47,13 @@ impl<'a> G<'a> {
         self.fill(R::new(x, y0, x + 1.max(self.px(1.0) / 2), y1), c)
     }
 
+    /// As round as the corners of the bar.
+    fn rounded(&self, r: R, radius: i32) -> i32 {
+        winrust_common::home::rounded(r.w() as f32, r.h() as f32, radius as f32, self.s as f32).round() as i32
+    }
+
     pub fn round(&self, r: R, radius: i32, fill: Option<Rgb>, border: Option<Rgb>) {
-        let corner = if winrust_common::style::style().square() { 0 } else { radius };
+        let corner = if winrust_common::style::style().square() { 0 } else { self.rounded(r, radius) };
         unsafe {
             let brush: HBRUSH = match fill {
                 Some(c) => CreateSolidBrush(c.c()),
@@ -170,7 +175,7 @@ impl<'a> G<'a> {
         let new = if kept.is_some_and(|k| k.len() == (w.max(0) * h.max(0)) as usize) { Vec::new() } else { self.behind(r) };
         let soft = if new.is_empty() { kept.unwrap_or_default() } else { &new };
         let done = !soft.is_empty() && self.with_behind(r, |px, _, by, fw| {
-            let radius = if winrust_common::style::style().square() { 0.0 } else { radius.min(h / 2).min(w / 2) as f32 };
+            let radius = if winrust_common::style::style().square() { 0.0 } else { self.rounded(r, radius).min(h / 2).min(w / 2) as f32 };
             let (hw, hh) = (w as f32 / 2.0, h as f32 / 2.0);
             for y in 0..h {
                 for x in 0..w {
@@ -204,7 +209,7 @@ impl<'a> G<'a> {
             input.GdiplusVersion = 1;
             GdiplusStartup(&mut token, &input, null_mut()) == 0
         });
-        let d = (radius * 2).min(r.w()).min(r.h());
+        let d = (self.rounded(r, radius) * 2).min(r.w()).min(r.h());
         if d <= 0 || winrust_common::style::style().square() || !*READY {
             return self.round(r, radius, Some(c), None);
         }

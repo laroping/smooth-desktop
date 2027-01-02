@@ -32,7 +32,8 @@ pub(crate) unsafe fn fill_rect_solid(dc: HDC, r: &RECT, c: u32) {
 pub(crate) fn across(r: RECT, rad: i32) -> i32 {
     // See-through, it has corners as soft as those of the bar: what is as high as a row becomes a pill.
     let soft = if !winrust_common::home::look().is_some_and(|l| l.clear) { 1 } else if (r.right - r.left).min(r.bottom - r.top) >= sc(26) { 3 } else { 2 };
-    if winrust_common::style::style().square() { 0 } else { rad * soft }
+    if winrust_common::style::style().square() { return 0; }
+    (winrust_common::home::rounded((r.right - r.left) as f32, (r.bottom - r.top) as f32, (rad * soft) as f32 / 2.0, SCALE.get()) * 2.0).round() as i32
 }
 
 unsafe fn fill_flat(dc: HDC, r: RECT, c: u32, rad: i32) {
@@ -322,7 +323,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     CRUMBS.set(crumbs);
 
     fill(dc, rc(0, cr.bottom - 1, cr.right, cr.bottom), pal().line, 0); // hairline under the chrome
-    if winrust_common::frost::on(hwnd) { winrust_common::frost::retouch(dc, cr, &[pal().bg, listbg()], winrust_common::frost::KEPT); }
+    if winrust_common::frost::on(hwnd) { winrust_common::frost::retouch(dc, cr, &[pal().bg, listbg()], winrust_common::frost::bars()); }
     FRAME.with(|f| f.show(wdc, &cr));
     SelectObject(dc, of);
     if BUSY.get() { winrust_common::frames::next(hwnd, 4); } else { KillTimer(hwnd, 4); }

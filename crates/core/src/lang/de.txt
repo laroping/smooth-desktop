@@ -762,3 +762,4 @@ One strip of glass = Ein Streifen aus Glas
 When maximised = Bei maximiertem Fenster
 Glow at the edge = Leuchten am Rand
 Where you touch it to bring the bar back = Wo Sie ihn berühren, um die Leiste zurückzuholen
+Restart it to get its own menu = Neu starten, um an sein eigenes Menü zu kommen

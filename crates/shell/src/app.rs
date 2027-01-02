@@ -1635,9 +1635,12 @@ impl App {
                 self.open(What::Run, None, None);
             }
             Msg::ChosenTasks(path) => self.set(move |c| c.general.tasks_exe.clone_from(&path)),
+            Msg::Denied(name) => self.say(tr("Windows did not allow it"), &name),
             Msg::Refused(id, why) => {
                 let name = self.st.app_name(&id);
                 self.say(&name, &why);
+                // It may have been uninstalled in the meantime.
+                self.apps_changed(0);
             }
             Msg::Picked(p) => self.picked(p),
         }
@@ -1716,6 +1719,9 @@ impl App {
             reduced: !sys.animations,
         };
         self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        if !self.run.trial {
+            crate::parts::share_shape(&cfg.look, false);
+        }
         smooth_compose::painter::set_corners(cfg.look.corners / 100.0);
         // Until the wallpaper has been looked at, its colour is only a guess.
         if !self.run.trial && (self.st.wallpaper.is_some() || !cfg.look.accent.is_empty()) {
@@ -2919,8 +2925,7 @@ impl App {
                 self.gfx.shared.set_family(&now.look.font);
             }
             // The windows of the parts read the settings themselves, so these have to be written first.
-            let square = |c: &Config| crate::parts::square(&c.look);
-            if was.look.theme != now.look.theme || square(&was) != square(&now) || was.look.old_files != now.look.old_files || was.general.language != now.general.language {
+            if was.look.theme != now.look.theme || was.look.old_files != now.look.old_files || (was.look.glass == Glass::Solid) != (now.look.glass == Glass::Solid) || was.general.language != now.general.language {
                 self.save();
                 crate::parts::restyle();
             }
@@ -3008,6 +3013,9 @@ impl App {
         let mut ok = true;
         if u.config {
             ok &= st.cfg.save(&file("config.toml")).is_ok();
+        }
+        if u.config && ok {
+            crate::parts::share_shape(&st.cfg.look, true);
         }
         if u.todos {
             ok &= store::save(&file("todos.json"), &st.todos).is_ok();

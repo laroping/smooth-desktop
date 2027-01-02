@@ -23,7 +23,7 @@ unsafe fn see_through(h: HWND) {
     for l in lists.iter().filter(|l| !l.is_null()) { winrust_common::caption::give_edges(SendMessageW(*l, LVM_GETHEADER, 0, 0) as HWND); }
     for l in lists.into_iter().chain([crate::details::window()]).filter(|l| !l.is_null()) {
         let new = glass && GetWindowLongW(l, GWL_EXSTYLE) as u32 & WS_EX_LAYERED == 0;
-        frost::sheer(l, glass, if crate::details::covered() { 0 } else { frost::LIST }, None);
+        frost::sheer(l, glass, if crate::details::covered() { 0 } else { frost::list() }, None);
         if new { super::list_proc::ground(l); }
     }
 }
