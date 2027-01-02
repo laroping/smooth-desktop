@@ -17,7 +17,10 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 type Done = windows::core::Result<()>;
 
-/// Where the entry was before there was a task, and still is where tasks are not allowed.
+/// What the entry in the list of Windows starts us with: the task may have been faster.
+pub const STARTUP: &str = "--startup";
+/// Where the second entry is, which Windows shows among the startup apps. The task is faster, but not allowed everywhere, and some
+/// programs that guard the computer take it away.
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// Task Manager's switch for it.
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
@@ -69,8 +72,28 @@ pub fn set_autostart(on: bool) -> Done {
     if on {
         start_with_windows(&exe().to_string_lossy())
     } else {
+        util::reg_delete(HKEY_CURRENT_USER, OURS, WISH);
         unlist();
         task::remove(APP)
+    }
+}
+/// That it was wanted is kept in a place of its own: so an entry that somebody else has taken away is known to be missing.
+const OURS: &str = r"Software\Smooth Desktop";
+const WISH: &str = "StartWithWindows";
+/// What to do when we start, by what is there: the wish, the task, the entry, and if that was switched off in Windows.
+#[derive(Debug, PartialEq)]
+enum Mend {
+    Nothing,
+    Write,
+    End,
+}
+fn mend(wish: bool, task: bool, entry: bool, off: bool) -> Mend {
+    match (wish || task || entry, off) {
+        (false, _) => Mend::Nothing,
+        // Whoever switches it off in the Task Manager means all of it.
+        (true, true) => Mend::End,
+        _ if wish && task && entry => Mend::Nothing,
+        _ => Mend::Write,
     }
 }
 /// The same with the rights of an administrator, after a question of Windows. A task that was made with them, as when
@@ -84,21 +107,31 @@ fn unlist() {
     util::reg_delete(HKEY_CURRENT_USER, APPROVED, APP);
     util::reg_delete(HKEY_CURRENT_USER, RUN, APP);
 }
+/// In both places: one of them is enough.
 pub fn start_with_windows(path: &str) -> Done {
-    if task::add(APP, path).is_ok() {
-        unlist();
-        return Ok(());
-    }
+    let task = task::add(APP, path);
     util::reg_delete(HKEY_CURRENT_USER, APPROVED, APP);
-    util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{path}\""))
+    let entry = util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{path}\" {STARTUP}"));
+    let _ = util::reg_set_u32(HKEY_CURRENT_USER, OURS, WISH, 1);
+    task.or(entry)
 }
-/// An entry from before becomes a task, for the same file.
-pub fn hurry_autostart() {
-    if !listed() {
-        return;
-    }
-    if let Some(line) = util::reg_text(HKEY_CURRENT_USER, RUN, APP) {
-        let _ = start_with_windows(line.trim().trim_matches('"'));
+/// The file that an entry starts.
+fn started(line: &str) -> Option<&str> {
+    let l = line.trim();
+    l.strip_prefix('"').map_or(Some(l), |r| r.split('"').next()).filter(|p| !p.is_empty())
+}
+/// What is missing of it is put back.
+pub fn mend_autostart() {
+    let entry = util::reg_text(HKEY_CURRENT_USER, RUN, APP);
+    let (wish, off) = (util::reg_u32(HKEY_CURRENT_USER, OURS, WISH) == Some(1), entry.is_some() && !listed());
+    match mend(wish, task::on(APP), entry.as_deref().is_some_and(|l| l.contains(STARTUP)), off) {
+        Mend::Nothing => {}
+        Mend::End => drop(set_autostart(false)),
+        // For the same file, if that is still there.
+        Mend::Write => {
+            let file = entry.as_deref().and_then(started).filter(|p| Path::new(p).is_file()).map_or_else(|| exe().to_string_lossy().into_owned(), str::to_string);
+            let _ = start_with_windows(&file);
+        }
     }
 }
 
@@ -296,5 +329,26 @@ pub fn failed(e: &Error) {
     }
     unsafe {
         MessageBoxW(None, &HSTRING::from(e.message()), w!("Smooth Desktop"), MB_OK | MB_ICONERROR);
+    }
+}
+
+#[cfg(test)]
+mod startup {
+    use super::*;
+    #[test]
+    fn what_was_taken_away_comes_back_and_what_was_switched_off_does_not() {
+        // wish, task, entry, switched off in the Task Manager
+        assert_eq!(mend(true, false, false, false), Mend::Write, "both are gone");
+        assert_eq!(mend(true, false, true, false), Mend::Write, "the task is gone");
+        assert_eq!(mend(false, true, false, false), Mend::Write, "from a version before this one");
+        assert_eq!(mend(true, true, true, false), Mend::Nothing);
+        assert_eq!(mend(true, true, true, true), Mend::End);
+        assert_eq!(mend(false, false, false, false), Mend::Nothing, "never wanted");
+    }
+    #[test]
+    fn the_file_of_an_entry() {
+        assert_eq!(started(r#""C:\a b\smooth-desktop.exe" --startup"#), Some(r"C:\a b\smooth-desktop.exe"));
+        assert_eq!(started(r"C:\a b\smooth-desktop.exe"), Some(r"C:\a b\smooth-desktop.exe"));
+        assert_eq!(started("  "), None);
     }
 }

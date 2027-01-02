@@ -86,7 +86,8 @@ fn host(names: &WindowsLooks) -> Option<crate::home::Look> {
 }
 
 /// The colours of its windows, in the order of `Pal`: ground, line, hover, active, accent, text, dim. Mostly only the accent is
-/// its own. See-through windows take the palette of the bar, laid over its opaque ground, so that they have the same tint.
+/// its own. See-through windows take the palette of the bar, laid over its opaque ground, but the one it would have for ice: glass has
+/// no colour, only what is behind it. The accent stays with the signs.
 fn host_colors(dark: bool, l: crate::home::Look) -> [u32; 7] {
     if !l.clear {
         let mut colors = [u32::MAX; 7];
@@ -94,13 +95,14 @@ fn host_colors(dark: bool, l: crate::home::Look) -> [u32; 7] {
         return colors;
     }
     let [r, g, b, _] = l.accent.to_le_bytes().map(u32::from);
-    let p = Palette::new(dark, hex(r << 16 | g << 8 | b), l.tint);
+    const ICE: u32 = 0x86_90_9C;
+    let (p, own) = (Palette::new(dark, hex(ICE), l.tint), Palette::new(dark, hex(r << 16 | g << 8 | b), l.tint));
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     let flat = |c: Color| rgb(byte(c.r), byte(c.g), byte(c.b));
     let bg = flat(p.solid);
     let over = |c: Color| mix(bg, flat(c), c.a);
-    let accent = flat(p.accent);
-    let active = mix(over(if dark { p.raised } else { p.well }), accent, if dark { 0.42 } else { 0.22 });
+    let accent = flat(own.accent);
+    let active = mix(over(if dark { p.raised } else { p.well }), flat(p.text), if dark { 0.10 } else { 0.06 });
     [bg, over(p.line), over(p.track), active, accent, flat(p.text), over(p.dim)]
 }
 
@@ -171,12 +173,13 @@ mod tests {
 
     #[test]
     fn only_see_through_windows_take_the_tint_of_the_bar() {
-        let mut l = crate::home::Look { light: false, accent: rgb(160, 130, 240), lang: crate::Lang::En, clear: false, glass: true, tint: 0.62, corners: 1.0, typing_filters: false, flies: false, notepad: false };
+        let mut l = crate::home::Look { notepad: false, terminal: false, blur: 1, cover: 0.5, gloss: 0.5, light: false, accent: rgb(160, 130, 240), lang: crate::Lang::En, clear: false, glass: true, tint: 0.62, corners: 1.0, typing_filters: false, flies: false };
         assert_eq!(host_colors(true, l).map(|c| c == u32::MAX), [true, true, true, true, false, true, true]);
         l.clear = true;
         for dark in [true, false] {
             let [bg, _, hover, active, _, text, _] = host_colors(dark, l);
-            assert!((bg >> 16 & 255) > (bg >> 8 & 255), "bluer than green, not grey");
+            assert!((bg >> 16 & 255) > (bg >> 8 & 255), "cool as ice");
+            assert_eq!(host_colors(dark, crate::home::Look { accent: rgb(240, 90, 40), ..l })[0], bg, "whatever the accent is");
             assert!(bg != hover && hover != active && bg != text);
         }
     }

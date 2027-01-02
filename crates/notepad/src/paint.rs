@@ -280,13 +280,47 @@ pub unsafe fn title(app: &mut App, dc: HDC) {
         }
     }
 }
-/// The tile with lines that the bar shows for it.
+/// The picture that the bar shows for it, or a tile with lines if there is none.
 unsafe fn icon(dc: HDC, r: RECT) {
-    let side = (r.right - r.left) as f32;
+    thread_local!(static KEPT: std::cell::RefCell<(i32, Option<(i32, i32, Vec<u8>)>)> = const { std::cell::RefCell::new((0, None)) });
+    let side = r.right - r.left;
+    let drawn = KEPT.with_borrow_mut(|k| {
+        if k.0 != side {
+            *k = (side, crate::ICON.get().and_then(|f| f(side)));
+        }
+        k.1.as_ref().is_some_and(|(w, h, bgra)| unsafe { picture(dc, r, *w, *h, bgra) })
+    });
+    if drawn {
+        return;
+    }
+    let side = side as f32;
     unsafe {
         round(dc, r, if style().light() { 0x0048_3A3A } else { 0x0052_4444 }, (side * 0.26).round() as i32);
         let (x, y) = (side * 0.22, side * 0.17);
         strokes(dc, r, 1.0, &[[(-x, -y), (x, -y)], [(-x, 0.0), (x, 0.0)], [(-x, y), (side * 0.03, y)]], 0x00FF_F4F4);
+    }
+}
+
+unsafe fn picture(dc: HDC, r: RECT, w: i32, h: i32, bgra: &[u8]) -> bool {
+    if w <= 0 || h <= 0 || bgra.len() < (w * h * 4) as usize {
+        return false;
+    }
+    unsafe {
+        let mut info: BITMAPINFO = std::mem::zeroed();
+        info.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
+        let mut bits = std::ptr::null_mut();
+        let (mem, bmp) = (CreateCompatibleDC(dc), CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0));
+        let ok = !bmp.is_null() && !bits.is_null();
+        if ok {
+            std::ptr::copy_nonoverlapping(bgra.as_ptr(), bits as *mut u8, (w * h * 4) as usize);
+            let old = SelectObject(mem, bmp as HGDIOBJ);
+            SetStretchBltMode(dc, HALFTONE);
+            GdiAlphaBlend(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, mem, 0, 0, w, h, BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 });
+            SelectObject(mem, old);
+        }
+        DeleteObject(bmp as HGDIOBJ);
+        DeleteDC(mem);
+        ok
     }
 }
 

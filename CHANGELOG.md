@@ -9,7 +9,11 @@
 - Hide apps from Start with a right click. Search still finds them, and Settings, Start and search lists them, to bring them back (#110). What is hidden from the bar is listed the same way.
 - Saving a file opens our file manager, too, and not only opening one: the window every program shows for "Save as" has a field for the name, the kinds of files, and asks before it replaces something. Hold Shift to get the one of Windows.
 - Search finds files and folders on every disk of the PC by their names, and no longer only what is under your own folder. The lists are read in the background, after everything else that needs the disk.
-- On the glass the tab in front, the place you are in and what you point at are tiles of ice, with a white gloss along their edge. Files that are selected look as before.
+- The glass of the windows is smooth and clear now, with no grain, no grey and no accent in it. Settings, Appearance has its blur (off, smooth or frosted), how much the list of files covers it, and how strong the gloss is.
+- On it the tab in front and the place you are in are tiles of ice, with a white gloss along their edge. Files that are selected look as before.
+- Start with Windows holds: besides its task it has an entry among the startup apps of Windows now, and what another program takes away of that comes back the next time Smooth Desktop runs. Switched off in the Task Manager it stays off.
+- Smooth Notepad: text files in tabs, laid out like the Notepad of Windows, on glass. With finding and replacing, buttons for Markdown, every usual encoding and line ending, and files of many megabytes. It can take the place of the one of Windows, in Start, the bar, Win+R and folders. Off until you switch it on, and on in Permanent mode (Settings, General).
+- Our terminal can take the place of the ones of Windows: from Start, the bar, the search, Win+R, the menu of the Start button and folders. On in Permanent mode (Settings, General; #112).
 - The home panel fits on low screens: its list is shorter there, and the field at the bottom is no longer cut off (#116).
 - There is a space behind the `>` of the Command Prompt in Smooth Terminal (#111).
 - The tint and the round corners you choose for the bar (Settings, Appearance) are those of the file manager and the terminal, too, and the corners also those of the task manager. The windows themselves keep their corners.

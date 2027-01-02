@@ -137,7 +137,9 @@ pub(crate) unsafe fn spot(dc: HDC, cx: i32, cy: i32, c: u32) {
     fill(dc, rc(cx - sc(4), cy - sc(4), cx + sc(4), cy + sc(4)), c, sc(8));
 }
 
+/// Round enough for a tab to be a pill on glass, as long as the corners of the settings are. Elsewhere it stays as it was.
 pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
+    let pill_r = sc(if winrust_common::ice::on() { 14 } else { 8 });
     let mut ps: PAINTSTRUCT = std::mem::zeroed();
     let wdc = BeginPaint(hwnd, &mut ps);
     let mut cr: RECT = std::mem::zeroed();
@@ -163,7 +165,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     if MOVES.with_borrow(|m| m.on) { BUSY.set(true); }
     for (r, much, name) in &gone {
         let base = mix(pal().bg, pal().hover, *much);
-        fill(dc, *r, base, sc(8));
+        fill(dc, *r, base, pill_r);
         clipped(dc, *r, || text(dc, name, rc(r.left + sc(14), r.top, r.left + sc(220), r.bottom), mix(base, pal().dim, *much), DT_LEFT));
     }
     for (i, (t, whole)) in shown.iter().zip(&l.tabs).enumerate() {
@@ -174,8 +176,8 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
         let base = mix(mix(mix(pal().bg, pal().hover, th), lit(), ta), pal().accent, 0.35 * p);
         let (picked, pulled) = drag.map_or((false, false), |d| (d.from == i, d.from == i && d.outside && (l.tabs.len() > 1 || !d.target.is_null())));
         // the dragged tab is dimmed in its old place (or lit while it is being pulled out into a new window)
-        fill(dc, *t, if pulled { mix(base, pal().accent, 0.45) } else if picked { mix(base, pal().bg, 0.55) } else { base }, sc(8));
-        ice(dc, *t, sc(8), ta.max(FAINT * th) * if picked { 0.4 } else { 1.0 });
+        fill(dc, *t, if pulled { mix(base, pal().accent, 0.45) } else if picked { mix(base, pal().bg, 0.55) } else { base }, pill_r);
+        ice(dc, *t, pill_r, ta.max(FAINT * th) * if picked { 0.4 } else { 1.0 });
         SelectObject(dc, f_txt);
         // what is in it keeps its size while the tab opens
         let whole = rc(t.left, t.top, t.left + whole.right - whole.left, t.bottom);
@@ -225,7 +227,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
         // of ice it is always there, and round
         if winrust_common::ice::on() {
             fill(dc, r, mix(pal().bg, pal().hover, 0.55 + 0.45 * lit), sc(20));
-            ice(dc, r, sc(20), 0.7 + 0.3 * lit);
+            ice(dc, r, sc(20), 0.5 + 0.2 * lit);
         } else if lit > 0.01 { fill(dc, r, mix(pal().bg, pal().hover, lit), sc(6)); }
         text(dc, "\u{E710}", r, pal().dim, DT_CENTER);
     }
@@ -273,7 +275,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     let f = hv(2000, focused);
     fill(dc, l.pill, mix(pill(), pal().accent, f), sc(10)); // the corners of a row in the pane
     fill(dc, rc(l.pill.left + 1, l.pill.top + 1, l.pill.right - 1, l.pill.bottom - 1), pill(), sc(9));
-    ice(dc, l.pill, sc(10), FAINT * 0.6);
+    ice(dc, l.pill, sc(10), 0.2);
     SelectObject(dc, f_glyph);
     let searching = SEARCHING.with_borrow(|s| s.clone());
     text(dc, if recent() && !asking() { "\u{E823}" } else if searching.is_some() || asking() { "\u{E721}" } else { "\u{E838}" }, rc(l.pill.left + sc(10), l.pill.top, l.pill.left + sc(38), l.pill.bottom), mix(pal().dim, pal().accent, f), DT_CENTER);

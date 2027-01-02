@@ -2,7 +2,7 @@
 //! its window is open: closed they cost nothing, and what happens to them does not happen to the bar.
 //! What Windows is told about them holds only while we run, so without us Explorer and its Task Manager are simply back.
 use smooth_core::color::Color;
-use smooth_core::config::{Config, Theme};
+use smooth_core::config::{Blur, Config, Theme};
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
 use smooth_platform::apps::{self, App};
@@ -68,8 +68,8 @@ pub fn icon(id: &str, px: i32) -> Option<Pixels> {
         return Some(tile(px, &[((0.27, 0.33), (0.44, 0.5)), ((0.44, 0.5), (0.27, 0.67)), ((0.53, 0.68), (0.73, 0.68))]));
     }
     if id == IDS[3] {
-        // lines of text
-        return Some(tile(px, &[((0.28, 0.33), (0.72, 0.33)), ((0.28, 0.5), (0.72, 0.5)), ((0.28, 0.67), (0.53, 0.67))]));
+        // the one people know, or lines of text where there is none
+        return ["Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", r"C:\Windows\System32\notepad.exe"].iter().find_map(|a| apps::icon(a, px)).or_else(|| Some(tile(px, &[((0.28, 0.33), (0.72, 0.33)), ((0.28, 0.5), (0.72, 0.5)), ((0.28, 0.67), (0.53, 0.67))])));
     }
     let light = u8::from(look().light) as i32;
     apps::resource_icon(&std::env::current_exe().ok()?.to_string_lossy(), if id == IDS[0] { 120 } else { 220 } + light, px)
@@ -152,7 +152,7 @@ pub fn be(part: &'static str) {
     if part == TERMINAL {
         smooth_terminal::run();
     } else if part == NOTEPAD {
-        smooth_notepad::run(launch::args().skip(1).map(Into::into).collect(), || smooth_core::i18n::resolve(&Config::load(&util::data_dir().join("config.toml")).general.language, util::system_look().language));
+        smooth_notepad::run(launch::args().skip(1).map(Into::into).collect(), || smooth_core::i18n::resolve(&Config::load(&util::data_dir().join("config.toml")).general.language, util::system_look().language), |px| icon(IDS[3], px).map(|p| (p.w as i32, p.h as i32, p.bgra)));
     } else if part == FILES {
         rust_explorer::run();
     } else {
@@ -178,10 +178,14 @@ fn look() -> home::Look {
         clear: !cfg.look.old_files && sys.transparency && cfg.look.glass != smooth_core::config::Glass::Solid,
         glass: sys.transparency && cfg.look.glass != smooth_core::config::Glass::Solid,
         tint: cfg.look.tint,
+        blur: match cfg.look.blur { Blur::Clear => 0, Blur::Smooth => 1, Blur::Frosted => 2 },
+        cover: cfg.look.cover,
+        gloss: cfg.look.gloss,
         corners: cfg.look.corners / 100.0,
         typing_filters: cfg.general.typing_filters,
         flies: cfg.look.genie,
-        notepad: cfg.general.notepad,
+        terminal: crate::swap::wanted(&cfg.general, shell::there()),
+        notepad: cfg.general.notepad || crate::swap::notepad_wanted(&cfg.general, shell::there()),
         lang: Lang::parse(smooth_core::i18n::resolve(&cfg.general.language, sys.language)),
     }
 }
@@ -200,7 +204,7 @@ pub fn share_accent(c: Color) {
 pub fn share_shape(look: &smooth_core::config::Look, written: bool) {
     use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
     static SAID: AtomicU32 = AtomicU32::new(0);
-    let now = look.tint.to_bits() ^ (look.corners as u32).rotate_left(1) | 1;
+    let now = [look.corners.to_bits(), look.cover.to_bits(), look.gloss.to_bits(), look.blur as u32].into_iter().fold(look.tint.to_bits(), |a, b| a.rotate_left(7).wrapping_mul(31) ^ b) | 1;
     if !written {
         // as it was when the program started
         let _ = SAID.compare_exchange(0, now, Relaxed, Relaxed);
@@ -273,7 +277,7 @@ fn give(key: &str) {
     }
 }
 
-fn start(args: &str) -> bool {
+pub fn start(args: &str) -> bool {
     std::env::current_exe().is_ok_and(|exe| util::run(&exe.to_string_lossy(), args, false))
 }
 pub fn open(files: bool, own: bool) {

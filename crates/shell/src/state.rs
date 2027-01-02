@@ -142,6 +142,8 @@ pub enum Slide {
     Seek,
     Tint,
     Corners,
+    Cover,
+    Gloss,
     IconSize,
     BarHeight,
     WorkAreaGap,
@@ -584,7 +586,10 @@ impl Permanent {
 impl State {
     /// The settings as they count: without Explorer there is nobody else for its work.
     pub fn general(&self) -> smooth_core::config::General {
-        let g = self.cfg.general.clone();
+        let mut g = self.cfg.general.clone();
+        // What takes the place of another one is there itself, with its keys.
+        g.terminal |= crate::swap::wanted(&g, self.permanent.active);
+        g.notepad |= crate::swap::notepad_wanted(&g, self.permanent.active);
         if self.permanent.active { smooth_core::config::General { replace_taskbar: true, own_files: true, own_tasks: true, own_desktop: false, ..g } } else { g }
     }
     /// What to call the user: the name from the settings, else the one Windows knows.

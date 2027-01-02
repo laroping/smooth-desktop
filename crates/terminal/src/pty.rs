@@ -30,7 +30,8 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 impl Pty {
-    pub fn spawn(command: &str, cols: u16, rows: u16, window: HWND, id: usize) -> io::Result<Pty> {
+    /// `dir`: the folder it starts in, or the one of the user.
+    pub fn spawn(command: &str, dir: Option<&str>, cols: u16, rows: u16, window: HWND, id: usize) -> io::Result<Pty> {
         unsafe {
             let (mut in_read, mut in_write, mut out_read, mut out_write): (HANDLE, HANDLE, HANDLE, HANDLE) = (null_mut(), null_mut(), null_mut(), null_mut());
             if CreatePipe(&mut in_read, &mut in_write, null(), 0) == 0 {
@@ -63,7 +64,7 @@ impl Pty {
             startup.lpAttributeList = attributes;
             let mut info: PROCESS_INFORMATION = std::mem::zeroed();
             let mut line = wide(command);
-            let home = std::env::var("USERPROFILE").ok().map(|h| wide(&h));
+            let home = dir.map(str::to_string).or_else(|| std::env::var("USERPROFILE").ok()).map(|h| wide(&h));
             let started = InitializeProcThreadAttributeList(attributes, 1, 0, &mut size) != 0
                 && UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE as usize, console as *const _, size_of::<HPCON>(), null_mut(), null()) != 0
                 && CreateProcessW(null(), line.as_mut_ptr(), null(), null(), 0, EXTENDED_STARTUPINFO_PRESENT, null(), home.as_ref().map_or(null(), |h| h.as_ptr()), &startup.StartupInfo, &mut info) != 0;

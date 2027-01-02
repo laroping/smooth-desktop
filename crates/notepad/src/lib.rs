@@ -151,6 +151,9 @@ impl Page {
     }
 }
 
+type Picture = fn(i32) -> Option<(i32, i32, Vec<u8>)>;
+pub(crate) static ICON: std::sync::OnceLock<Picture> = std::sync::OnceLock::new();
+
 pub(crate) struct App {
     window: HWND,
     pages: tabs::Tabs<Page>,
@@ -929,8 +932,10 @@ unsafe fn look_soon(h: HWND) {
 }
 
 /// The notepad until its window is closed, with these files. `lang` says which language the bar speaks now.
-pub fn run(files: Vec<PathBuf>, lang: fn() -> &'static str) {
+/// `icon`: its picture in this size, as width, height and premultiplied BGRA.
+pub fn run(files: Vec<PathBuf>, lang: fn() -> &'static str, icon: Picture) {
     let _ = LANGUAGE.set(lang);
+    let _ = ICON.set(icon);
     smooth_core::i18n::set_language(language());
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);

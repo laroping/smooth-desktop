@@ -161,10 +161,10 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             ]);
             v.extend(crate::tools::TOOLS[..crate::tools::IN_MENU].iter().map(|t| i(t.glyph, tr(t.name), Act::Run(t.line.into(), false))));
             v.extend([None, i(g::FOLDER, tr("Files"), Act::Files), i(g::SPEED, tr("Task Manager"), Act::Tasks)]);
-            if st.cfg.general.terminal {
+            if st.general().terminal {
                 v.push(i(g::PROMPT, crate::parts::TERMINAL_NAME, Act::Terminal));
             }
-            if st.cfg.general.notepad {
+            if st.general().notepad {
                 v.push(i(g::NOTE, crate::parts::NOTEPAD_NAME, Act::Notepad));
             }
             if !st.permanent.active {

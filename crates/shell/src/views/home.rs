@@ -576,7 +576,8 @@ mod fits {
     fn all_of_it_is_on_a_low_screen() {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
-        st.track = Some(Default::default());
+        let track = smooth_platform::media::Track { app: String::new(), title: String::new(), artist: String::new(), cover: None, playing: true, position: 0.0, duration: 1.0, at: std::time::Instant::now(), can_next: false, can_prev: false, can_seek: false, sources: 1 };
+        st.track = Some(track);
         let of = |st: &State, h: f32| fit(st, h);
         let large = of(&st, 1056.0);
         assert_eq!((large.list, large.media, large.timer, large.plans), (LIST, true, true, 1));
