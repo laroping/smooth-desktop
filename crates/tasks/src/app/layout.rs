@@ -392,7 +392,9 @@ impl App {
         }
         if self.search_cue.get() != lay.search_cue {
             self.search_cue.set(lay.search_cue);
-            self.search.set_placeholder_text(Some(lay.search_cue));
+            if let Some(h) = self.search.handle.hwnd() {
+                super::search_edit::hint(h, lay.search_cue);
+            }
         }
     }
 

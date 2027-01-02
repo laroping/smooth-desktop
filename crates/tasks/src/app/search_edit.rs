@@ -81,8 +81,14 @@ pub(crate) fn new_search_edit(parent: HWND, cue: &str, font: Option<HFONT>) -> n
     } else {
         edit.set_font(nwg::Font::global_default().as_ref());
     }
-    edit.set_placeholder_text(Some(cue));
+    hint(hwnd, cue);
     edit
+}
+/// What is to be typed here, as long as nothing is. It stays when the field has the keyboard: it would come and go with every look at
+/// another window.
+pub(crate) fn hint(edit: HWND, cue: &str) {
+    const EM_SETCUEBANNER: u32 = 0x1501;
+    unsafe { SendMessageW(edit, EM_SETCUEBANNER, 1, wide(cue).as_ptr() as isize) };
 }
 
 #[cfg(test)]
