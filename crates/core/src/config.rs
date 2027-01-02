@@ -324,6 +324,8 @@ pub struct Look {
     pub corners: f32,
     /// The glass of the file manager and the other windows.
     pub blur: Blur,
+    /// How strong the smooth one is, 0 to 1. In the middle it is the one of Windows.
+    pub blur_strength: f32,
     /// How much the list of files covers the glass, 0 to 1. In the middle it is as it was meant.
     pub cover: f32,
     /// How strong the gloss along the edges of its tiles is, 0 to 1, with the usual one in the middle.
@@ -724,6 +726,7 @@ impl Default for Look {
             glass: Glass::Live,
             corners: 100.0,
             blur: Blur::Smooth,
+            blur_strength: 0.5,
             cover: 0.5,
             gloss: 0.5,
             frost: 0.0,
@@ -963,7 +966,7 @@ impl Config {
             pins.adopt(&std::mem::take(&mut self.bar.start_folders));
             pins.repair();
         }
-        for v in [&mut self.look.cover, &mut self.look.gloss, &mut self.look.island_gloss] {
+        for v in [&mut self.look.cover, &mut self.look.blur_strength, &mut self.look.gloss, &mut self.look.island_gloss] {
             *v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.5 };
         }
         for v in [&mut self.look.frost, &mut self.look.island_frost] {

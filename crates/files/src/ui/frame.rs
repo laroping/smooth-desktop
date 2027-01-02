@@ -59,7 +59,7 @@ pub fn show_painted(h: HWND, show: impl FnOnce()) {
             DwmFlush();
             SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA);
         }
-        if fades { fade_in(h); }
+        if fades { fade_in(h); } else if winrust_common::frost::on(h) { winrust_common::depth::soon(h); }
     }
 }
 

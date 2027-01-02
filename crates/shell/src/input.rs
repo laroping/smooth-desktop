@@ -811,11 +811,7 @@ impl App {
             Slide::Gloss => self.set(|c| c.look.gloss = (v * 20.0).round() / 20.0),
             Slide::Frost => self.set(|c| c.look.frost = (v * 20.0).round() / 20.0),
             Slide::WindowTint => self.set(|c| c.look.window_tint = 0.3 + 0.65 * (v * 20.0).round() / 20.0),
-            Slide::Blur => {
-                use smooth_core::config::Blur;
-                let to = [Blur::Clear, Blur::Smooth, Blur::Frosted][((v * 2.0).round() as usize).min(2)];
-                self.set(|c| c.look.blur = to)
-            }
+            Slide::Strength => self.set(|c| c.look.blur_strength = (v * 20.0).round() / 20.0),
             Slide::IslandGloss => self.set(|c| c.look.island_gloss = (v * 20.0).round() / 20.0),
             Slide::IslandFrost => self.set(|c| c.look.island_frost = (v * 20.0).round() / 20.0),
             Slide::Corners => self.set(|c| c.look.corners = (v * 20.0).round() * 5.0),

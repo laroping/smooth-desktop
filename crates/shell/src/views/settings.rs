@@ -380,16 +380,12 @@ macro_rules! picks {
 
 /// A slider with what it says beside it.
 fn percent(l: &mut List, name: &str, sub: &str, v: f32, slide: Slide) {
-    valued(l, name, sub, v, &super::bar::percent(v), slide);
-}
-fn valued(l: &mut List, name: &str, sub: &str, v: f32, said: &str, slide: Slide) {
-    // as wide for all of them as the widest needs, so that the sliders stand in line
-    let wide = [tr("Off"), tr("Smooth"), tr("Frosted")].iter().map(|s| l.ui.p.measure(s, 12.5, 400)).fold(36.0, f32::max) + 12.0;
+    let wide = 48.0;
     if let Some(mut q) = l.row(name, sub, 182.0 + wide) {
         let value = q.cut_right(wide);
         let r = rect(q.right() - 172.0, q.cy() - 15.0, 172.0, 30.0);
         l.ui.slider(r, v, None, name, slide);
-        l.ui.right(said, value, 12.5, 400, l.ui.c.text);
+        l.ui.right(&super::bar::percent(v), value, 12.5, 400, l.ui.c.text);
     }
 }
 pub fn island_name(i: Island) -> &'static str {
@@ -551,17 +547,18 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Glass"), tr("File manager, terminal, notepad, task manager and the Run window"), !cfg.look.old_files, |c| c.look.old_files ^= true);
             if st.look.transparency && !cfg.look.old_files {
                 percent(l, tr("Tint"), "", (cfg.look.window_tint - 0.3) / 0.65, Slide::WindowTint);
-                // Windows knows these three, and nothing between them.
-                let (at, name) = match cfg.look.blur { Blur::Clear => (0.0, tr("Off")), Blur::Smooth => (0.5, tr("Smooth")), Blur::Frosted => (1.0, tr("Frosted")) };
-                valued(l, tr("Blur"), "", at, name, Slide::Blur);
+                l.pick(tr("Blur"), "", picks!(cfg.look.blur, look.blur; tr("Off") => Blur::Clear, tr("Smooth") => Blur::Smooth, tr("Frosted") => Blur::Frosted));
+                if cfg.look.blur == Blur::Smooth {
+                    percent(l, tr("Strength of the blur"), tr("In the middle it is the one of Windows"), cfg.look.blur_strength, Slide::Strength);
+                }
                 percent(l, tr("Cover of files and text"), tr("Less lets more of what is behind the windows through"), cfg.look.cover, Slide::Cover);
                 percent(l, tr("Frost"), tr("More makes it whiter, like a window on a cold day"), cfg.look.frost, Slide::Frost);
                 l.toggle(tr("Tiles of ice"), tr("Tabs, buttons and what you point at, in all of these windows"), cfg.look.tiles, |c| c.look.tiles ^= true);
                 if cfg.look.tiles {
                     percent(l, tr("Gloss"), tr("The light along the edges of tabs and buttons"), cfg.look.gloss, Slide::Gloss);
                 }
-                if (cfg.look.window_tint, cfg.look.blur, cfg.look.cover, cfg.look.gloss, cfg.look.frost) != (d.window_tint, d.blur, d.cover, d.gloss, d.frost) {
-                    l.button(tr("Glass as it was"), "", tr("Restore"), Act::Set(Rc::new(move |c| (c.look.window_tint, c.look.blur, c.look.cover, c.look.gloss, c.look.frost) = (d.window_tint, d.blur, d.cover, d.gloss, d.frost))));
+                if (cfg.look.window_tint, cfg.look.blur, cfg.look.blur_strength, cfg.look.cover, cfg.look.gloss, cfg.look.frost) != (d.window_tint, d.blur, d.blur_strength, d.cover, d.gloss, d.frost) {
+                    l.button(tr("Glass as it was"), "", tr("Restore"), Act::Set(Rc::new(move |c| (c.look.window_tint, c.look.blur, c.look.blur_strength, c.look.cover, c.look.gloss, c.look.frost) = (d.window_tint, d.blur, d.blur_strength, d.cover, d.gloss, d.frost))));
                 }
             }
             l.section(tr("Colour and text"));

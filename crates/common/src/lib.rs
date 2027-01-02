@@ -48,6 +48,7 @@ pub mod frames;
 pub mod glyph;
 pub mod hdr;
 pub mod frost;
+pub mod depth;
 pub mod home;
 pub mod motion;
 pub mod msg;

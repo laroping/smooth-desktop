@@ -22,7 +22,7 @@
 - What you choose for the glass is seen in the open windows at once, while the slider moves.
 - A split view comes in from the right, and goes the same way.
 - All of these windows open where they were and as large as the last time: the terminal, the Notepad, the Recycle Bin and the window for choosing a file, too.
-- Settings, Appearance has the glass in two parts now: one for the islands and panels, and one for the windows, each with its own tint, gloss and frost, which makes the glass whiter. The windows are of glass whatever the background of the bar is, and if Windows has its transparency effects switched off, it says so there.
+- Settings, Appearance has the glass in two parts now: one for the islands and panels, and one for the windows, each with its own tint, gloss and frost, which makes the glass whiter. The blur of the windows has a strength, too, from hardly any to much more than the one of Windows. The windows are of glass whatever the background of the bar is, and if Windows has its transparency effects switched off, it says so there.
 - A tab that is dragged, the hint beside it and the half it will open in are of glass, too.
 - Menus, questions such as "Delete this file?" and the buttons in all of these windows are of the same glass and ice. Settings, Appearance switches the tiles off. Whoever had chosen the old file manager sees the new look once, and can go back.
 - What you type on glass has clean letters, and the caret glides in the Notepad, too.

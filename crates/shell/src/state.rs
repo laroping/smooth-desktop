@@ -146,7 +146,7 @@ pub enum Slide {
     Gloss,
     Frost,
     WindowTint,
-    Blur,
+    Strength,
     IslandGloss,
     IslandFrost,
     IconSize,

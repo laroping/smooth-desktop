@@ -2995,7 +2995,7 @@ impl App {
                 self.save();
                 crate::parts::restyle();
             }
-            let glass = |l: &smooth_core::config::Look| (l.blur, l.cover, l.gloss, l.frost, l.tiles, l.corners, l.window_tint, l.genie);
+            let glass = |l: &smooth_core::config::Look| ((l.blur, l.blur_strength), l.cover, l.gloss, l.frost, l.tiles, l.corners, l.window_tint, l.genie);
             if glass(&was.look) != glass(&now.look) {
                 self.reglass();
             }

@@ -57,11 +57,11 @@ pub fn frame(h: HWND) {
     let (wanted, was) = (crate::home::look().is_some_and(|l| l.clear), on(h));
     if root(h) != h { return; }
     // It has glass already, but another kind of it was chosen meanwhile.
-    if wanted && was && unsafe { GetPropW(h, MARK.as_ptr()) } as usize != 1 + usize::from(crate::home::look().map_or(1, |l| l.blur)) { again(h); }
+    if wanted && was && unsafe { GetPropW(h, MARK.as_ptr()) } as usize != glass_kind() { again(h); }
     if wanted == was { return; }
     unsafe {
         let glass = tell(h, wanted);
-        if glass { SetPropW(h, MARK.as_ptr(), (1 + usize::from(crate::home::look().map_or(1, |l| l.blur))) as _); } else { RemovePropW(h, MARK.as_ptr()); }
+        if glass { SetPropW(h, MARK.as_ptr(), glass_kind() as _); } else { RemovePropW(h, MARK.as_ptr()); }
         if glass != was {
             let none = if glass { -2i32 } else { -1 }; // no line around it, or that of Windows
             DwmSetWindowAttribute(h, 34, (&raw const none).cast(), 4);
@@ -76,10 +76,15 @@ pub fn frame(h: HWND) {
     }
 }
 
+/// Which glass a window has now, for `MARK`.
+fn glass_kind() -> usize { 1 + usize::from(crate::home::look().map_or(1, |l| l.blur)) | crate::depth::mark() << 8 }
 /// While `h` is not seen, and its picture flies with a blur of its own under it: that of the window has a little shade, which is in the
 /// picture too, and both would be darker than either. `back`: it is to be seen again.
 pub(crate) fn rests(h: HWND, back: bool) {
-    if unsafe { GetPropW(h, MARK.as_ptr()) } as usize == 2 { blur(h, if back { 3 } else { 2 }); }
+    if unsafe { GetPropW(h, MARK.as_ptr()) } as usize & 0xFF == 2 {
+        blur(h, if back { crate::depth::own() } else { 2 });
+        if back { crate::depth::soon(h); } else { crate::depth::hide(h); }
+    }
 }
 /// The plain blur of Windows behind `h`: smooth, without the grain and the grey of its acrylic.
 /// `state`: 0 for none of it, 2 to see through it as it is, 3 blurred.
@@ -104,11 +109,12 @@ unsafe fn tell(h: HWND, wanted: bool) -> bool {
         let how = crate::home::look().map_or(1, |l| l.blur);
         let kind = if wanted && how >= 2 { 3i32 } else { 1 };
         // In this order: to end the plain blur would take the other one with it.
-        let plain = blur(h, if !wanted || how >= 2 { 0 } else if how == 1 { 3 } else { 2 });
+        let plain = blur(h, if !wanted || how >= 2 { 0 } else if how == 1 { crate::depth::own() } else { 2 });
         let done = DwmSetWindowAttribute(h, 38, &kind as *const _ as _, 4) >= 0 && plain;
         if wanted {
-            SetPropW(h, MARK.as_ptr(), (1 + usize::from(how)) as _);
+            SetPropW(h, MARK.as_ptr(), glass_kind() as _);
             SetWindowSubclass(h, Some(flying), 0x5347, 0);
+            crate::depth::soon(h);
             thread_local!(static HEARS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
             if !HEARS.replace(true) { SetWindowsHookExW(WH_CBT, Some(minimises), null_mut(), windows_sys::Win32::System::Threading::GetCurrentThreadId()); }
         }
@@ -132,7 +138,7 @@ unsafe extern "system" fn minimises(code: i32, w: WPARAM, l: LPARAM) -> LRESULT 
         let h = w as HWND;
         let small = matches!(l as i32 & 0xFFFF, SW_MINIMIZE | SW_SHOWMINIMIZED | SW_SHOWMINNOACTIVE | SW_FORCEMINIMIZE);
         // With its grain the glass is a part of the picture that flies, and the bar needs no help.
-        if code == HCBT_MINMAX as i32 && small && IsIconic(h) == 0 && IsWindowVisible(h) != 0 && matches!(GetPropW(h, MARK.as_ptr()) as usize, 1 | 2) && crate::home::look().is_some_and(|l| l.flies) {
+        if code == HCBT_MINMAX as i32 && small && IsIconic(h) == 0 && IsWindowVisible(h) != 0 && matches!(GetPropW(h, MARK.as_ptr()) as usize & 0xFF, 1 | 2) && crate::home::look().is_some_and(|l| l.flies) {
             crate::veil::leaves(h);
         }
         CallNextHookEx(null_mut(), code, w, l)
@@ -149,9 +155,14 @@ unsafe extern "system" fn flying(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize
             }
             WM_NCDESTROY => {
                 RemoveWindowSubclass(h, Some(flying), 0x5347);
+                crate::depth::heard(h, m);
                 DefSubclassProc(h, m, w, l)
             }
-            _ => DefSubclassProc(h, m, w, l),
+            _ => {
+                let done = DefSubclassProc(h, m, w, l);
+                crate::depth::heard(h, m);
+                done
+            }
         }
     }
 }

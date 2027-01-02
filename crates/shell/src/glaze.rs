@@ -11,6 +11,15 @@ use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, DeleteObject, SetWindowRgn, HRGN, RGN_OR};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+/// How strong the blur of the windows is, of 255: a weaker one is less of it.
+static SHARE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(255);
+pub fn share(strength: f32) {
+    SHARE.store(((strength * 2.0).clamp(0.0, 1.0) * 255.0).round() as u32, std::sync::atomic::Ordering::Relaxed);
+}
+fn whole() -> f32 {
+    SHARE.load(std::sync::atomic::Ordering::Relaxed) as f32
+}
+
 #[derive(Clone, Copy)]
 struct Way {
     from: f32,
@@ -60,7 +69,7 @@ impl Glaze {
                     if k != last {
                         last = k;
                         SetWindowRgn(win, Some(region(&shape, k)), true);
-                        let a = (((1.0 - k) / 0.25).clamp(0.0, 1.0) * 255.0).round() as u8;
+                        let a = (((1.0 - k) / 0.25).clamp(0.0, 1.0) * whole()).round() as u8;
                         if a != seen {
                             seen = a;
                             let _ = SetLayeredWindowAttributes(win, COLORREF(0), a, LWA_ALPHA);
@@ -83,7 +92,7 @@ impl Glaze {
         let mut w = self.way.lock().unwrap_or_else(|e| e.into_inner());
         // From its place it is to be there with the very next image: it has the shape of the window already.
         if from == 0.0 && w.since.is_none() {
-            let _ = unsafe { SetLayeredWindowAttributes(hwnd(self.win), COLORREF(0), 255, LWA_ALPHA) };
+            let _ = unsafe { SetLayeredWindowAttributes(hwnd(self.win), COLORREF(0), whole().round() as u8, LWA_ALPHA) };
         }
         (w.from, w.to, w.time, w.since) = (from, to, time, Some(since));
     }

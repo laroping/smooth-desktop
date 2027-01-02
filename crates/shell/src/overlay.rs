@@ -271,7 +271,7 @@ pub struct Overlay {
     /// How dense the colour of panels is.
     tint: f32,
     /// The same of the Run window, which is glass like the other windows, and its blur.
-    run: (f32, u8),
+    run: (f32, u8, f32),
     /// The blur under all the others.
     soft: u8,
     pub side: Side,
@@ -377,9 +377,9 @@ impl Overlay {
             0.25
         }
     }
-    fn run(st: &State) -> (f32, u8) {
+    fn run(st: &State) -> (f32, u8, f32) {
         let t = crate::surface::glass(st, &What::Run).tint;
-        ((t.0.a + t.1.a) / 2.0, crate::parts::blur(st.cfg.look.blur))
+        ((t.0.a + t.1.a) / 2.0, crate::parts::blur(st.cfg.look.blur), if st.cfg.look.blur == smooth_core::config::Blur::Smooth { (st.cfg.look.blur_strength * 2.0).min(1.0) } else { 1.0 })
     }
     fn soft(st: &State) -> u8 {
         crate::parts::blur(st.cfg.look.island_blur).max(1)
@@ -1468,7 +1468,7 @@ impl Overlay {
             let (_, old, frost) = &mut self.frost[at];
             if let Some(f) = frost {
                 // Also when something else moved it.
-                if (*old != bounds || !f.lies(bounds)) && f.place(self.show, bounds, true).is_err() || f.dense(tint, s.glass.strength(then)).is_err() { *frost = None; }
+                if (*old != bounds || !f.lies(bounds)) && f.place(self.show, bounds, true).is_err() || f.dense(tint, s.glass.strength(then) * if s.what == What::Run { run.2 } else { 1.0 }).is_err() { *frost = None; }
             }
             *old = bounds;
             match frost {

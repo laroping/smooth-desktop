@@ -27,6 +27,8 @@ pub struct Look {
     pub tint: f32,
     /// 0: what is behind the glass is as sharp as it is, 1: a smooth blur, 2: the one of Windows with its grain.
     pub blur: u8,
+    /// How strong the smooth one is: 0 to 1, in the middle as Windows has it.
+    pub strength: f32,
     /// How much a list covers the glass, and how strong the gloss of its tiles is: 0 to 1, usually in the middle.
     pub cover: f32,
     pub gloss: f32,
