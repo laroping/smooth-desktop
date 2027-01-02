@@ -115,7 +115,7 @@ impl Unseen {
         thread("unseen", move || {
             let h = hwnd(mine.window);
             let ok = if does(h) {
-                tell(h, veil::HIDE | usize::from(was.0), 1000)
+                tell(h, veil::HIDE | usize::from(HID), 1000)
             } else {
                 unsafe { SetPropW(h, MARK, Some(HANDLE(mark(was.0, was.1) as usize as _))) }.is_ok() && layer(h, true)
             };
@@ -162,7 +162,10 @@ impl Drop for Unseen {
         let was = std::mem::replace(&mut *self.0.now(), Now::Over);
         if was == Now::Hidden {
             let h = hwnd(self.0.window);
-            alpha(h, marked(h).map_or(255, |m| m.0));
+            // One of ours gets its glass back in the same moment.
+            if !does(h) || !tell(h, 0, 80) {
+                alpha(h, marked(h).map_or(255, |m| m.0));
+            }
             self.0.told.notify_all();
         }
     }

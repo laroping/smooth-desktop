@@ -43,6 +43,7 @@ pub fn leaves(h: HWND) {
             if flies != 0 && layer(h).is_some() {
                 SetPropW(h, GONE, 1 as _);
                 SetLayeredWindowAttributes(h, 0, 1, LWA_ALPHA);
+                crate::frost::rests(h, false);
                 SetTimer(h, ID, 400, None);
                 return;
             }
@@ -54,6 +55,7 @@ unsafe fn small(h: HWND) {
     unsafe {
         if !RemovePropW(h, GONE).is_null() && GetPropW(h, MARK).is_null() {
             KillTimer(h, ID);
+            crate::frost::rests(h, true);
             SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA);
         }
     }
@@ -84,6 +86,7 @@ unsafe fn over(h: HWND) {
         KillTimer(h, ID);
         if GetPropW(h, MARK).is_null() { return; }
         // It stays a window that can be transparent, and is not, see `ready`.
+        crate::frost::rests(h, true);
         SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA);
         RemovePropW(h, MARK);
     }
@@ -103,6 +106,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize, 
                     }
                 }
                 SetLayeredWindowAttributes(h, 0, w as u8, LWA_ALPHA);
+                if w as u8 == 1 { crate::frost::rests(h, false); }
                 SetTimer(h, ID, LONGEST, None);
                 1
             }

@@ -69,6 +69,11 @@ pub fn frame(h: HWND) {
     }
 }
 
+/// While `h` is not seen, and its picture flies with a blur of its own under it: that of the window has a little shade, which is in the
+/// picture too, and both would be darker than either. `back`: it is to be seen again.
+pub(crate) fn rests(h: HWND, back: bool) {
+    if unsafe { GetPropW(h, MARK.as_ptr()) } as usize == 2 { blur(h, if back { 3 } else { 2 }); }
+}
 /// The plain blur of Windows behind `h`: smooth, without the grain and the grey of its acrylic.
 /// `state`: 0 for none of it, 2 to see through it as it is, 3 blurred.
 pub fn blur(h: HWND, state: u32) -> bool {
