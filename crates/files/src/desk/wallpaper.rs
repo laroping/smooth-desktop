@@ -1,6 +1,6 @@
 use crate::*;
 use super::{DRAG_FROM, WORKERW, work_area};
-use super::wallpaper_we::{WPE_ADOPTED, adopt_wpe_wall, ensure_wpe_pair, hide_wpe_host, layout_wpe_wall};
+use super::wallpaper_we::{WPE_ADOPTED, adopt_wpe_wall, drop_left_wall, ensure_wpe_pair, hide_wpe_host, layout_wpe_wall};
 pub use super::wallpaper_we::defview_proc;
 use std::cell::Cell;
 use windows_sys::Win32::Graphics::Gdi::{BeginPaint, EndPaint, FillRect, HDC, PAINTSTRUCT, ScreenToClient};
@@ -8,12 +8,14 @@ use windows_sys::Win32::Graphics::Gdi::{BeginPaint, EndPaint, FillRect, HDC, PAI
 const WPE_FAST_POLLS: u8 = 20;
 
 pub unsafe fn spawn_workerw(h: HWND) {
+    drop_left_wall();
     ensure_wpe_pair();
     WPE_POLL_LEFT.set(WPE_FAST_POLLS);
     if WORKERW.get() != 0 && IsWindow(WORKERW.get() as HWND) != 0 { SetTimer(h, 9, 150, None); return; }
     let mut r: RECT = std::mem::zeroed();
     GetClientRect(h, &mut r);
-    let ww = CreateWindowExW(0, w("WorkerW").as_ptr(), ptr::null(), WS_CHILD | WS_VISIBLE, 0, 0, r.right, r.bottom, h, 0 as _, GetModuleHandleW(ptr::null()), ptr::null());
+    // clipped to what the icon list leaves free: once a live wallpaper stops, its static picture must not cover the icons
+    let ww = CreateWindowExW(0, w("WorkerW").as_ptr(), ptr::null(), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS, 0, 0, r.right, r.bottom, h, 0 as _, GetModuleHandleW(ptr::null()), ptr::null());
     SetWindowPos(ww, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); // under the icon list
     WORKERW.set(ww as isize);
     SetTimer(h, 9, 150, None);
@@ -36,7 +38,8 @@ unsafe fn wallpaper_input(h: HWND, list: HWND, screens: &[RECT], widgets: &[RECT
     GetClientRect(h, &mut rc);
     if SetWindowRgn(view, region, 0) == 0 { DeleteObject(region); return; }
     if SetLayeredWindowAttributes(view, 0, 1, LWA_ALPHA) != 0 {
-        SetWindowPos(view, HWND_TOP, 0, 0, rc.right, rc.bottom, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        // right behind the icon list and not on top: FrameRust puts each new wallpaper after this one, and it must not cover the icons
+        SetWindowPos(view, list, 0, 0, rc.right, rc.bottom, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     }
 }
 
@@ -63,19 +66,30 @@ unsafe fn web_wallpaper(child: HWND) -> bool {
     class[..len].iter().copied().eq("WPEDesktopCEFWindow".encode_utf16())
 }
 
+/// A window of another program. Directly under the desktop window such a one over a whole screen is a wallpaper: as on Windows 11
+/// 24H2, where the icons' DefView is a child of Progman, frame-rust puts its own next to it and not into the WorkerW.
+unsafe fn foreign(child: HWND) -> bool {
+    let mut pid = 0;
+    GetWindowThreadProcessId(child, &mut pid);
+    pid != 0 && pid != std::process::id()
+}
+
 unsafe fn scan_live_host(host: HWND, h: HWND, mons: &[RECT], live: &mut bool, cutouts: &mut Vec<RECT>, screens: &mut Vec<RECT>) {
-    if host.is_null() || IsWindow(host) == 0 || GetParent(host) != h { return; }
+    if host.is_null() || IsWindow(host) == 0 || (host != h && GetParent(host) != h) { return; }
     let mut child = GetWindow(host, GW_CHILD);
     while !child.is_null() {
         if IsWindowVisible(child) != 0 {
-            *live = true;
             let mut wr: RECT = std::mem::zeroed();
-            if GetWindowRect(child, &mut wr) != 0 && wr.right > wr.left && wr.bottom > wr.top {
-                let (mut tl, mut br) = (POINT { x: wr.left, y: wr.top }, POINT { x: wr.right, y: wr.bottom });
-                ScreenToClient(h, &mut tl); ScreenToClient(h, &mut br);
-                let cr = RECT { left: tl.x, top: tl.y, right: br.x, bottom: br.y };
-                if !mons.iter().any(|&m| desk_alpha::covers_monitor(cr, m)) { cutouts.push(cr); }
-                else if web_wallpaper(child) { screens.push(cr); }
+            let has_rect = GetWindowRect(child, &mut wr) != 0 && wr.right > wr.left && wr.bottom > wr.top;
+            let (mut tl, mut br) = (POINT { x: wr.left, y: wr.top }, POINT { x: wr.right, y: wr.bottom });
+            ScreenToClient(h, &mut tl); ScreenToClient(h, &mut br);
+            let cr = RECT { left: tl.x, top: tl.y, right: br.x, bottom: br.y };
+            let screen = has_rect && mons.iter().any(|&m| desk_alpha::covers_monitor(cr, m));
+            // right on the desktop a smaller one is a widget: cut out of the icon list, it would take the clicks on the empty desktop
+            if host != h || (screen && foreign(child)) {
+                *live = true;
+                if has_rect && !screen { cutouts.push(cr); }
+                else if screen && (host == h || web_wallpaper(child)) { screens.push(cr); }
             }
         }
         child = GetWindow(child, GW_HWNDNEXT);
@@ -85,7 +99,7 @@ unsafe fn scan_live_host(host: HWND, h: HWND, mons: &[RECT], live: &mut bool, cu
 /// Has a program with a live wallpaper asked for its place (0x052C)?
 pub fn live_asked() -> bool { WORKERW.get() != 0 }
 
-/// Checks for visible children inside WorkerW and updates live-alpha mode + non-fullscreen widget cutouts.
+/// Checks for visible wallpapers inside WorkerW or next to it and updates live-alpha mode + non-fullscreen widget cutouts.
 pub unsafe fn check_live(h: HWND, list: HWND) {
     let (vx, vy, ..) = virt();
     let mons = super::wall::monitors(vx, vy);
@@ -112,6 +126,7 @@ pub unsafe fn check_live(h: HWND, list: HWND) {
     let ww = WORKERW.get() as HWND;
     scan_live_host(ww, h, &mons, &mut live, &mut cutouts, &mut screens);
     scan_live_host(WPE_ADOPTED.get() as HWND, h, &mons, &mut live, &mut cutouts, &mut screens);
+    scan_live_host(h, h, &mons, &mut live, &mut cutouts, &mut screens);
     // Only keep the 150ms fast-poll timer active during the short settle window after spawn_workerw;
     // timer 7 (2s) still catches late Wallpaper Engine startups without waking the CPU at 150ms forever.
     if WPE_ADOPTED.get() != 0 {
