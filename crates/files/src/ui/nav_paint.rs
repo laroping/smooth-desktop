@@ -117,6 +117,7 @@ unsafe fn draw_nav(dc: HDC, cr: RECT) {
         if let Some((y, h, lit)) = glide_over(under) {
             let y = y - NAVSCROLL.get() as f32;
             fill(dc, rc(sc(8), y.round() as i32 + sc(2), right, (y + h).round() as i32 - sc(2)), mix(pal().bg, pal().hover, lit), sc(10));
+            ice(dc, rc(sc(8), y.round() as i32 + sc(2), right, (y + h).round() as i32 - sc(2)), sc(10), FAINT * lit);
         }
         let here = n.iter().enumerate().filter(|(_, it)| !it.path.as_os_str().is_empty() && is_inside(&cur, &it.path.to_string_lossy().to_lowercase())).max_by_key(|(_, it)| (it.path.as_os_str().len(), it.glyph != FAVORITE_GLYPH)).map(|(i, _)| i);
         for (i, it, y) in pane_rows(n, cr.bottom, NAVSCROLL.get()) {
@@ -128,7 +129,11 @@ unsafe fn draw_nav(dc: HDC, cr: RECT) {
             let r = rc(sc(8), y, right, y + hgt);
             let (th, ta) = (hv(5000 + i as i32, hot == i as i32), hv(6000 + i as i32, here == Some(i)));
             let p = press_t(5000 + i as i32);
-            if ta > 0.01 || p > 0.0 { fill(dc, rc(r.left, r.top + sc(2), r.right, r.bottom - sc(2)), mix(mix(mix(pal().bg, pal().hover, th), pal().active, ta), pal().accent, 0.3 * p), sc(10)); }
+            if ta > 0.01 || p > 0.0 {
+                let tile = rc(r.left, r.top + sc(2), r.right, r.bottom - sc(2));
+                fill(dc, tile, mix(mix(mix(pal().bg, pal().hover, th), lit(), ta), pal().accent, 0.3 * p), sc(10));
+                ice(dc, tile, sc(10), ta.max(FAINT * p));
+            }
             let label = labels::color(&it.path);
             let inset = if it.glyph == FAVORITE_GLYPH { sc(12) } else { 0 }; // below "Favorites"
             let line = rc(r.left + inset, y, r.right, y + sc(spacing.nav_row)); // the title line (a drive has its usage bar below it)

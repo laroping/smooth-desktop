@@ -43,7 +43,7 @@ pub(crate) unsafe fn paint_heading(dc: HDC, it: &NavItem, i: usize, y: i32, righ
     let bottom = y + sc(compact::cur().nav_head);
     let top = bottom - sc(28).min(bottom - y);
     let lit = hv(5000 + i as i32, hud);
-    if drop || lit > 0.01 { fill(dc, rc(sc(8), top, right, bottom - sc(1)), mix(pal().bg, pal().hover, if drop { 1.0 } else { lit }), sc(10)); }
+    if drop || lit > 0.01 { fill(dc, rc(sc(8), top, right, bottom - sc(1)), mix(pal().bg, pal().hover, if drop { 1.0 } else { lit }), sc(10)); ice(dc, rc(sc(8), top, right, bottom - sc(1)), sc(10), FAINT * if drop { 1.0 } else { lit }); }
     let ink = if drop { pal().accent } else if hud { pal().text } else { pal().dim };
     SelectObject(dc, f_head);
     text(dc, &it.title, rc(sc(25), top, right - sc(28), bottom - sc(1)), ink, DT_LEFT);

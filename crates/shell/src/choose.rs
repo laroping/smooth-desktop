@@ -17,6 +17,8 @@ use windows::core::{BOOL, HSTRING};
 pub struct Ask<'a> {
     pub folder: bool,
     pub many: bool,
+    /// A file is to be saved: the name that the program suggests, and which of the kinds it has.
+    pub save: Option<(&'a str, usize)>,
     /// `<name>|*.a;*.b|<name>|*.*`
     pub kinds: &'a str,
     pub start: Option<&'a Path>,
@@ -31,7 +33,10 @@ pub fn ask(a: &Ask) -> Option<Vec<String>> {
     if let Some(p) = a.start {
         c.arg(p);
     }
-    c.args(["--new-window", if a.folder { "--pick=folder" } else { "--pick=open" }]);
+    c.args(["--new-window", if a.folder { "--pick=folder" } else if a.save.is_some() { "--pick=save" } else { "--pick=open" }]);
+    if let Some((name, kind)) = a.save {
+        c.args([format!("--pick-name={name}"), format!("--pick-kind={kind}")]);
+    }
     if a.many {
         c.arg("--pick-many");
     }
@@ -50,7 +55,7 @@ pub fn ask(a: &Ask) -> Option<Vec<String>> {
 /// One file, for ourselves.
 pub fn one(kinds: &[(&str, &str)]) -> Option<Option<String>> {
     let kinds = kinds.iter().map(|k| format!("{}|{}", k.0, k.1)).collect::<Vec<_>>().join("|");
-    ask(&Ask { folder: false, many: false, kinds: &kinds, start: None, of: 0 }).map(|all| all.into_iter().next())
+    ask(&Ask { folder: false, many: false, save: None, kinds: &kinds, start: None, of: 0 }).map(|all| all.into_iter().next())
 }
 
 fn hwnd(h: isize) -> HWND {
@@ -84,11 +89,12 @@ fn text(h: HWND) -> String {
     String::from_utf16_lossy(&b[..n])
 }
 
-/// The window of Windows in which a file or a folder is opened. One to save in has another field for the name.
+/// The window of Windows in which a file or a folder is opened, or a file is saved.
 struct Dialog {
     window: HWND,
     field: HWND,
     folder: bool,
+    save: bool,
     all: Vec<HWND>,
 }
 fn read(h: HWND) -> Option<Dialog> {
@@ -96,11 +102,19 @@ fn read(h: HWND) -> Option<Dialog> {
     // Both have the view of the file manager of Windows.
     all.iter().find(|c| class(**c) == "DUIViewWndClassName")?;
     let id = |c: &HWND| unsafe { GetDlgCtrlID(*c) };
-    let (field, folder) = match all.iter().find(|c| id(c) == NAMES && class(**c) == "ComboBoxEx32") {
-        Some(c) => (inside(*c).into_iter().find(|e| class(*e) == "Edit")?, false),
-        None => (*all.iter().find(|c| id(c) == FOLDER && class(**c) == "Edit")?, true),
+    let (field, folder, save) = if let Some(c) = all.iter().find(|c| id(c) == NAMES && class(**c) == "ComboBoxEx32") {
+        (inside(*c).into_iter().find(|e| class(*e) == "Edit")?, false, false)
+    } else if let Some(c) = all.iter().find(|c| id(c) == FOLDER && class(**c) == "Edit") {
+        (*c, true, false)
+    } else {
+        (*all.iter().find(|c| to_save(**c))?, false, true)
     };
-    Some(Dialog { window: h, field, folder, all })
+    Some(Dialog { window: h, field, folder, save, all })
+}
+/// The field for the name where a file is saved.
+fn to_save(h: HWND) -> bool {
+    let up = |h: HWND| unsafe { GetParent(h) }.unwrap_or_default();
+    (unsafe { GetDlgCtrlID(h) }) == SAVED && class(h) == "Edit" && class(up(h)) == "ComboBox" && class(up(up(h))) == "FloatNotifySink"
 }
 impl Dialog {
     /// The folder it shows: a path, or the name of one that everybody has.
@@ -109,8 +123,19 @@ impl Dialog {
         let bar = inside(*bar).into_iter().find(|c| class(*c) == "ToolbarWindow32")?;
         place(&text(bar))
     }
-    fn kinds(&self) -> String {
-        let Some(list) = self.all.iter().find(|c| unsafe { GetDlgCtrlID(**c) } == 0x470 && class(**c) == "ComboBox") else { return String::new() };
+    /// The list with the kinds of files.
+    fn types(&self) -> Option<HWND> {
+        let box_ = |c: &&HWND| class(**c) == "ComboBox";
+        if !self.save {
+            return self.all.iter().filter(box_).find(|c| unsafe { GetDlgCtrlID(**c) } == 0x470).copied();
+        }
+        // The one below the name. Others that a program has added are in a frame of another kind.
+        let sink = |c: HWND| unsafe { GetParent(c) }.is_ok_and(|p| class(p) == "FloatNotifySink");
+        self.all.iter().filter(box_).find(|c| sink(**c) && unsafe { IsWindowVisible(**c) }.as_bool() && !inside(**c).contains(&self.field)).copied()
+    }
+    /// All kinds, and which one is chosen. Where something is opened that one comes first.
+    fn kinds(&self) -> (String, usize) {
+        let Some(list) = &self.types() else { return Default::default() };
         let n = send(*list, CB_GETCOUNT, 0, 0).unwrap_or(0).clamp(0, 40) as usize;
         let now = send(*list, CB_GETCURSEL, 0, 0).unwrap_or(0).max(0) as usize;
         let mut names: Vec<String> = (0..n)
@@ -122,10 +147,48 @@ impl Dialog {
             })
             .collect();
         // The one that is chosen there comes first here.
-        if now < names.len() {
+        if now < names.len() && !self.save {
             names[..=now].rotate_right(1);
         }
-        names.iter().filter_map(|n| kind(n)).collect::<Vec<_>>().join("|")
+        (names.iter().filter_map(|n| kind(n)).collect::<Vec<_>>().join("|"), now)
+    }
+    /// What it asks before it does as it was told: if a file is to be replaced, or why it will not.
+    fn asks(&self) -> Option<HWND> {
+        unsafe extern "system" fn find(h: HWND, l: LPARAM) -> BOOL {
+            let (of, found) = unsafe { &mut *(l.0 as *mut (HWND, Option<HWND>)) };
+            if unsafe { IsWindowVisible(h).as_bool() && GetWindow(h, GW_OWNER).is_ok_and(|o| o == *of) } && class(h) == "#32770" {
+                *found = Some(h);
+            }
+            found.is_none().into()
+        }
+        let mut f = (self.window, None);
+        unsafe {
+            let _ = EnumWindows(Some(find), LPARAM(&mut f as *mut _ as isize));
+        }
+        f.1
+    }
+    /// Save under this name and as this kind. True: it did, or the program was closed. `replace`: we have asked already if another
+    /// file may be replaced.
+    fn save(&self, path: &str, kind: usize, replace: bool) -> bool {
+        if let Some(list) = self.types().filter(|l| send(*l, CB_GETCURSEL, 0, 0) != Some(kind as isize)) {
+            send(list, CB_SETCURSEL, kind, 0);
+            let up = unsafe { GetParent(list) }.unwrap_or_default();
+            send(up, WM_COMMAND, (CBN_SELCHANGE as usize) << 16 | unsafe { GetDlgCtrlID(list) } as usize & 0xFFFF, list.0 as isize);
+            std::thread::sleep(Duration::from_millis(60));
+        }
+        self.say(path);
+        let (mut quiet, mut replace) = (Instant::now(), replace);
+        while self.there() && quiet.elapsed() < Duration::from_millis(1500) {
+            if let Some(q) = self.asks() {
+                // `TDM_CLICK_BUTTON`
+                if std::mem::take(&mut replace) {
+                    let _ = unsafe { PostMessageW(Some(q), WM_USER + 102, WPARAM(IDYES.0 as usize), LPARAM(0)) };
+                }
+                quiet = Instant::now();
+            }
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        !self.there()
     }
     fn hide(&self, on: bool) -> bool {
         hide(self.window, on)
@@ -171,6 +234,12 @@ impl Dialog {
         }
     }
 }
+/// The path, the kind, and if another file is replaced. None: nothing is to be saved.
+fn saved(said: &[String]) -> Option<(String, usize, bool)> {
+    let [path, how] = said else { return None };
+    let how = how.strip_prefix('|')?;
+    Some((path.clone(), how.trim_end_matches('!').parse().ok()?, how.ends_with('!')))
+}
 fn names(all: &[String]) -> String {
     all.iter().filter_map(|p| Path::new(p).file_name()).map(|n| format!("\"{}\"", n.to_string_lossy())).collect::<Vec<_>>().join(" ")
 }
@@ -194,6 +263,7 @@ fn kind(says: &str) -> Option<String> {
 
 const NAMES: i32 = 0x47C;
 const FOLDER: i32 = 0x480;
+const SAVED: i32 = 0x3E9;
 /// Fields that say so are made before their window is shown: then it can go out of sight without ever having been seen.
 unsafe extern "system" fn hook(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32, child: i32, _: u32, _: u32) {
     if obj != OBJID_WINDOW.0 || child != 0 || h.is_invalid() {
@@ -206,7 +276,7 @@ unsafe extern "system" fn hook(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32, chi
         return;
     }
     let what = (unsafe { GetDlgCtrlID(h) }, class(h));
-    if what == (NAMES, "ComboBoxEx32".to_string()) || what == (FOLDER, "Edit".to_string()) {
+    if what == (NAMES, "ComboBoxEx32".to_string()) || what == (FOLDER, "Edit".to_string()) || what.0 == SAVED && to_save(h) {
         let root = unsafe { GetAncestor(h, GA_ROOT) };
         if class(root) == "#32770" && !unsafe { IsWindowVisible(root) }.as_bool() && !kept() {
             hide(root, true);
@@ -250,7 +320,7 @@ fn hide(h: HWND, on: bool) -> bool {
     }
 }
 
-/// A window of that class came up in another program. If it is for opening files, ours takes its place.
+/// A window of that class came up in another program. If it is for opening or saving files, ours takes its place.
 fn instead(h: HWND) {
     let (h, shift) = (h.0 as isize, kept());
     util::thread("choose", move || {
@@ -281,8 +351,32 @@ fn instead(h: HWND) {
             std::thread::sleep(Duration::from_millis(30));
             start = d.place();
         }
-        let kinds = if d.folder { String::new() } else { d.kinds() };
-        match ask(&Ask { folder: d.folder, many: !d.folder, kinds: &kinds, start: start.as_deref(), of: h }) {
+        let (kinds, kind) = if d.folder { Default::default() } else { d.kinds() };
+        if d.save {
+            let (mut name, mut kind) = (text(d.field), kind);
+            loop {
+                let Some(said) = ask(&Ask { folder: false, many: false, save: Some((&name, kind)), kinds: &kinds, start: start.as_deref(), of: h }) else {
+                    d.hide(false);
+                    return;
+                };
+                let Some((path, as_kind, replace)) = saved(&said) else {
+                    d.press(IDCANCEL);
+                    break;
+                };
+                if d.save(&path, as_kind, replace) {
+                    break;
+                }
+                // It was not to be replaced after all, or cannot be there: once more, with the same name.
+                let p = PathBuf::from(&path);
+                (name, kind) = (p.file_name().unwrap_or_default().to_string_lossy().into_owned(), as_kind);
+                start = p.parent().map(Path::to_path_buf).filter(|p| p.is_dir()).or(start);
+            }
+            if !owner.is_invalid() {
+                wins::activate(owner.0 as isize);
+            }
+            return;
+        }
+        match ask(&Ask { folder: d.folder, many: !d.folder, save: None, kinds: &kinds, start: start.as_deref(), of: h }) {
             Some(all) => d.answer(&all),
             None => {
                 d.hide(false);
@@ -315,6 +409,9 @@ mod tests {
         assert_eq!(kind("Pictures (*.png;*.jpg)").as_deref(), Some("Pictures|*.png;*.jpg"));
         assert_eq!(kind("Web (new) (*.htm, *.html)").as_deref(), Some("Web (new)|*.htm;*.html"));
         assert_eq!((kind("All files").as_deref(), kind("(*.txt)").as_deref()), (Some("All files|*.*"), Some("*.txt|*.txt")));
+        let said = |a: &[&str]| saved(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(said(&["C:\\a!.txt", "|2!"]), Some(("C:\\a!.txt".into(), 2, true)));
+        assert_eq!((said(&["C:\\a", "|0"]).map(|s| s.2), said(&[]), said(&["C:\\a"])), (Some(false), None, None));
         assert_eq!(place("Address: C:\\Windows"), Some(PathBuf::from("C:\\Windows")));
         assert_eq!(place("Adres: D:\\a b"), Some(PathBuf::from("D:\\a b")));
         assert_eq!(names(&["C:\\x\\a b.txt".into(), "C:\\x\\c.txt".into()]), "\"a b.txt\" \"c.txt\"");

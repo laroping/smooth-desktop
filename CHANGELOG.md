@@ -7,6 +7,11 @@
 - The window of the file manager has its glass from the start when it comes out of the bar, and no more stripes across it.
 - The graphics card on the bar: how busy it is, and in its panel the memory, the temperature and the programs that use it most. With several cards you choose one. It is off until you switch it on (Settings, Bar; #109).
 - Hide apps from Start with a right click. Search still finds them, and Settings, Start and search lists them, to bring them back (#110). What is hidden from the bar is listed the same way.
+- Saving a file opens our file manager, too, and not only opening one: the window every program shows for "Save as" has a field for the name, the kinds of files, and asks before it replaces something. Hold Shift to get the one of Windows.
+- Search finds files and folders on every disk of the PC by their names, and no longer only what is under your own folder. The lists are read in the background, after everything else that needs the disk.
+- On the glass the tab in front, the place you are in and what you point at are tiles of ice, with a white gloss along their edge. Files that are selected look as before.
+- The home panel fits on low screens: its list is shorter there, and the field at the bottom is no longer cut off (#116).
+- There is a space behind the `>` of the Command Prompt in Smooth Terminal (#111).
 - The tint and the round corners you choose for the bar (Settings, Appearance) are those of the file manager and the terminal, too, and the corners also those of the task manager. The windows themselves keep their corners.
 - The file manager keeps up with a wheel that turns very fast: it no longer halts and leaps, and takes a quarter of the processor for it.
 - Glass reaches windows that are open when it is switched on. One that Windows had taken the glass from was nearly black until it was closed; now it asks for it again.

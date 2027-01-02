@@ -39,6 +39,9 @@ pub fn run(args: &[String]) -> Result<()> {
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
         st.cfg.general.show_seconds = has("seconds");
         st.cfg.general.uniform_clock_style = has("uniform-clock");
+        if let Some(h) = val("high").and_then(|v| v.parse().ok()) {
+            HIGH.store(h, std::sync::atomic::Ordering::Relaxed);
+        }
         if let Some(format) = val("clock") {
             st.cfg.general.clock_format = smooth_core::bar_clock::pattern(format).into();
             st.drafts.insert(Field::ClockFormat, TextBox::new(&st.cfg.general.clock_format));
@@ -598,9 +601,11 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     });
     out
 }
+/// How high the screen is, to try a low one.
+static HIGH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1080);
 fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u32, Vec<u8>)> {
     let sh = &gfx.shared;
-    let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
+    let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: HIGH.load(std::sync::atomic::Ordering::Relaxed) as f32 };
     let (w, h) = match list.first() {
         // The whole length of the bar, and what is next to it.
         None if st.cfg.bar.edge.upright() => (430.0, 1080.0),

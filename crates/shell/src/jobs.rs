@@ -392,10 +392,17 @@ pub fn files(link: &Link, query: String, everything: bool) {
             }
             return;
         }
-        // What is in memory first, then what only the index of Windows knows.
-        let mut hits = os::files::quick(&only, &words, MAX);
-        if !hits.is_empty() && current() {
-            link.send(Msg::Files(query.clone(), hits.clone()));
+        // What is at home first, then all disks, then what only the index of Windows knows.
+        let mut hits = vec![];
+        for disks in [false, true] {
+            let now = os::files::quick(&only, &words, MAX, disks, current);
+            if !current() {
+                return;
+            }
+            if !now.is_empty() && now != hits {
+                link.send(Msg::Files(query.clone(), now.clone()));
+            }
+            hits = now;
         }
         if hits.len() < ENOUGH && current() {
             for h in os::files::search(&only, &words, MAX).unwrap_or_default() {

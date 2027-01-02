@@ -11,6 +11,8 @@ use smooth_core::{rect, Rect};
 const W: f32 = 456.0;
 const PAD: f32 = 18.0;
 const LIST: f32 = 186.0;
+/// No list is lower than this.
+const SHORT: f32 = 104.0;
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
@@ -29,36 +31,62 @@ fn weeks(st: &State) -> usize {
     let start = first.week_start(st.cfg.general.week_starts_monday);
     ((first.days() - start.days()) as usize + first.month_len() as usize).div_ceil(7)
 }
-fn agenda_height(st: &State) -> f32 {
-    let n = st.agenda(st.day).len();
-    if n == 0 {
-        40.0
-    } else {
-        n.min(4) as f32 * 40.0
+/// What there is room for. A low screen has a shorter list first, then less of what is planned, and only then not all of the cards.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Fit {
+    media: bool,
+    timer: bool,
+    list: f32,
+    /// Rows of what is planned; with nothing planned that says so in one.
+    plans: usize,
+    high: f32,
+}
+fn fit(st: &State, most: f32) -> Fit {
+    let h = &st.cfg.home;
+    let mut f = Fit { media: h.media && st.track.is_some(), timer: h.timer, list: LIST, plans: if h.calendar { st.agenda(st.day).len().clamp(1, 4) } else { 0 }, high: 0.0 };
+    let high = |f: &Fit| {
+        let mut y = PAD + 50.0 + 12.0;
+        if f.media {
+            y += 116.0 + 10.0;
+        }
+        if f.timer {
+            y += timer_height(st) + 10.0;
+        }
+        if tab(st).is_some() {
+            y += 36.0 + 10.0 + f.list + 10.0;
+        }
+        if h.calendar {
+            y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + f.plans as f32 * 40.0 + 8.0 + 40.0 + PAD - 4.0;
+        }
+        y
+    };
+    if tab(st).is_some() {
+        f.list = (LIST - (high(&f) - most).max(0.0)).max(SHORT);
     }
+    while high(&f) > most && f.plans > 0 {
+        f.plans -= 1;
+    }
+    f.media &= high(&f) <= most;
+    f.timer &= high(&f) <= most;
+    // What was taken away in whole rows goes back to the list.
+    if tab(st).is_some() {
+        f.list = (f.list + (most - high(&f)).max(0.0)).min(LIST);
+    }
+    f.high = high(&f).min(most);
+    f
+}
+fn most(ctx: Ctx) -> f32 {
+    ctx.h - 24.0
 }
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
-    let h = &st.cfg.home;
-    let mut y = PAD + 50.0 + 12.0;
-    if h.media && st.track.is_some() {
-        y += 116.0 + 10.0;
-    }
-    if h.timer {
-        y += timer_height(st) + 10.0;
-    }
-    if tab(st).is_some() {
-        y += 36.0 + 10.0 + LIST + 10.0;
-    }
-    if h.calendar {
-        y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
-    }
-    (W, y.min(ctx.h - 24.0))
+    (W, fit(st, most(ctx)).high)
 }
 
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let h = &st.cfg.home;
+    let fits = fit(st, most(ui.ctx));
     let mut a = ui.p.area().inset(PAD, PAD);
     let mut head = a.cut_top(50.0);
     a.cut_top(12.0);
@@ -74,11 +102,11 @@ pub fn draw(ui: &mut Ui) {
     ui.text(&greeting(st), rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
     ui.text(&capital(&long_date(st.today())), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
 
-    if h.media && st.track.is_some() {
+    if fits.media {
         media(ui, a.cut_top(116.0));
         a.cut_top(10.0);
     }
-    if h.timer {
+    if fits.timer {
         timer(ui, a.cut_top(timer_height(st)));
         a.cut_top(10.0);
     }
@@ -96,7 +124,7 @@ pub fn draw(ui: &mut Ui) {
             .collect();
         ui.segments(a.cut_top(36.0), &items);
         a.cut_top(10.0);
-        let mut list = a.cut_top(LIST);
+        let mut list = a.cut_top(fits.list);
         a.cut_top(10.0);
         if on == Tab::Todo {
             ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"), Some(g::ADD), 13.0);
@@ -133,7 +161,7 @@ pub fn draw(ui: &mut Ui) {
         }
     }
     if h.calendar {
-        calendar(ui, a);
+        calendar(ui, a, fits.plans);
     }
 }
 
@@ -457,7 +485,8 @@ pub fn body(ui: &mut Ui) {
     }
 }
 
-fn calendar(ui: &mut Ui, mut a: Rect) {
+/// `plans`: how many rows there are for what is planned.
+fn calendar(ui: &mut Ui, mut a: Rect, plans: usize) {
     let (st, c) = (ui.st, ui.c);
     let monday = st.cfg.general.week_starts_monday;
     let today = st.today();
@@ -511,10 +540,10 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
     }
     a.cut_top(8.0);
     let list = st.agenda(st.day);
-    if list.is_empty() {
+    if list.is_empty() && plans > 0 {
         ui.text(tr("Nothing planned"), a.cut_top(40.0).inset(4.0, 0.0), 13.0, 400, c.dim);
     }
-    for (i, (start, end, title, place, own)) in list.iter().take(4).enumerate() {
+    for (i, (start, end, title, place, own)) in list.iter().take(plans).enumerate() {
         let mut r = a.cut_top(40.0).inset(0.0, 2.0);
         ui.p.fill(r, 11.0, c.card);
         let all_day = end - start >= 86400 || minutes(*start) == 0 && (own.is_some() || end > start && minutes(*end) == 0);
@@ -526,8 +555,8 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
         if let Some(k) = own {
             ui.icon_button(r.cut_right(32.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::EventDelete(*k));
         }
-        if i == 3 && list.len() > 4 {
-            ui.right(&format!("+{}", list.len() - 4), r.cut_right(34.0).inset(6.0, 0.0), 12.0, 600, c.dim);
+        if i + 1 == plans && list.len() > plans {
+            ui.right(&format!("+{}", list.len() - plans), r.cut_right(34.0).inset(6.0, 0.0), 12.0, 600, c.dim);
         }
         let w = ui.p.measure(title, 13.0, 400).min(r.w);
         ui.text(title, r, 13.0, 400, if past { c.dim } else { c.text });
@@ -538,4 +567,29 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
     a.cut_top(8.0);
     let hint = if st.day == today { tr("Add to today: lunch 13:00") } else { tr("Add to this day: lunch 13:00") };
     ui.field(a.cut_top(40.0), Field::Agenda, hint, Some(g::ADD), 13.0);
+}
+
+#[cfg(test)]
+mod fits {
+    use super::*;
+    #[test]
+    fn all_of_it_is_on_a_low_screen() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        st.track = Some(Default::default());
+        let of = |st: &State, h: f32| fit(st, h);
+        let large = of(&st, 1056.0);
+        assert_eq!((large.list, large.media, large.timer, large.plans), (LIST, true, true, 1));
+        // 1080 pixels at 150 %, 768 at 100 and at 125 %.
+        for h in [696.0, 744.0, 590.0, 480.0] {
+            let f = of(&st, h);
+            assert!(f.high <= h && f.list >= SHORT, "{h}: {f:?}");
+            // What is counted is what is drawn: nothing is cut off, as long as there is anything left to leave out.
+            let mut y = PAD + 50.0 + 12.0 + if f.media { 126.0 } else { 0.0 } + if f.timer { timer_height(&st) + 10.0 } else { 0.0 } + 56.0 + f.list;
+            y += 56.0 + weeks(&st) as f32 * 40.0 + 8.0 + f.plans as f32 * 40.0 + 48.0 + PAD - 4.0;
+            assert!(y <= h + 0.5, "{h}: {y} {f:?}");
+        }
+        st.month = true;
+        assert!(of(&st, 696.0).high <= 696.0);
+    }
 }
