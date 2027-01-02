@@ -102,8 +102,8 @@ fn is_real_folder_bg(dir: &Path, searching: bool) -> bool {
 unsafe fn try_shell_bg(h: HWND, dir: &Path, desktop: bool, at: Option<POINT>) -> bool {
     if sh::is_busy() { return false; }
     let full = [(MENU_BG_FULL, full_menu_label())];
-    let extra = if desktop && plain() { &[][..] } else { &full[..] };
-    let picked = if desktop { sh::show(h, &[], extra, at, false) } else { sh::show_folder_bg(h, dir, extra, at) };
+    // Always there, with its mark: whoever chose this menu once has to get back to ours from it (#119).
+    let picked = if desktop { sh::show(h, &[], &full, at, false) } else { sh::show_folder_bg(h, dir, &full, at) };
     match picked {
         Ok(sh::MenuChoice::Custom(id)) if id == MENU_BG_FULL => flip_marker(&full_menu_marker()),
         Ok(sh::MenuChoice::Custom(id)) if (CLASSIC..CLASSIC + 0x100).contains(&id) => classic_pick(h, (id - CLASSIC) as i32),

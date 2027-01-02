@@ -64,7 +64,17 @@ pub enum Outcome { Done, Cancelled, Failed(String) }
 pub(super) fn failed(e: Error) -> Outcome {
     if matches!(e.code(), COPYENGINE_E_USER_CANCELLED | COPYENGINE_E_CANCELLED | E_ABORT)
         || e.code() == ERROR_CANCELLED.to_hresult() { Outcome::Cancelled }
-    else { Outcome::Failed(e.message()) }
+    else { Outcome::Failed(said(&e)) }
+}
+/// Windows has one text for two things: the numbers for what goes wrong with files are those of an old guard for networks, and that is
+/// what it would speak of (#120).
+fn said(e: &Error) -> String {
+    const FILES: u32 = 0x8027;
+    match e.code() {
+        c if c.0 as u32 >> 16 != FILES => e.message(),
+        COPYENGINE_E_REQUIRES_ELEVATION | COPYENGINE_E_ACCESS_DENIED_SRC | COPYENGINE_E_ACCESS_DENIED_DEST => Error::from_hresult(E_ACCESSDENIED).message(),
+        c => format!("{} (0x{:08X})", Error::from_hresult(E_FAIL).message(), c.0 as u32),
+    }
 }
 
 pub(super) unsafe fn finish(fo: &IFileOperation, r: Result<()>) -> Outcome {
@@ -73,7 +83,7 @@ pub(super) unsafe fn finish(fo: &IFileOperation, r: Result<()>) -> Outcome {
         Ok(()) => match unsafe { fo.GetAnyOperationsAborted() } {
             Ok(aborted) if aborted.as_bool() => Outcome::Cancelled,
             Ok(_) => Outcome::Done,
-            Err(e) => Outcome::Failed(e.message()),
+            Err(e) => failed(e),
         },
     }
 }
@@ -95,6 +105,8 @@ pub(super) struct Deleted {
     new_paths: Vec<PathBuf>,
     deleted: Vec<PathBuf>,
     failure: Option<(HRESULT, Option<PathBuf>)>,
+    /// It needs an administrator. Windows asks for one and goes on by itself, without telling more.
+    asks: bool,
 }
 
 #[implement(IFileOperationProgressSink)]
@@ -113,7 +125,7 @@ impl DeleteSink {
 impl IFileOperationProgressSink_Impl for DeleteSink_Impl {
     fn StartOperations(&self) -> Result<()> { Ok(()) }
     fn FinishOperations(&self, hr: HRESULT) -> Result<()> {
-        if hr.is_err() { self.items.lock().unwrap().failure.get_or_insert((hr, None)); }
+        if hr.is_err() && hr != COPYENGINE_E_REQUIRES_ELEVATION { self.items.lock().unwrap().failure.get_or_insert((hr, None)); }
         Ok(())
     }
     fn PreRenameItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> Result<()> { Ok(()) }
@@ -126,7 +138,9 @@ impl IFileOperationProgressSink_Impl for DeleteSink_Impl {
     fn PostDeleteItem(&self, _: u32, psiitem: Ref<IShellItem>, hrdelete: HRESULT, psinewlycreated: Ref<IShellItem>) -> Result<()> {
         let path = |it: &IShellItem| unsafe { name_of(it, SIGDN_DESKTOPABSOLUTEPARSING).map(PathBuf::from) };
         let source = psiitem.ok().ok().and_then(path);
-        if hrdelete.is_err() {
+        if hrdelete == COPYENGINE_E_REQUIRES_ELEVATION {
+            self.items.lock().unwrap().asks = true;
+        } else if hrdelete.is_err() {
             self.items.lock().unwrap().failure.get_or_insert((hrdelete, source));
         } else if hrdelete != COPYENGINE_S_USER_IGNORED {
             let created = psinewlycreated.ok().ok().and_then(path);

@@ -515,7 +515,8 @@ impl Drop for Frost {
     }
 }
 impl Frost {
-    pub fn new(show: isize, at: [i32; 5], tint: f32) -> Result<Self> {
+    /// `blur`: what it does to what is behind it, as `home::Look` has it.
+    pub fn new(show: isize, at: [i32; 5], tint: f32, blur: u8) -> Result<Self> {
         let [x, y, w, h, _] = at;
         let mut me = Self { panes: [0; STEPS], cut: Default::default(), tint: std::cell::Cell::new((-1.0, 1.0)) };
         unsafe {
@@ -533,7 +534,11 @@ impl Frost {
             me.dense(tint, 1.0)?;
             me.place(show, at, false)?;
             for pane in me.panes {
-                if !winrust_common::style::set_glass(hwnd(pane).0, 0x101010, Some(1)) {
+                let done = match blur {
+                    2 => winrust_common::style::set_glass(hwnd(pane).0, 0x101010, Some(1)),
+                    b => winrust_common::frost::blur(hwnd(pane).0, 2 + u32::from(b)),
+                };
+                if !done {
                     return Err(Error::from_thread());
                 }
                 SetWindowPos(hwnd(pane), Some(hwnd(show)), x,y,w,h,SWP_SHOWWINDOW | SWP_NOACTIVATE)?;

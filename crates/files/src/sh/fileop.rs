@@ -266,7 +266,16 @@ pub fn delete_recycle(h: *mut c_void, from: &PathBuf, asked: bool, job: std::syn
             Ok(fo)
         };
         let result = run();
-        let Deleted { deleted, new_paths, failure } = std::mem::take(&mut *items.lock().unwrap());
+        let Deleted { mut deleted, new_paths, failure, asks } = std::mem::take(&mut *items.lock().unwrap());
+        // What an administrator did is only seen by what is there afterwards.
+        if asks && failure.is_none() {
+            let gone = from.symlink_metadata().is_err();
+            if gone && !deleted.contains(from) { deleted.push(from.clone()); }
+            let outcome = if gone { Outcome::Done } else {
+                match result.map_or_else(failed, |fo| finish(&fo, Ok(()))) { Outcome::Done => failed(Error::from_hresult(E_ACCESSDENIED)), other => other }
+            };
+            return DeleteResult { outcome, new_paths, deleted, locked: None };
+        }
         // PerformOperations may return S_OK despite a failing PostDeleteItem.
         let (outcome, locked) = match (failure, result) {
             (Some((hr, path)), _) if crate::in_use::locked(hr.0) =>
@@ -330,6 +339,16 @@ mod tests {
         fn drop(&mut self) { let _ = std::fs::remove_dir_all(format!(r"\\?\{}", self.0.display())); }
     }
 
+    #[test]
+    fn what_needs_an_administrator_says_so_and_nothing_of_networks() {
+        let denied = Error::from_hresult(windows::Win32::Foundation::E_ACCESSDENIED).message();
+        for code in [COPYENGINE_E_REQUIRES_ELEVATION, COPYENGINE_E_ACCESS_DENIED_SRC] {
+            assert_eq!(crate::sh::failed(Error::from_hresult(code)), Outcome::Failed(denied.clone()));
+        }
+        assert_eq!(crate::sh::failed(Error::from_hresult(COPYENGINE_E_USER_CANCELLED)), Outcome::Cancelled);
+        let Outcome::Failed(other) = crate::sh::failed(Error::from_hresult(windows::core::HRESULT(0x8027_0009u32 as i32))) else { panic!() };
+        assert!(other.ends_with("(0x80270009)"), "{other}");
+    }
     #[test]
     fn rename_with_propagates_trimmed_name_and_errors_for_beyond_shell() {
         let d = TempDir(std::env::temp_dir().join(format!("winrust-fileop-exact-{}", std::process::id())));

@@ -69,6 +69,19 @@ pub struct Cx<'a> {
     pub lens: &'a Lens,
 }
 
+/// The colours of the glass of a surface. The Run window is a window like the others: its glass has no colour of its own, and follows
+/// what the settings say of theirs.
+pub fn glass(st: &State, what: &What) -> smooth_core::color::Palette {
+    let mut p = st.pal.clone();
+    if *what == What::Run {
+        let (l, ice) = (&st.cfg.look, smooth_core::color::rgb(0x86909c));
+        let t = smooth_core::color::Palette::new(p.dark, ice, l.tint).tint;
+        let over = |c: smooth_core::color::Color| c.alpha(f32::from(winrust_common::frost::covered((c.a * 255.0).round() as u8, l.cover)) / 255.0);
+        p.tint = (over(t.0), over(t.1));
+        p.rim = p.rim.alpha((p.rim.a * 2.0 * l.gloss).min(1.0));
+    }
+    p
+}
 const TILE: f32 = 480.0;
 /// Where strip `i` begins and how high it is. It ends on a whole pixel, or two strips would share one,
 /// and what is translucent would show a line there.
@@ -1060,7 +1073,7 @@ impl Surface {
         }
         let (cast, size) = views::shadow(what, cx.ctx);
         glass.cast(cast, size);
-        glass.style(style, &cx.st.pal, Duration::ZERO)?;
+        glass.style(style, &self::glass(cx.st, &what), Duration::ZERO)?;
         // Hide the overlapping shadow before the first composition commit.
         if style.limited_host && !matches!(what, What::Island(_)) {
             glass.panel_shadow(false);
@@ -1195,7 +1208,7 @@ impl Surface {
     /// Colours or sizes changed: start over. Other colours of the glass, as between light and dark, fade over.
     pub fn retint(&mut self, cx: &Cx) -> Result<()> {
         let duration = if cx.st.look.animations { Duration::from_millis(70) } else { Duration::ZERO };
-        self.glass.retint(&cx.st.pal, duration)?;
+        self.glass.retint(&glass(cx.st, &self.what), duration)?;
         if self.what == What::Settings(crate::state::Page::Look) {
             if let Some(body) = &mut self.page.body {
                 body.paint(cx, &self.what, true)?;
@@ -1207,8 +1220,9 @@ impl Surface {
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
         let (cast, size) = views::shadow(&self.what, cx.ctx);
         self.glass.cast(cast, size);
-        let time = if self.glass.recolours(&cx.st.pal) { cx.motion.content_in() * 2 } else { Duration::ZERO };
-        self.glass.style(style, &cx.st.pal, time)?;
+        let pal = glass(cx.st, &self.what);
+        let time = if self.glass.recolours(&pal) { cx.motion.content_in() * 2 } else { Duration::ZERO };
+        self.glass.style(style, &pal, time)?;
         for (p, _) in self.old.drain(..) {
             p.remove(&self.glass);
         }

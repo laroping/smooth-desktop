@@ -160,6 +160,14 @@ pub fn be(part: &'static str) {
     }
 }
 
+/// As `home::Look` has it.
+pub fn blur(b: Blur) -> u8 {
+    match b {
+        Blur::Clear => 0,
+        Blur::Smooth => 1,
+        Blur::Frosted => 2,
+    }
+}
 /// The same colours and the same language as the bar.
 fn look() -> home::Look {
     let (cfg, sys) = (Config::load(&util::data_dir().join("config.toml")), util::system_look());
@@ -178,7 +186,7 @@ fn look() -> home::Look {
         clear: !cfg.look.old_files && sys.transparency && cfg.look.glass != smooth_core::config::Glass::Solid,
         glass: sys.transparency && cfg.look.glass != smooth_core::config::Glass::Solid,
         tint: cfg.look.tint,
-        blur: match cfg.look.blur { Blur::Clear => 0, Blur::Smooth => 1, Blur::Frosted => 2 },
+        blur: blur(cfg.look.blur),
         cover: cfg.look.cover,
         gloss: cfg.look.gloss,
         corners: cfg.look.corners / 100.0,
@@ -428,6 +436,15 @@ pub fn set_space(to: Space) {
         let p = zip_mark().with_file_name(name);
         let _ = if what == to { std::fs::write(p, "") } else { std::fs::remove_file(p) };
     }
+}
+/// The long menu of Windows in the place of ours, on the desktop and in folders. Its own menu has the same switch.
+pub fn full_menu() -> bool {
+    zip_mark().with_file_name("full-menu").exists()
+}
+pub fn set_full_menu(on: bool) {
+    let p = zip_mark().with_file_name("full-menu");
+    let _ = p.parent().map(std::fs::create_dir_all);
+    let _ = if on { std::fs::write(p, "") } else { std::fs::remove_file(p) };
 }
 pub fn own_zip() -> bool {
     !zip_mark().exists()

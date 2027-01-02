@@ -98,8 +98,11 @@ pub fn run(args: &[String]) -> Result<()> {
         if let Some(e) = [("left", Edge::Left), ("right", Edge::Right), ("top", Edge::Top)].iter().find(|e| has(e.0)) {
             st.cfg.bar.edge = e.1;
         }
-        if has("card") {
+        if has("card") || val("card").is_some() {
             st.cfg.bar.order.insert(0, Island::Gpu);
+            if val("card") == Some("2") {
+                st.cfg.bar.order.insert(1, Island::Gpu2);
+            }
         }
         if has("apart") {
             use smooth_core::config::Stand;
@@ -771,9 +774,9 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.plans = vec![os::power::Plan { id: 1, name: "Balanced".into(), active: true }, os::power::Plan { id: 2, name: "High performance".into(), active: false }];
     const GB: u64 = 1 << 30;
     let disk = |letter, label: &str, free, total, busy| os::stats::Disk { letter, label: label.into(), free: free * GB, total: total * GB, busy };
-    st.stats = os::stats::Stats { cpu: 0.41, mem_used: 27 * GB, mem_total: 32 * GB, disks: vec![disk('C', "", 296, 953, 0.23), disk('D', "Games", 120, 1862, 0.04)], down: 1.4e6, up: 9.2e4, gpu: Some(os::gpu::Gpu { name: "GeForce RTX 5070".into(), load: 0.37, used: 5 * GB, total: 12 * GB, heat: Some(54.0) }), cards: vec!["GeForce RTX 5070".into(), "UHD Graphics 770".into()] };
+    st.stats = os::stats::Stats { cpu: 0.41, mem_used: 27 * GB, mem_total: 32 * GB, disks: vec![disk('C', "", 296, 953, 0.23), disk('D', "Games", 120, 1862, 0.04)], down: 1.4e6, up: 9.2e4, gpu: [Some(os::gpu::Gpu { name: "GeForce RTX 5070".into(), load: 0.37, used: 5 * GB, total: 12 * GB, heat: Some(54.0) }), Some(os::gpu::Gpu { name: "UHD Graphics 770".into(), load: 0.08, used: GB, total: 16 * GB, heat: None })], cards: vec!["GeForce RTX 5070".into(), "UHD Graphics 770".into()] };
     st.cpu = (0..60).map(|i| 0.25 + 0.2 * (i as f32 * 0.35).sin().abs() + if i % 13 == 0 { 0.25 } else { 0.0 }).collect();
-    st.gpu = (0..60).map(|i| 0.3 + 0.15 * (i as f32 * 0.22).sin()).collect();
+    st.gpu = [0.3, 0.1].map(|v| (0..60).map(|i| v + v * 0.5 * (i as f32 * 0.22).sin()).collect());
     st.traffic = (0..60).map(|i| (6e5 + 5e5 * (i as f32 * 0.3).sin(), 1e5 + 8e4 * (i as f32 * 0.5).cos())).collect();
     st.top = [("explorer", 0.12, 900), ("notepad", 0.06, 420), ("regedit", 0.02, 300), ("write", 0.01, 210), ("hh", 0.01, 120), ("splwow64", 0.0, 80)]
         .iter()

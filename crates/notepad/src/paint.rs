@@ -286,7 +286,7 @@ pub unsafe fn title(app: &mut App, dc: HDC) {
 const PILL: i32 = 20;
 /// How much of the text and its ground stays over the glass, of 255. They are one layer, and letters have to be strong.
 pub fn kept() -> u8 {
-    frost::tinted(212)
+    frost::over(206)
 }
 /// The colour of the text. As it lies on the glass it is a little weaker than elsewhere, and so it begins stronger.
 pub fn ink() -> u32 {

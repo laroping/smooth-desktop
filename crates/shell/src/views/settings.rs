@@ -383,6 +383,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Memory => tr("Memory"),
         Island::Cpu => tr("Processor"),
         Island::Gpu => tr("Graphics card"),
+        Island::Gpu2 => tr("Second graphics card"),
         Island::Disk => tr("Disks"),
         Island::Network => tr("Network"),
         Island::Github => "GitHub",
@@ -471,6 +472,7 @@ fn rows(l: &mut List, p: Page) {
                 l.choose(tr("Preview with Space"), sub, &items);
             }
             l.switch(tr("Open archives here"), tr("Browse ZIP files as folders"), st.own_zip, Act::OwnZip(!st.own_zip));
+            l.switch(tr("Full menu of Windows"), tr("A right click on the desktop and in folders shows the long one of Windows"), st.full_menu, Act::FullMenu(!st.full_menu));
             l.section(tr("Tools"));
             if !p.fixed() {
                 l.toggle(tr("Replace Task Manager"), tr("Ctrl+Shift+Esc and Ctrl+Alt+Del open the built-in one"), cfg.general.own_tasks, |c| c.general.own_tasks ^= true);
@@ -515,8 +517,8 @@ fn rows(l: &mut List, p: Page) {
                 l.ui.right(&super::bar::percent(cfg.look.corners / 100.0), value, 12.5, 400, l.ui.c.text);
             }
             if !cfg.look.old_files && cfg.look.glass != Glass::Solid {
-                l.pick(tr("Blur of the windows"), tr("File manager, terminal and notepad"), picks!(cfg.look.blur, look.blur; tr("Off") => Blur::Clear, tr("Smooth") => Blur::Smooth, tr("Frosted") => Blur::Frosted));
-                for (name, sub, v, slide) in [(tr("Cover of the files"), tr("Less lets more of what is behind the window through"), cfg.look.cover, Slide::Cover), (tr("Gloss on the glass"), tr("The light along the edges of tabs and buttons"), cfg.look.gloss, Slide::Gloss)] {
+                l.pick(tr("Blur of the windows"), tr("File manager, terminal, notepad and the Run window"), picks!(cfg.look.blur, look.blur; tr("Off") => Blur::Clear, tr("Smooth") => Blur::Smooth, tr("Frosted") => Blur::Frosted));
+                for (name, sub, v, slide) in [(tr("Cover of files and text"), tr("Less lets more of what is behind the windows through"), cfg.look.cover, Slide::Cover), (tr("Gloss on the glass"), tr("The light along the edges of tabs and buttons"), cfg.look.gloss, Slide::Gloss)] {
                     if let Some(mut q) = l.row(name, sub, 230.0) {
                         let value = q.cut_right(48.0);
                         let r = rect(q.right() - 172.0, q.cy() - 15.0, 172.0, 30.0);
@@ -659,14 +661,26 @@ fn rows(l: &mut List, p: Page) {
             if cfg.bar.order.contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
             }
-            if cfg.bar.order.contains(&Island::Gpu) && st.stats.cards.len() > 1 {
-                let all: Vec<(&str, bool, Change)> = st.stats.cards.iter().map(|n| {
-                    let name = n.clone();
-                    (n.as_str(), st.stats.gpu.as_ref().is_some_and(|g| g.name == *n), Rc::new(move |c: &mut Config| c.bar.card = name.clone()) as Change)
-                }).collect();
-                l.wide(tr("On the graphics card island"), &all);
+            if st.stats.cards.len() > 1 {
+                type Put = fn(&mut Config, String);
+                let both: [(Island, &str, Put); 2] = [(Island::Gpu, tr("On the graphics card island"), |c, n| c.bar.card = n), (Island::Gpu2, tr("On the second graphics card island"), |c, n| c.bar.card2 = n)];
+                for (island, title, put) in both {
+                    if !cfg.bar.order.contains(&island) {
+                        continue;
+                    }
+                    let now = State::card(island).and_then(|n| st.stats.gpu[n].as_ref()).map(|g| g.name.as_str());
+                    // Not the one that the first has already.
+                    let taken = (island == Island::Gpu2).then(|| st.stats.gpu[0].as_ref().map(|g| g.name.as_str())).flatten();
+                    let all: Vec<(&str, bool, Change)> = st.stats.cards.iter().filter(|n| Some(n.as_str()) != taken).map(|n| {
+                        let name = n.clone();
+                        (n.as_str(), now == Some(n.as_str()), Rc::new(move |c: &mut Config| put(c, name.clone())) as Change)
+                    }).collect();
+                    if all.len() > 1 {
+                        l.wide(title, &all);
+                    }
+                }
             }
-            for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray) {
+            for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray && (*i != Island::Gpu2 || cfg.bar.order.contains(i) || cfg.bar.order.contains(&Island::Gpu) && st.stats.cards.len() > 1)) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }

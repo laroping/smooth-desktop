@@ -220,7 +220,7 @@ fn detail(st: &State, i: Island) -> String {
     match i {
         Island::Memory if s.mem_total > 0 => format!("{}, {}", percent(s.mem_used as f32 / s.mem_total as f32), bytes(s.mem_used)),
         Island::Cpu => percent(s.cpu),
-        Island::Gpu => s.gpu.as_ref().map_or(String::new(), |g| format!("{}: {}", g.name, percent(g.load))),
+        Island::Gpu | Island::Gpu2 => s.gpu[State::card(i).unwrap_or(0)].as_ref().map_or(String::new(), |g| format!("{}: {}", g.name, percent(g.load))),
         Island::Disk => s.disks.first().map_or(String::new(), |d| match st.cfg.bar.disk {
             DiskShows::Free => format!("{}: {}", d.letter, tr("{} free").replace("{}", &bytes(d.free))),
             DiskShows::Activity => format!("{}: {}", d.letter, tr("{} active").replace("{}", &percent(d.busy))),
@@ -271,6 +271,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Memory => w("Memory"),
         Island::Cpu => w("Processor"),
         Island::Gpu => w("Graphics card"),
+        Island::Gpu2 => w("Second graphics card"),
         Island::Disk => w("Disks"),
         Island::Network => w("Network"),
         Island::Github => w("GitHub"),
@@ -559,15 +560,20 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.gap(6.0 + room);
             f.sized(&bytes(s.mem_used), &bytes(s.mem_total), TEXT, 400, c.dim);
         }
-        Island::Cpu | Island::Gpu => {
-            let card = i == Island::Gpu;
-            let v = if card { st.stats.gpu.as_ref().map_or(0.0, |g| g.load) } else { st.stats.cpu };
-            f.icon(if card { g::GPU } else { g::CPU }, 15.0, c.dim);
+        Island::Cpu | Island::Gpu | Island::Gpu2 => {
+            let card = State::card(i);
+            let v = card.map_or(st.stats.cpu, |n| st.stats.gpu[n].as_ref().map_or(0.0, |g| g.load));
+            f.icon(if card.is_some() { g::GPU } else { g::CPU }, 15.0, c.dim);
+            // Side by side they look the same: so each has its number.
+            if let Some(n) = card.filter(|_| [Island::Gpu, Island::Gpu2].iter().all(|i| st.cfg.bar.order.contains(i))) {
+                f.gap(3.0);
+                f.text(&(n + 1).to_string(), 10.5, 600, c.faint);
+            }
             f.gap(7.0);
             f.sized(&percent(v), "88%", TEXT, 600, c.text);
             f.gap(8.0);
             f.add(52.0 + extra, |ui, r| {
-                let mut h: Vec<f32> = if card { &st.gpu } else { &st.cpu }.iter().copied().collect();
+                let mut h: Vec<f32> = card.map_or(&st.cpu, |n| &st.gpu[n]).iter().copied().collect();
                 while h.len() < 30 {
                     h.insert(0, 0.0);
                 }
@@ -677,8 +683,8 @@ fn meter_down(f: &mut Flow, st: &State, i: Island, day: Date) {
             short(f, v, g::MEMORY, &percent(v), "88%");
         }
         Island::Cpu => short(f, s.cpu, g::CPU, &percent(s.cpu), "88%"),
-        Island::Gpu => {
-            let v = s.gpu.as_ref().map_or(0.0, |g| g.load);
+        Island::Gpu | Island::Gpu2 => {
+            let v = s.gpu[State::card(i).unwrap_or(0)].as_ref().map_or(0.0, |g| g.load);
             short(f, v, g::GPU, &percent(v), "88%");
         }
         Island::Disk => {

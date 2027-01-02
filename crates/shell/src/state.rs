@@ -314,6 +314,7 @@ pub enum Act {
     Space(crate::parts::Space),
     /// Archives open in the built-in file manager, or in the program Windows has for them.
     OwnZip(bool),
+    FullMenu(bool),
     /// Ends what runs in the background for nothing.
     Clean,
     ColorPicker,
@@ -480,7 +481,7 @@ pub struct State {
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
-    pub gpu: VecDeque<f32>,
+    pub gpu: [VecDeque<f32>; 2],
     pub traffic: VecDeque<(f32, f32)>,
     pub top: Vec<os::stats::Process>,
 
@@ -553,6 +554,8 @@ pub struct State {
     pub installed: bool,
     pub permanent: Permanent,
     pub own_zip: bool,
+    /// See `parts::full_menu`.
+    pub full_menu: bool,
     /// Cleaning up (`None`), or the memory that gave.
     pub freed: Option<Option<u64>>,
     pub update: crate::update::Stage,
@@ -591,6 +594,14 @@ impl State {
         g.terminal |= crate::swap::wanted(&g, self.permanent.active);
         g.notepad |= crate::swap::notepad_wanted(&g, self.permanent.active);
         if self.permanent.active { smooth_core::config::General { replace_taskbar: true, own_files: true, own_tasks: true, own_desktop: false, ..g } } else { g }
+    }
+    /// Which of the two graphics cards an island is for.
+    pub fn card(i: Island) -> Option<usize> {
+        match i {
+            Island::Gpu => Some(0),
+            Island::Gpu2 => Some(1),
+            _ => None,
+        }
     }
     /// What to call the user: the name from the settings, else the one Windows knows.
     pub fn name(&self) -> &str {
@@ -695,6 +706,7 @@ impl State {
             installed: false,
             permanent: Permanent::default(),
             own_zip: true,
+            full_menu: false,
             freed: None,
             ran: vec![],
             ran_open: false,

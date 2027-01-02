@@ -37,7 +37,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Widget(i) => match i {
             Island::Memory => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0 + 42.0),
             Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
-            Island::Gpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 68.0 + 34.0 + TOP as f32 * 38.0),
+            Island::Gpu | Island::Gpu2 => (340.0, PAD * 2.0 + 30.0 + 92.0 + 68.0 + 34.0 + TOP as f32 * 38.0),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Github => (400.0, 260.0),
@@ -97,10 +97,11 @@ pub fn draw(ui: &mut Ui, w: &What) {
             load(ui, &mut a, st.stats.cpu, &st.cpu);
             top(ui, a, Island::Cpu);
         }
-        Island::Gpu => {
-            let g = st.stats.gpu.clone().unwrap_or_default();
+        Island::Gpu | Island::Gpu2 => {
+            let n = State::card(i).unwrap_or(0);
+            let g = st.stats.gpu[n].clone().unwrap_or_default();
             title(ui, &mut a, tr("Graphics card"), &g.name);
-            load(ui, &mut a, g.load, &st.gpu);
+            load(ui, &mut a, g.load, &st.gpu[n]);
             let cells = a.cut_top(56.0).columns(2, 10.0);
             a.cut_top(12.0);
             let heat = g.heat.map_or("–".into(), |t| format!("{t:.0} °C"));

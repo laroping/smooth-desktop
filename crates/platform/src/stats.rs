@@ -30,8 +30,8 @@ pub struct Stats {
     /// Bytes per second.
     pub down: f64,
     pub up: f64,
-    /// The card that was asked for, and the names of all of them.
-    pub gpu: Option<crate::gpu::Gpu>,
+    /// The cards that were asked for, and the names of all of them.
+    pub gpu: [Option<crate::gpu::Gpu>; 2],
     pub cards: Vec<String>,
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -95,7 +95,7 @@ impl Sampler {
         } else {
             self.drives.clear();
         }
-        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: list, down, up, gpu: None, cards: vec![] }
+        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: list, down, up, gpu: [None, None], cards: vec![] }
     }
 
     /// Partitions of one drive share its activity, as in Task Manager.

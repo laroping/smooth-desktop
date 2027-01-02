@@ -196,6 +196,8 @@ pub enum Island {
     Memory,
     Cpu,
     Gpu,
+    /// Another graphics card, where there is more than one.
+    Gpu2,
     Disk,
     Network,
     Github,
@@ -213,6 +215,7 @@ impl Island {
         Island::Memory,
         Island::Cpu,
         Island::Gpu,
+        Island::Gpu2,
         Island::Disk,
         Island::Network,
         Island::Github,
@@ -464,6 +467,8 @@ pub struct Bar {
     pub disk: DiskShows,
     /// The graphics card that is measured, by its name. Empty: the one with the most memory of its own.
     pub card: String,
+    /// The one of the second island. Empty: the best of the others.
+    pub card2: String,
     /// Where islands stand that have been told. See `stand`.
     pub stands: BTreeMap<Island, Stand>,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
@@ -820,6 +825,7 @@ impl Default for Bar {
             stands: BTreeMap::new(),
             disk: DiskShows::Free,
             card: String::new(),
+            card2: String::new(),
             pins: None,
             hidden_apps: vec![],
             icons: BTreeMap::new(),

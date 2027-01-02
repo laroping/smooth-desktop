@@ -226,8 +226,8 @@ pub struct StatsAsk {
     pub network: bool,
     pub disks: bool,
     pub disk_activity: bool,
-    /// The graphics card, by its name, and if somebody looks at its panel.
-    pub card: Option<(String, bool)>,
+    /// The graphics cards, by their names, which of them are shown, and whose panel somebody looks at.
+    pub cards: Option<([String; 2], [bool; 2], Option<usize>)>,
     /// Also list which programs take the most.
     pub top: bool,
 }
@@ -258,14 +258,21 @@ pub fn stats(link: &Link) -> Sender<StatsAsk> {
                 ask = StatsAsk { top: ask.top || next.top, ..next };
             }
             // The list first: a disk that has to wake up can hold up the rest for seconds.
-            let mut top = ask.top.then(|| s.top(6, ask.card.as_ref().filter(|c| c.1).map(|c| c.0.as_str())));
+            let two = ask.cards.as_ref().map_or([None, None], |c| s.cards.two(&c.0[0], &c.0[1]));
+            let panel = ask.cards.as_ref().and_then(|c| c.2);
+            let mut top = ask.top.then(|| s.top(6, panel.and_then(|n| two[n].as_deref())));
             if let Some(t) = top.take_if(|_| ask.disks) {
                 link.send(Msg::Top(t));
             }
             // Otherwise both at once, or the panel would be painted twice.
             let mut all = s.sample_requested(ask.disks, ask.disk_activity, ask.network);
-            match &ask.card {
-                Some((name, panel)) => (all.gpu, all.cards) = (s.cards.sample(name, *panel), s.cards.names()),
+            match &ask.cards {
+                Some((_, shown, _)) => {
+                    for n in 0..2 {
+                        all.gpu[n] = two[n].as_ref().filter(|_| shown[n]).and_then(|c| s.cards.sample(c, panel == Some(n)));
+                    }
+                    all.cards = s.cards.names();
+                }
                 None => s.cards = Default::default(),
             }
             link.send(Msg::Stats(all, top));

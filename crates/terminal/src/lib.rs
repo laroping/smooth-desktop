@@ -392,7 +392,7 @@ unsafe fn below_title(h: HWND) -> (i32, i32) {
 }
 
 /// How much of the ground stays over the blur, of 255: more than of a title bar, as text is read on it for long.
-const KEPT: u8 = 186;
+const KEPT: u8 = 164;
 
 /// Colours and glass, as the bar has them now.
 unsafe fn dress(h: HWND) {

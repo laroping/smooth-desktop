@@ -7,9 +7,9 @@ use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::{Controls::MARGINS, Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass}, WindowsAndMessaging::*};
 
 /// How much of a background colour stays over the blur, of 255.
-const KEPT: u8 = 128;
+const KEPT: u8 = 120;
 /// The same of a list of files: names are to be read.
-const LIST: u8 = 190;
+const LIST: u8 = 180;
 /// The tint of the bar from which these are meant. Darker glass there is darker here, and clearer glass clearer.
 const USUAL: f32 = 0.62;
 
@@ -27,9 +27,11 @@ fn by(kept: u8, tint: f32) -> u8 {
 /// How much of their background colours the bars of the file manager keep over the blur, of 255.
 pub fn bars() -> u32 { tinted(KEPT).into() }
 /// The same of a list of files.
-pub fn list() -> u8 { covered(tinted(LIST), crate::home::look().map_or(0.5, |l| l.cover)) }
+pub fn list() -> u8 { over(LIST) }
+/// The same for anything else that is read: as much as the tint and the cover of the settings make of `kept`.
+pub fn over(kept: u8) -> u8 { covered(tinted(kept), crate::home::look().map_or(0.5, |l| l.cover)) }
 /// More or less of that, as somebody wants it: all of it at 1, and hardly any at 0.
-fn covered(kept: u8, cover: f32) -> u8 {
+pub fn covered(kept: u8, cover: f32) -> u8 {
     let (k, c) = (f32::from(kept), cover.clamp(0.0, 1.0));
     (if c >= 0.5 { k + (255.0 - k) * (c - 0.5) * 2.0 } else { k * (0.25 + 1.5 * c) }).round() as u8
 }
@@ -68,7 +70,7 @@ pub fn frame(h: HWND) {
 
 /// The plain blur of Windows behind `h`: smooth, without the grain and the grey of its acrylic.
 /// `state`: 0 for none of it, 2 to see through it as it is, 3 blurred.
-fn blur(h: HWND, state: u32) -> bool {
+pub fn blur(h: HWND, state: u32) -> bool {
     #[repr(C)]
     struct Accent { state: u32, flags: u32, colour: u32, animation: u32 }
     #[repr(C)]
@@ -206,7 +208,7 @@ const KEPT_MARK: [u16; 11] = [b'S' as u16, b'm' as u16, b'o' as u16, b'o' as u16
 pub fn kept(h: HWND) -> u32 {
     match unsafe { GetPropW(h, KEPT_MARK.as_ptr()) } as usize {
         0 => bars(),
-        n => tinted(n.min(255) as u8).into(),
+        n => over(n.min(255) as u8).into(),
     }
 }
 

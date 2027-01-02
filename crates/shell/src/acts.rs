@@ -657,6 +657,11 @@ impl App {
                 crate::parts::set_space(to);
                 self.dirty |= topic::VIEW;
             }
+            Act::FullMenu(on) => {
+                crate::parts::set_full_menu(on);
+                self.st.full_menu = crate::parts::full_menu();
+                self.dirty |= topic::VIEW;
+            }
             Act::OwnZip(on) => {
                 crate::parts::set_own_zip(on);
                 self.st.own_zip = crate::parts::own_zip();

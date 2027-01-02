@@ -33,10 +33,10 @@ pub struct Cards {
     all: Vec<Card>,
     looked: Option<Instant>,
     /// The running time of each engine of a card, and when that was.
-    was: Option<(LUID, Vec<u64>, Instant)>,
+    was: Vec<(LUID, Vec<u64>, Instant)>,
     turn: u32,
     /// What of it takes longer to find out: the memory in use, and how hot it is.
-    more: Option<(LUID, u64, Option<f32>)>,
+    more: Vec<(LUID, u64, Option<f32>)>,
     programs: HashMap<(u32, u32), u64>,
     programs_at: Option<(LUID, Instant)>,
 }
@@ -133,6 +133,12 @@ fn cards() -> Vec<Card> {
 fn pick<'a>(all: &'a [Card], name: &str) -> Option<&'a Card> {
     all.iter().find(|c| c.name == name).or_else(|| all.iter().rev().max_by_key(|c| c.dedicated))
 }
+fn two(all: &[Card], first: &str, second: &str) -> [Option<String>; 2] {
+    let a = pick(all, first).map(|c| c.name.clone());
+    let rest = || all.iter().filter(|c| Some(&c.name) != a.as_ref());
+    let b = rest().find(|c| c.name == second).or_else(|| rest().rev().max_by_key(|c| c.dedicated)).map(|c| c.name.clone());
+    [a, b]
+}
 /// The share of the time between two looks in which the busiest of them worked. Times are in units of 100 ns; one of nothing may be from long ago.
 fn busiest(was: &[u64], now: &[u64], secs: f64) -> f32 {
     let most = was.iter().zip(now).filter(|(a, _)| **a > 0).map(|(a, b)| b.saturating_sub(*a)).max().unwrap_or(0);
@@ -146,6 +152,11 @@ impl Cards {
             (self.all, self.looked) = (cards(), Some(Instant::now()));
         }
     }
+    /// The names of the two that are meant: never the same one twice, and no second where there is none.
+    pub fn two(&mut self, first: &str, second: &str) -> [Option<String>; 2] {
+        self.look();
+        two(&self.all, first, second)
+    }
     pub fn names(&mut self) -> Vec<String> {
         self.look();
         self.all.iter().map(|c| c.name.clone()).collect()
@@ -157,7 +168,7 @@ impl Cards {
         let none = HANDLE::default();
         // Some drivers take half a millisecond for each engine, and most of those never do anything: they are asked now and then.
         self.turn = self.turn.wrapping_add(1);
-        let old = self.was.as_ref().filter(|w| w.0 == c.luid && !self.turn.is_multiple_of(15)).map(|w| &w.1);
+        let old = self.was.iter().find(|w| w.0 == c.luid && !self.turn.is_multiple_of(15)).map(|w| &w.1);
         let now: Option<Vec<u64>> = (0..c.nodes).map(|n| match old.and_then(|o| o.get(n as usize)) {
             Some(0) => Some(0),
             _ => ask(NODE, c.luid, none, n).map(|r| r[0]),
@@ -167,19 +178,22 @@ impl Cards {
             return None;
         };
         let at = Instant::now();
-        let load = self.was.as_ref().filter(|w| w.0 == c.luid).map_or(0.0, |w| busiest(&w.1, &now, (at - w.2).as_secs_f64()));
+        let load = self.was.iter().find(|w| w.0 == c.luid).map_or(0.0, |w| busiest(&w.1, &now, (at - w.2).as_secs_f64()));
         let own = c.dedicated >= 512 << 20;
-        let (_, used, hot) = match self.more.filter(|m| !all && m.0 == c.luid) {
-            Some(m) => m,
+        let (_, used, hot) = match self.more.iter().find(|m| !all && m.0 == c.luid) {
+            Some(m) => *m,
             None => {
                 // What is in use of a segment, and if that is memory of the computer.
                 let parts = (0..c.segments).filter_map(|s| ask(SEGMENT, c.luid, none, s)).map(|r| (r[2], r[5] as u32 != 0));
                 (c.luid, parts.filter(|p| p.1 != own).map(|p| p.0).sum(), heat(c.luid))
             }
         };
-        self.more = Some((c.luid, used, hot));
+        let id = c.luid;
+        self.more.retain(|m| m.0 != id);
+        self.more.push((id, used, hot));
         let out = Gpu { name: c.name.clone(), load, used, total: if own { c.dedicated } else { c.shared }, heat: hot };
-        self.was = Some((c.luid, now, at));
+        self.was.retain(|w| w.0 != id);
+        self.was.push((id, now, at));
         Some(out)
     }
     /// How much each of these programs has the card do. Two looks are needed for that.
@@ -223,6 +237,12 @@ mod tests {
         assert_eq!(pick(&all, "").unwrap().name, "NVIDIA");
         assert_eq!(pick(&all, "gone").unwrap().name, "NVIDIA");
         assert!(pick(&[], "").is_none());
+        let of = |a: &str, b: &str| two(&all, a, b).map(|n| n.unwrap_or_default());
+        assert_eq!(of("", ""), ["NVIDIA", "NVIDIA #2"]);
+        assert_eq!(of("Intel", ""), ["Intel", "NVIDIA"]);
+        assert_eq!(of("Intel", "Intel"), ["Intel", "NVIDIA"], "not the same twice");
+        assert_eq!(of("", "Intel"), ["NVIDIA", "Intel"]);
+        assert_eq!(two(&all[..1], "", "")[1], None);
     }
     #[test]
     fn the_busiest_engine_counts_and_not_all_together() {

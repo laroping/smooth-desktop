@@ -266,6 +266,8 @@ pub struct Overlay {
     shaded: bool,
     /// How dense the colour of panels is.
     tint: f32,
+    /// The same of the Run window, which is glass like the other windows, and its blur.
+    run: (f32, u8),
     pub side: Side,
     /// The pill is out without the others, so it takes the middle of the screen.
     alone: bool,
@@ -349,6 +351,7 @@ impl Overlay {
             side: Side::Here,
             shaded: false,
             tint: Self::tint(st),
+            run: Self::run(st),
             alone: false,
             unseen: false,
             kept_off: false,
@@ -366,6 +369,10 @@ impl Overlay {
         } else {
             0.25
         }
+    }
+    fn run(st: &State) -> (f32, u8) {
+        let t = crate::surface::glass(st, &What::Run).tint;
+        ((t.0.a + t.1.a) / 2.0, crate::parts::blur(st.cfg.look.blur))
     }
     fn tint(st: &State) -> f32 {
         (st.pal.tint.0.a + st.pal.tint.1.a) / 2.0
@@ -423,6 +430,7 @@ impl Overlay {
         self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), Self::under(st))?;
         self.style.still = still;
         self.tint = Self::tint(st);
+        self.run = Self::run(st);
         self.shaded = st.cfg.look.shadow.on(st.permanent.active);
         self.style.limited_host = st.permanent.active && live && !solid;
         if self.style.limited_host {
@@ -446,6 +454,7 @@ impl Overlay {
 
     pub fn retint(&mut self, st: &State, motion: Motion) -> Result<()> {
         self.tint = Self::tint(st);
+        self.run = Self::run(st);
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         for surface in self.bar.iter_mut().map(|(_, surface)| surface)
             .chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
@@ -1372,6 +1381,7 @@ impl Overlay {
     }
     // One region per settled panel. Drop obsolete regions before the next compositor frame.
     fn sync_frost(&mut self, now: Instant, tint: f32) -> Option<Instant> {
+        let run = self.run;
         if !self.style.limited_host || self.side == Side::Gone {
             self.clear_frost();
             for (_, s) in &self.bar {
@@ -1440,9 +1450,10 @@ impl Overlay {
             // one after the other, and could be seen where that panel was.
             seen.push(key);
             let at = self.frost.iter().position(|f| f.0 == key).unwrap_or_else(|| {
-                self.frost.push((key, bounds, win::Frost::new(self.show, bounds, tint).ok()));
+                self.frost.push((key, bounds, win::Frost::new(self.show, bounds, if s.what == What::Run { run.0 } else { tint }, if s.what == What::Run { run.1 } else { 2 }).ok()));
                 self.frost.len() - 1
             });
+            let tint = if s.what == What::Run { run.0 } else { tint };
             let (_, old, frost) = &mut self.frost[at];
             if let Some(f) = frost {
                 // Also when something else moved it.
@@ -1464,7 +1475,7 @@ impl Overlay {
                 let key = b.root.as_raw() as usize;
                 seen.push(key);
                 let at = self.frost.iter().position(|f| f.0 == key).unwrap_or_else(|| {
-                    self.frost.push((key, bounds, win::Frost::new(self.show, bounds, tint).ok()));
+                    self.frost.push((key, bounds, win::Frost::new(self.show, bounds, tint, 2).ok()));
                     self.frost.len() - 1
                 });
                 let (_, old, frost) = &mut self.frost[at];
