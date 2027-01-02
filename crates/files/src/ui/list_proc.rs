@@ -131,6 +131,22 @@ unsafe fn at_once(h: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
     UpdateWindow(h);
     done
 }
+/// Whether this arrow only goes to a row that is well in view. Then there is nothing to slide, and no picture of all the list is needed,
+/// which would take most of the time of a key that is held down.
+unsafe fn stays(h: HWND, key: WPARAM) -> bool {
+    let by = match key { 0x26 => -1, 0x28 => 1, _ => return false };
+    if slide::moving(h) { return false; }
+    let at = |m: u32, a: usize, b: isize| SendMessageW(h, m, a, b);
+    let (top, page, row) = (at(LVM_GETTOPINDEX, 0, 0), at(LVM_GETCOUNTPERPAGE, 0, 0), at(LVM_GETNEXTITEM, usize::MAX, LVNI_FOCUSED as isize));
+    row >= 0 && well_in(row + by, top, page)
+}
+/// A heading may be passed over on the way, so there is a little room at both ends.
+fn well_in(row: isize, top: isize, page: isize) -> bool { row >= top + 2 && row < top + page - 2 }
+#[test]
+fn only_a_row_well_in_view_needs_no_slide() {
+    assert_eq!([11, 12, 20, 27, 28, 40].map(|r| well_in(r, 10, 20)), [false, true, true, true, false, false]);
+    assert!(!well_in(1, 0, 3));
+}
 unsafe fn list_step(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {
     if m == LVM_SCROLL && lp != 0 && !desk() && IsWindowVisible(h) != 0 && SendMessageW(h, LVM_GETVIEW, 0, 0) == LV_VIEW_ICON as isize  { return at_once(h, wp, lp); }
     if m == WM_PAINT && viewmode::compact_icon() { crate::listing::small_columns(h); } // a new size reset them some messages ago
@@ -381,7 +397,7 @@ unsafe fn list_step(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: 
         RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_FRAME | RDW_NOERASE);
         return result;
     }
-    if goes && EDIT_ROW.get() < 0 {
+    if goes && EDIT_ROW.get() < 0 && !(m == WM_KEYDOWN && stays(h, wp)) {
         if let (row_h, Some(_)) = smooth_scroll::scroll_metrics(h) {
             return slide::around(h, row_h, || {
                 let taken = if m == WM_KEYDOWN { range_sel::on_key_down(h, wp, lp) } else { None };
