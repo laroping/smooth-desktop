@@ -76,12 +76,15 @@ pub fn frame(h: HWND) {
     }
 }
 
+/// Which glass a window says by `MARK` that it has: 0 none, 1 clear, 2 with the smooth blur, 3 with the one that has a grain. What else is in
+/// there is for the window itself.
+pub fn sort(mark: usize) -> usize { mark & 0xFF }
 /// Which glass a window has now, for `MARK`.
 fn glass_kind() -> usize { 1 + usize::from(crate::home::look().map_or(1, |l| l.blur)) | crate::depth::mark() << 8 }
 /// While `h` is not seen, and its picture flies with a blur of its own under it: that of the window has a little shade, which is in the
 /// picture too, and both would be darker than either. `back`: it is to be seen again.
 pub(crate) fn rests(h: HWND, back: bool) {
-    if unsafe { GetPropW(h, MARK.as_ptr()) } as usize & 0xFF == 2 {
+    if sort(unsafe { GetPropW(h, MARK.as_ptr()) } as usize) == 2 {
         blur(h, if back { crate::depth::own() } else { 2 });
         if back { crate::depth::soon(h); } else { crate::depth::hide(h); }
     }
@@ -138,7 +141,7 @@ unsafe extern "system" fn minimises(code: i32, w: WPARAM, l: LPARAM) -> LRESULT 
         let h = w as HWND;
         let small = matches!(l as i32 & 0xFFFF, SW_MINIMIZE | SW_SHOWMINIMIZED | SW_SHOWMINNOACTIVE | SW_FORCEMINIMIZE);
         // With its grain the glass is a part of the picture that flies, and the bar needs no help.
-        if code == HCBT_MINMAX as i32 && small && IsIconic(h) == 0 && IsWindowVisible(h) != 0 && matches!(GetPropW(h, MARK.as_ptr()) as usize & 0xFF, 1 | 2) && crate::home::look().is_some_and(|l| l.flies) {
+        if code == HCBT_MINMAX as i32 && small && IsIconic(h) == 0 && IsWindowVisible(h) != 0 && matches!(sort(GetPropW(h, MARK.as_ptr()) as usize), 1 | 2) && crate::home::look().is_some_and(|l| l.flies) {
             crate::veil::leaves(h);
         }
         CallNextHookEx(null_mut(), code, w, l)
@@ -680,6 +683,11 @@ mod tests {
         assert!(tint > 176 && tint < 255, "a tint lies on the glass: {tint}");
         // premultiplied: no channel is above the alpha
         for v in p { assert!([16, 8, 0].iter().all(|s| (v >> s & 255) <= v >> 24), "{v:x}"); }
+    }
+    #[test]
+    fn a_window_says_which_glass_it_has_however_strong_its_blur_is() {
+        assert_eq!(sort(glass_kind()), 2, "nobody has chosen anything: smooth");
+        for much in [0, 20, 50, 100] { assert_eq!((sort(1 | much << 8), sort(2 | much << 8)), (1, 2)); }
     }
     #[test]
     fn frost_lies_on_the_glass_and_not_on_what_is_painted() {

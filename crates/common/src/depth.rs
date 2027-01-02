@@ -28,7 +28,7 @@ fn strength() -> f32 {
     crate::home::look().filter(|l| l.blur == 1).map_or(0.5, |l| l.strength)
 }
 /// How much of each window below is seen, from the top.
-fn panes(strength: f32) -> Vec<u8> {
+pub fn panes(strength: f32) -> Vec<u8> {
     let s = strength.clamp(0.0, 1.0);
     let part = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     let all: Vec<u8> = if (s - 0.5).abs() < 0.01 { vec![] } else if s < 0.5 { vec![part(s * 2.0)] } else { (0..MOST).map(|i| part((s - 0.5) * 2.0 * MOST as f32 - i as f32)).collect() };

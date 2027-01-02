@@ -11,13 +11,19 @@ use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, DeleteObject, SetWindowRgn, HRGN, RGN_OR};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-/// How strong the blur of the windows is, of 255: a weaker one is less of it.
-static SHARE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(255);
+/// How strong the blur of the windows is, in per cent.
+static SHARE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(50);
 pub fn share(strength: f32) {
-    SHARE.store(((strength * 2.0).clamp(0.0, 1.0) * 255.0).round() as u32, std::sync::atomic::Ordering::Relaxed);
+    SHARE.store((strength.clamp(0.0, 1.0) * 100.0).round() as u32, std::sync::atomic::Ordering::Relaxed);
 }
-fn whole() -> f32 {
-    SHARE.load(std::sync::atomic::Ordering::Relaxed) as f32
+/// How much of each of its windows is seen, from the top: less of one for a weaker blur, and more of them for a stronger one, as `depth` has
+/// them below a window that stands.
+fn layers() -> Vec<u8> {
+    layers_of(SHARE.load(std::sync::atomic::Ordering::Relaxed) as f32 / 100.0)
+}
+fn layers_of(strength: f32) -> Vec<u8> {
+    let more = winrust_common::depth::panes(strength);
+    if strength < 0.49 { if more.is_empty() { vec![0] } else { more } } else { std::iter::once(255).chain(more).collect() }
 }
 
 #[derive(Clone, Copy)]
@@ -30,7 +36,7 @@ struct Way {
 }
 pub struct Glaze {
     way: Arc<Mutex<Way>>,
-    win: isize,
+    wins: Vec<(isize, u8)>,
 }
 impl Glaze {
     /// Right below `under`, a window at `at` (left, top, width, height), in which `shape` is counted. Nothing is seen until it goes.
@@ -41,17 +47,23 @@ impl Glaze {
         thread("glaze", move || unsafe {
             let [x, y, w, h] = at;
             let style = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOPMOST;
-            let Ok(win) = CreateWindowExW(style, crate::win::FROST, w!(""), WS_POPUP, x, y, w, h, None, None, None, None) else { return };
-            let (plain, none) = (DWMNCRP_DISABLED, 0xFFFF_FFFEu32);
-            let _ = DwmSetWindowAttribute(win, DWMWA_NCRENDERING_POLICY, &plain as *const _ as _, 4);
-            let _ = DwmSetWindowAttribute(win, DWMWA_BORDER_COLOR, &none as *const _ as _, 4);
-            let _ = SetLayeredWindowAttributes(win, COLORREF(0), 0, LWA_ALPHA);
-            SetWindowRgn(win, Some(region(&shape, 0.0)), false);
-            winrust_common::frost::blur(win.0, 3);
-            let _ = SetWindowPos(win, Some(hwnd(under)), x, y, w, h, SWP_SHOWWINDOW | SWP_NOACTIVATE);
+            let (mut wins, mut above) = (vec![], hwnd(under));
+            for whole in layers() {
+                let Ok(win) = CreateWindowExW(style, crate::win::FROST, w!(""), WS_POPUP, x, y, w, h, None, None, None, None) else { break };
+                let (plain, none) = (DWMNCRP_DISABLED, 0xFFFF_FFFEu32);
+                let _ = DwmSetWindowAttribute(win, DWMWA_NCRENDERING_POLICY, &plain as *const _ as _, 4);
+                let _ = DwmSetWindowAttribute(win, DWMWA_BORDER_COLOR, &none as *const _ as _, 4);
+                let _ = SetLayeredWindowAttributes(win, COLORREF(0), 0, LWA_ALPHA);
+                SetWindowRgn(win, Some(region(&shape, 0.0)), false);
+                winrust_common::frost::blur(win.0, 3);
+                let _ = SetWindowPos(win, Some(above), x, y, w, h, SWP_SHOWWINDOW | SWP_NOACTIVATE);
+                above = win;
+                wins.push((id(win), whole));
+            }
+            if wins.is_empty() { return };
             let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
-            let _ = tell.send(id(win));
-            let (mut last, mut seen) = (-1.0f32, 0u8);
+            let _ = tell.send(wins.clone());
+            let (mut last, mut seen) = (-1.0f32, -1.0f32);
             loop {
                 let mut m = MSG::default();
                 while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
@@ -68,21 +80,30 @@ impl Glaze {
                     let k = now.from + (now.to - now.from) * t;
                     if k != last {
                         last = k;
-                        SetWindowRgn(win, Some(region(&shape, k)), true);
-                        let a = (((1.0 - k) / 0.25).clamp(0.0, 1.0) * whole()).round() as u8;
-                        if a != seen {
-                            seen = a;
-                            let _ = SetLayeredWindowAttributes(win, COLORREF(0), a, LWA_ALPHA);
+                        let part = ((1.0 - k) / 0.25).clamp(0.0, 1.0);
+                        for (win, whole) in &wins {
+                            SetWindowRgn(hwnd(*win), Some(region(&shape, k)), true);
+                            if part != seen {
+                                let _ = SetLayeredWindowAttributes(hwnd(*win), COLORREF(0), (part * f32::from(*whole)).round() as u8, LWA_ALPHA);
+                            }
                         }
+                        seen = part;
                     }
                 }
                 if DwmFlush().is_err() {
                     std::thread::sleep(Duration::from_millis(8));
                 }
             }
-            let _ = DestroyWindow(win);
+            for (win, _) in wins {
+                let _ = DestroyWindow(hwnd(win));
+            }
         });
-        told.recv_timeout(Duration::from_millis(100)).ok().map(|win| Glaze { way, win })
+        told.recv_timeout(Duration::from_millis(100)).ok().map(|wins| Glaze { way, wins })
+    }
+    fn seen(&self, part: u8) {
+        for (win, whole) in &self.wins {
+            let _ = unsafe { SetLayeredWindowAttributes(hwnd(*win), COLORREF(0), whole * part, LWA_ALPHA) };
+        }
     }
     /// As `Genie::go`, which has just been called. If that did not `wait`, the time of its curves began with the image before.
     pub fn go(&self, from: f32, to: f32, time: Duration, waited: bool) {
@@ -92,7 +113,7 @@ impl Glaze {
         let mut w = self.way.lock().unwrap_or_else(|e| e.into_inner());
         // From its place it is to be there with the very next image: it has the shape of the window already.
         if from == 0.0 && w.since.is_none() {
-            let _ = unsafe { SetLayeredWindowAttributes(hwnd(self.win), COLORREF(0), whole().round() as u8, LWA_ALPHA) };
+            self.seen(1);
         }
         (w.from, w.to, w.time, w.since) = (from, to, time, Some(since));
     }
@@ -100,7 +121,7 @@ impl Glaze {
 impl Drop for Glaze {
     fn drop(&mut self) {
         // At once; its thread does the rest.
-        let _ = unsafe { SetLayeredWindowAttributes(hwnd(self.win), COLORREF(0), 0, LWA_ALPHA) };
+        self.seen(0);
         self.way.lock().unwrap_or_else(|e| e.into_inner()).over = true;
     }
 }

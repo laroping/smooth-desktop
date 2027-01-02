@@ -409,7 +409,7 @@ pub fn send(h: isize) {
 /// glass is the same before, meanwhile and after that.
 fn sheer(h: isize) -> Option<bool> {
     let w = hwnd(h);
-    let glass = unsafe { GetPropW(w, PCWSTR(winrust_common::frost::MARK.as_ptr())) }.0 as usize;
+    let glass = winrust_common::frost::sort(unsafe { GetPropW(w, PCWSTR(winrust_common::frost::MARK.as_ptr())) }.0 as usize);
     (matches!(glass, 1 | 2) && mine(h)).then_some(glass == 2)
 }
 /// That of another bar, which has other data: that one lets it fly.
