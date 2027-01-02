@@ -225,7 +225,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
         // of ice it is always there, and round
         if winrust_common::ice::on() {
             fill(dc, r, mix(pal().bg, pal().hover, 0.55 + 0.45 * lit), sc(20));
-            ice(dc, r, sc(20), 0.7 + 0.3 * lit);
+            ice(dc, r, sc(20), 0.5 + 0.2 * lit);
         } else if lit > 0.01 { fill(dc, r, mix(pal().bg, pal().hover, lit), sc(6)); }
         text(dc, "\u{E710}", r, pal().dim, DT_CENTER);
     }
@@ -273,7 +273,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     let f = hv(2000, focused);
     fill(dc, l.pill, mix(pill(), pal().accent, f), sc(10)); // the corners of a row in the pane
     fill(dc, rc(l.pill.left + 1, l.pill.top + 1, l.pill.right - 1, l.pill.bottom - 1), pill(), sc(9));
-    ice(dc, l.pill, sc(10), FAINT * 0.6);
+    ice(dc, l.pill, sc(10), 0.2);
     SelectObject(dc, f_glyph);
     let searching = SEARCHING.with_borrow(|s| s.clone());
     text(dc, if recent() && !asking() { "\u{E823}" } else if searching.is_some() || asking() { "\u{E721}" } else { "\u{E838}" }, rc(l.pill.left + sc(10), l.pill.top, l.pill.left + sc(38), l.pill.bottom), mix(pal().dim, pal().accent, f), DT_CENTER);

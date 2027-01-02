@@ -355,7 +355,7 @@ impl App {
         st.battery = power::battery();
         if !run.trial && !run.hands_off {
             if !shell::active() {
-                crate::install::hurry_autostart();
+                crate::install::mend_autostart();
             }
             keys::HOST.store(host, Relaxed);
             crate::gentle::start();
@@ -1515,7 +1515,7 @@ impl App {
             }
             Msg::Apps(mut v) => {
                 // Ours are found under the names of those they stand in for, unless there is none or one was pinned.
-                let ours = crate::parts::apps(st.cfg.general.terminal).into_iter().enumerate();
+                let ours = crate::parts::apps(st.general().terminal).into_iter().enumerate();
                 let ours: Vec<_> = ours.filter(|(i, a)| crate::parts::stands_for(*i, &v).is_none() || st.pins().contains(&a.id)).map(|(_, a)| a).collect();
                 v.extend(ours);
                 v.sort_by_cached_key(|a| a.name.to_lowercase());
@@ -2959,7 +2959,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            ((g.own_files, g.own_tasks, g.terminal, (g.run_window, g.choose_files), g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord, g.snip_chord, g.home_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, (c.bar.hide, c.bar.hide_apart, c.bar.hides.clone()))
+            ((g.own_files, g.own_tasks, (g.terminal, g.replace_terminal), (g.run_window, g.choose_files), g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord, g.snip_chord, g.home_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, (c.bar.hide, c.bar.hide_apart, c.bar.hides.clone()))
         };
         if g(&was) != g(&now) {
             self.take_over();
@@ -2971,7 +2971,7 @@ impl App {
             self.take_keys();
             self.layout();
         }
-        if was.general.terminal != now.general.terminal {
+        if (was.general.terminal, was.general.replace_terminal) != (now.general.terminal, now.general.replace_terminal) {
             self.apps_changed(0);
         }
         if !now.alerts.shots || !now.feeds.clipboard {

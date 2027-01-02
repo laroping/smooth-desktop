@@ -41,6 +41,10 @@ choice!(
     BatteryLook { Classic, Ring, Rounded }
 );
 choice!(Glass { Live, Wallpaper, Solid });
+choice!(
+    /// What the glass of the windows does to what is behind it: nothing, a smooth blur, or the one of Windows with its grain.
+    Blur { Smooth, Clear, Frosted }
+);
 choice!(Theme { Dark, Light, Auto });
 choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
@@ -268,6 +272,8 @@ pub struct General {
     pub own_tasks: bool,
     /// The terminal in here: among the apps, in the menus, and with Ctrl+Alt+T.
     pub terminal: bool,
+    /// It opens where Windows Terminal, PowerShell or the Command Prompt were meant. Not chosen: only in Permanent mode.
+    pub replace_terminal: Option<bool>,
     /// Win+R opens the Run window in here.
     pub run_window: bool,
     /// What lets somebody choose a file, in any program, is the file manager in here. Not chosen: where it replaces
@@ -307,6 +313,12 @@ pub struct Look {
     pub glass: Glass,
     /// How round the corners of islands, buttons, panels, menus and windows are, in per cent. At 0 they are square.
     pub corners: f32,
+    /// The glass of the file manager and the other windows.
+    pub blur: Blur,
+    /// How much the list of files covers the glass, 0 to 1. In the middle it is as it was meant.
+    pub cover: f32,
+    /// How strong the gloss along the edges of its tiles is, 0 to 1, with the usual one in the middle.
+    pub gloss: f32,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
     /// `#rrggbb`; empty follows the wallpaper.
@@ -656,6 +668,7 @@ impl Default for General {
             smooth_snip: None,
             own_tasks: true,
             terminal: false,
+            replace_terminal: None,
             run_window: false,
             choose_files: None,
             same_share: false,
@@ -684,6 +697,9 @@ impl Default for Look {
             theme: Theme::Auto,
             glass: Glass::Live,
             corners: 100.0,
+            blur: Blur::Smooth,
+            cover: 0.5,
+            gloss: 0.5,
             tint: 0.62,
             accent: String::new(),
             font: String::new(),
@@ -913,6 +929,9 @@ impl Config {
         if let Some(pins) = &mut self.bar.start_pins {
             pins.adopt(&std::mem::take(&mut self.bar.start_folders));
             pins.repair();
+        }
+        for v in [&mut self.look.cover, &mut self.look.gloss] {
+            *v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.5 };
         }
         self.look.corners = if self.look.corners.is_finite() { self.look.corners.clamp(0.0, 100.0).round() } else { 100.0 };
         self.look.shadow.repair();

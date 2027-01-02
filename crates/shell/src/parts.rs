@@ -2,7 +2,7 @@
 //! its window is open: closed they cost nothing, and what happens to them does not happen to the bar.
 //! What Windows is told about them holds only while we run, so without us Explorer and its Task Manager are simply back.
 use smooth_core::color::Color;
-use smooth_core::config::{Config, Theme};
+use smooth_core::config::{Blur, Config, Theme};
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
 use smooth_platform::apps::{self, App};
@@ -163,9 +163,13 @@ fn look() -> home::Look {
         clear: !cfg.look.old_files && sys.transparency && cfg.look.glass != smooth_core::config::Glass::Solid,
         glass: sys.transparency && cfg.look.glass != smooth_core::config::Glass::Solid,
         tint: cfg.look.tint,
+        blur: match cfg.look.blur { Blur::Clear => 0, Blur::Smooth => 1, Blur::Frosted => 2 },
+        cover: cfg.look.cover,
+        gloss: cfg.look.gloss,
         corners: cfg.look.corners / 100.0,
         typing_filters: cfg.general.typing_filters,
         flies: cfg.look.genie,
+        terminal: crate::swap::wanted(&cfg.general, shell::there()),
         lang: Lang::parse(smooth_core::i18n::resolve(&cfg.general.language, sys.language)),
     }
 }
@@ -184,7 +188,7 @@ pub fn share_accent(c: Color) {
 pub fn share_shape(look: &smooth_core::config::Look, written: bool) {
     use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
     static SAID: AtomicU32 = AtomicU32::new(0);
-    let now = look.tint.to_bits() ^ (look.corners as u32).rotate_left(1) | 1;
+    let now = [look.corners.to_bits(), look.cover.to_bits(), look.gloss.to_bits(), look.blur as u32].into_iter().fold(look.tint.to_bits(), |a, b| a.rotate_left(7).wrapping_mul(31) ^ b) | 1;
     if !written {
         // as it was when the program started
         let _ = SAID.compare_exchange(0, now, Relaxed, Relaxed);
@@ -257,7 +261,7 @@ fn give(key: &str) {
     }
 }
 
-fn start(args: &str) -> bool {
+pub fn start(args: &str) -> bool {
     std::env::current_exe().is_ok_and(|exe| util::run(&exe.to_string_lossy(), args, false))
 }
 pub fn open(files: bool, own: bool) {

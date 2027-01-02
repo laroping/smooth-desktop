@@ -88,15 +88,29 @@ fn command(line: &str) -> Option<(String, String)> {
     Some((path, args.to_string()))
 }
 pub fn run(line: &str, admin: bool) -> bool {
+    let (name, rest) = split(line);
+    if swapped(name, rest, admin) {
+        return true;
+    }
     let Some((what, args)) = command(line) else { return false };
     // Consoles start where the Run window starts them.
     util::run_in(&what, &args, admin, &std::env::var("USERPROFILE").unwrap_or_default())
+}
+
+/// Ours opens in the place of a terminal of Windows, where that was chosen.
+fn swapped(name: &str, args: &str, admin: bool) -> bool {
+    let Some(ours) = crate::swap::of_line(name, args).filter(|_| !admin && crate::swap::on()) else { return false };
+    crate::swap::open(ours);
+    true
 }
 
 /// A line of the Run window: a program, a folder, a file or an address. Windows says so itself when there is none.
 pub fn open_line(line: &str, admin: bool) {
     let line = smooth_core::run::expand(line, |n| std::env::var(n).ok());
     let (what, args) = smooth_core::run::split(&line, |p| Path::new(p).exists());
+    if swapped(&what, &args, admin) {
+        return;
+    }
     let home = std::env::var("USERPROFILE").unwrap_or_default();
     // The programs and panels of Windows by their short names.
     if !Path::new(&what).exists() {

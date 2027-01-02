@@ -32,6 +32,8 @@ const FONT_SIZE: i32 = 15;
 #[derive(Clone)]
 struct Shell {
     name: &'static str,
+    /// As `--shell=` has it.
+    short: &'static str,
     command: String,
 }
 
@@ -118,11 +120,24 @@ fn shells() -> Vec<Shell> {
     let programs = std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into());
     let new = format!(r"{programs}\PowerShell\7\pwsh.exe");
     if std::path::Path::new(&new).exists() {
-        v.push(Shell { name: "PowerShell 7", command: format!("\"{new}\" -NoLogo{PLAIN}") });
+        v.push(Shell { name: "PowerShell 7", short: "pwsh", command: format!("\"{new}\" -NoLogo{PLAIN}") });
     }
-    v.push(Shell { name: "PowerShell", command: format!("\"{system}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoLogo{PLAIN}") });
-    v.push(Shell { name: "Command Prompt", command: format!("\"{system}\\System32\\cmd.exe\"") });
+    v.push(Shell { name: "PowerShell", short: "powershell", command: format!("\"{system}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoLogo{PLAIN}") });
+    v.push(Shell { name: "Command Prompt", short: "cmd", command: format!("\"{system}\\System32\\cmd.exe\"") });
     v
+}
+
+/// What it was started with: `--shell=cmd`, and the folder to start in.
+fn asked(args: impl Iterator<Item = String>) -> (Option<String>, Option<String>) {
+    let (mut shell, mut dir) = (None, None);
+    for a in args {
+        match a.strip_prefix("--shell=") {
+            Some(s) => shell = Some(s.to_lowercase()),
+            None if !a.starts_with("--") && std::path::Path::new(&a).is_dir() => dir = Some(a),
+            None => {}
+        }
+    }
+    (shell, dir)
 }
 
 unsafe fn font(face: &str, px: i32, weight: i32) -> HFONT {
@@ -316,12 +331,12 @@ impl App {
         }
     }
 
-    unsafe fn open(&mut self, h: HWND, shell: usize) {
+    unsafe fn open(&mut self, h: HWND, shell: usize, dir: Option<&str>) {
         let Some(shell) = self.shells.get(shell).cloned() else { return };
         let (w, ht) = below_title(h);
         let (cols, rows) = self.grid(w, ht);
         self.next += 1;
-        match Pty::spawn(&shell.command, cols, rows, h, self.next) {
+        match Pty::spawn(&shell.command, dir, cols, rows, h, self.next) {
             Ok(pty) => {
                 self.tabs.push(Tab { id: self.next, name: shell.name, parser: vt100::Parser::new(rows, cols, 5000), pty });
                 self.active = self.tabs.len() - 1;
@@ -464,7 +479,7 @@ unsafe fn key(h: HWND, vk: u16) -> bool {
         match vk {
             0x54 if shift => {
                 with(|a| {
-                    a.open(h, 0);
+                    a.open(h, 0, None);
                 });
                 InvalidateRect(h, null(), 0);
                 return true;
@@ -538,7 +553,7 @@ unsafe fn menu_key(h: HWND, vk: u16) {
             VK_DOWN => a.menu = Some((at + 1) % n),
             VK_RETURN => {
                 a.menu = None;
-                a.open(h, at);
+                a.open(h, at, None);
             }
             VK_ESCAPE => a.menu = None,
             _ => {}
@@ -723,7 +738,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 // an open list takes the click: on a row it opens that shell, anywhere else it only closes
                 if a.menu.take().is_some() {
                     if let Hot::Row(i) = a.hit_open(width, x, y) {
-                        a.open(h, i);
+                        a.open(h, i, None);
                     }
                     return;
                 }
@@ -736,7 +751,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                     a.selection = None;
                 }
                 Hot::Close(i) => a.close(h, i),
-                Hot::Add => a.open(h, 0),
+                Hot::Add => a.open(h, 0, None),
                 Hot::Choose => a.menu = Some(0),
                 Hot::None if y >= a.origin().1 => {
                     let at = a.cell_at(x, y);
@@ -823,7 +838,11 @@ pub fn run() {
         APP.with(|a| *a.borrow_mut() = Some(app));
         dress(h);
         ShowWindow(h, SW_SHOW);
-        with(|a| a.open(h, 0));
+        let (shell, dir) = asked(std::env::args().skip(1));
+        with(|a| {
+            let first = a.shells.iter().position(|s| Some(s.short) == shell.as_deref()).unwrap_or(0);
+            a.open(h, first, dir.as_deref());
+        });
         SetFocus(h);
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {

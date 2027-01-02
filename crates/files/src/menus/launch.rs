@@ -1,8 +1,20 @@
 //! Console, terminal, VS Code, shortcut target, and shared menu label helpers.
 use crate::*;
 
+/// The terminal in here, in `dir`, where it takes the place of those of Windows. A network folder is nothing that every shell can
+/// start in.
+fn ours(shell: &str, dir: &Path) -> bool {
+    if !own() || dir.as_os_str().to_string_lossy().starts_with(r"\\") { return false; }
+    let Ok(me) = env::current_exe() else { return false };
+    std::process::Command::new(me).arg("--terminal").args((!shell.is_empty()).then(|| format!("--shell={shell}"))).arg(dir).spawn().is_ok()
+}
+fn own() -> bool { winrust_common::home::look().is_some_and(|l| l.terminal) }
+/// Is there a terminal to open a folder in?
+pub(crate) fn has_term() -> bool { own() || wt().is_some() }
+
 /// Opens a command prompt in `dir`.
 pub(crate) fn open_cmd(dir: &Path) {
+    if ours("cmd", dir) { return; }
     let comspec = env::var_os("COMSPEC").unwrap_or_else(|| "cmd.exe".into());
     let d = dir.to_string_lossy();
     // cmd refuses a network folder as its current folder and opens in C:\Windows: `pushd` gives the folder a drive letter
@@ -55,6 +67,7 @@ pub(crate) fn system32() -> Option<PathBuf> {
 
 /// Windows PowerShell in `dir`.
 pub(crate) fn open_ps(h: HWND, dir: &Path) {
+    if ours("powershell", dir) { return; }
     let Some(sys) = system32() else { return };
     if let Err(e) = spawn_console(&sys.join(POWERSHELL), "", dir, SW_SHOWNORMAL) { warn(h, &e.to_string()); }
 }
@@ -108,6 +121,7 @@ fn code_command(exe: &Path, paths: &[PathBuf]) -> std::process::Command {
 }
 
 pub(crate) fn open_term(h: HWND, dir: &Path) {
+    if ours("", dir) { return; }
     if let Some(exe) = wt() {
         if let Err(e) = term_command(&exe, dir).spawn() { warn(h, &e.to_string()); }
     }

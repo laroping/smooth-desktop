@@ -1,4 +1,5 @@
-//! Acrylic behind a window of ours. DWM shows its blur wherever a pixel's alpha says so.
+//! Glass behind a window of ours: the plain blur of Windows, smooth and clear. Its acrylic has a grain, and a grey of its own that
+//! nothing takes away. DWM shows the blur wherever a pixel's alpha says so.
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND, DwmEnableBlurBehindWindow, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute};
@@ -6,9 +7,9 @@ use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::{Controls::MARGINS, Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass}, WindowsAndMessaging::*};
 
 /// How much of a background colour stays over the blur, of 255.
-const KEPT: u8 = 138;
+const KEPT: u8 = 158;
 /// The same of a list of files: names are to be read.
-const LIST: u8 = 190;
+const LIST: u8 = 200;
 /// The tint of the bar from which these are meant. Darker glass there is darker here, and clearer glass clearer.
 const USUAL: f32 = 0.62;
 
@@ -23,7 +24,12 @@ fn by(kept: u8, tint: f32) -> u8 {
 /// How much of their background colours the bars of the file manager keep over the blur, of 255.
 pub fn bars() -> u32 { tinted(KEPT).into() }
 /// The same of a list of files.
-pub fn list() -> u8 { tinted(LIST) }
+pub fn list() -> u8 { covered(tinted(LIST), crate::home::look().map_or(0.5, |l| l.cover)) }
+/// More or less of that, as somebody wants it: all of it at 1, and hardly any at 0.
+fn covered(kept: u8, cover: f32) -> u8 {
+    let (k, c) = (f32::from(kept), cover.clamp(0.0, 1.0));
+    (if c >= 0.5 { k + (255.0 - k) * (c - 0.5) * 2.0 } else { k * (0.25 + 1.5 * c) }).round() as u8
+}
 const MARK: [u16; 12] = [b'S' as u16, b'm' as u16, b'o' as u16, b'o' as u16, b't' as u16, b'h' as u16, b'F' as u16, b'r' as u16, b'o' as u16, b's' as u16, b't' as u16, 0];
 
 /// Glass belongs to a window of its own. What lies in it, also of another process, shows that one's.
@@ -57,11 +63,32 @@ pub fn frame(h: HWND) {
     }
 }
 
+/// The plain blur of Windows behind `h`: smooth, without the grain and the grey of its acrylic.
+/// `state`: 0 for none of it, 2 to see through it as it is, 3 blurred.
+fn blur(h: HWND, state: u32) -> bool {
+    #[repr(C)]
+    struct Accent { state: u32, flags: u32, colour: u32, animation: u32 }
+    #[repr(C)]
+    struct Data { attribute: u32, data: *mut Accent, size: usize }
+    type Set = unsafe extern "system" fn(HWND, *mut Data) -> i32;
+    unsafe {
+        let Some(f) = windows_sys::Win32::System::LibraryLoader::GetProcAddress(windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(windows_sys::core::w!("user32.dll")), c"SetWindowCompositionAttribute".as_ptr() as *const u8) else { return false };
+        let set: Set = std::mem::transmute(f);
+        let mut a = Accent { state, flags: 0, colour: 0, animation: 0 };
+        set(h, &mut Data { attribute: 19, data: &mut a, size: size_of::<Accent>() }) != 0
+    }
+}
 /// Tells Windows whether there is to be glass behind `h`. False: there is none.
 unsafe fn tell(h: HWND, wanted: bool) -> bool {
     unsafe {
-        let kind: i32 = if wanted { 3 } else { 1 }; // acrylic, or none
-        let done = DwmSetWindowAttribute(h, 38, &kind as *const _ as _, 4) >= 0;
+        // The newer kind is only for the one with its grain. Where Windows does not know that, alpha does not work as it has to.
+        let how = if flies(h) { 2 } else { crate::home::look().map_or(1, |l| l.blur) };
+        let kind = if wanted && how >= 2 { 3i32 } else { 1 };
+        // In this order: to end the plain blur would take the other one with it.
+        let plain = blur(h, if !wanted || how >= 2 { 0 } else if how == 1 { 3 } else { 2 });
+        let done = DwmSetWindowAttribute(h, 38, &kind as *const _ as _, 4) >= 0 && plain;
+        if flies(h) { RemovePropW(h, PLAIN.as_ptr()); } else { SetPropW(h, PLAIN.as_ptr(), 1 as _); }
+        if wanted { SetWindowSubclass(h, Some(flying), 0x5347, 0); }
         let empty = CreateRectRgn(0, 0, -1, -1);
         let how = DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION, fEnable: i32::from(wanted && done), hRgnBlur: empty, fTransitionOnMaximized: 0 };
         let glass = DwmEnableBlurBehindWindow(h, &how) >= 0 && wanted && done;
@@ -69,6 +96,46 @@ unsafe fn tell(h: HWND, wanted: bool) -> bool {
         glass
     }
 }
+/// While a window flies it is made a layer from outside, and what is seen of it is its picture. Only the glass of Windows is in that.
+/// So it has that one for the moment, and its own again when it has landed.
+fn flies(h: HWND) -> bool {
+    unsafe { GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED != 0 || IsIconic(h) != 0 || !GetPropW(h, LEAVES.as_ptr()).is_null() }
+}
+const LEAVES: [u16; 13] = [b'S' as u16, b'm' as u16, b'o' as u16, b'o' as u16, b't' as u16, b'h' as u16, b'L' as u16, b'e' as u16, b'a' as u16, b'v' as u16, b'e' as u16, b's' as u16, 0];
+unsafe extern "system" fn flying(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize, _: usize) -> LRESULT {
+    unsafe {
+        match m {
+            WM_SYSCOMMAND if w as u32 & 0xFFF0 == SC_MINIMIZE => {
+                SetPropW(h, LEAVES.as_ptr(), 1 as _);
+                again(h);
+                let done = DefSubclassProc(h, m, w, l);
+                RemovePropW(h, LEAVES.as_ptr());
+                done
+            }
+            WM_STYLECHANGED if w as i32 == GWL_EXSTYLE && l != 0 => {
+                let s = &*(l as *const STYLESTRUCT);
+                let done = DefSubclassProc(h, m, w, l);
+                if (s.styleOld ^ s.styleNew) & WS_EX_LAYERED != 0 { again(h); }
+                done
+            }
+            // It came back without a flight.
+            WM_SIZE if w as u32 != SIZE_MINIMIZED => {
+                let done = DefSubclassProc(h, m, w, l);
+                if !flies(h) && GetPropW(h, PLAIN.as_ptr()).is_null() { again(h); }
+                done
+            }
+            WM_NCDESTROY => {
+                RemoveWindowSubclass(h, Some(flying), 0x5347);
+                for p in [LEAVES.as_ptr(), PLAIN.as_ptr()] { RemovePropW(h, p); }
+                DefSubclassProc(h, m, w, l)
+            }
+            _ => DefSubclassProc(h, m, w, l),
+        }
+    }
+}
+/// It has the glass now that it is to have while it stays where it is.
+const PLAIN: [u16; 12] = [b'S' as u16, b'm' as u16, b'o' as u16, b'o' as u16, b't' as u16, b'h' as u16, b'P' as u16, b'l' as u16, b'a' as u16, b'i' as u16, b'n' as u16, 0];
+
 /// Once more, for a window that has glass: Windows can lose it, when a window stops being a layer or the screens change, and
 /// does not say so. What lies on it would then be seen on black.
 pub fn again(h: HWND) {
@@ -221,6 +288,11 @@ mod tests {
             assert!(all.windows(2).all(|w| w[0] < w[1]), "{all:?}");
             assert!(all[4] >= 249 && all[0] > kept / 2, "{all:?}");
         }
+    }
+    #[test]
+    fn a_list_covers_more_or_less_and_usually_as_much_as_it_was_meant() {
+        assert_eq!((covered(200, 0.5), covered(200, 1.0), covered(200, 0.0)), (200, 255, 50));
+        assert!(covered(200, 0.3) < 200 && covered(200, 0.7) > 200);
     }
     #[test]
     fn white_ground_does_not_overflow() {

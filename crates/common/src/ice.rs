@@ -9,14 +9,14 @@ pub fn on() -> bool {
     crate::home::look().is_some_and(|l| l.clear) && !crate::style::style().square()
 }
 
-/// The colour of a tab or a place that is open, on `ground`: clear, and hardly more than a breath of the accent. Without ice it
-/// is the one of the style.
+/// The colour of a tab or a place that is open, on `ground`: clear, and with no colour of its own. Without ice it is the one of the
+/// style.
 pub fn open(ground: u32) -> u32 {
     let p = crate::style::pal();
-    if on() { crate::style::mix(ground, crate::style::mix(p.accent, p.text, 0.4), 0.17) } else { p.active }
+    if on() { crate::style::mix(ground, p.text, 0.12) } else { p.active }
 }
-/// What is only pointed at has this much of the light.
-pub const FAINT: f32 = 0.45;
+/// What is only pointed at has this much of the light: a tile, but hardly a frame.
+pub const FAINT: f32 = 0.12;
 
 /// How much white lies on an edge that looks into the direction `x`, `y` (of length 1).
 fn gloss(x: f32, y: f32) -> f32 {
@@ -25,7 +25,7 @@ fn gloss(x: f32, y: f32) -> f32 {
 }
 /// How much of that is left so far inside, in units of the interface.
 fn within(deep: f32) -> f32 {
-    let t = ((2.3 - deep) / 1.1).clamp(0.0, 1.0);
+    let t = ((1.75 - deep) / 1.0).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
 /// White and black on the middle of a pixel, each 0 to 1. `r`: how round the corners are. All in pixels but `scale`.
@@ -62,6 +62,7 @@ pub unsafe fn shine(dc: HDC, r: RECT, across: i32, much: f32, scale: f32) {
     if !on() || much < 0.02 || w < 6 || h < 6 || w > 8000 || h > 2000 {
         return;
     }
+    let much = much * 2.0 * crate::home::look().map_or(0.5, |l| l.gloss).clamp(0.0, 1.0);
     let light = crate::style::style().light();
     let (size, round) = ((w as f32, h as f32), (across as f32 / 2.0).min(w.min(h) as f32 / 2.0).max(0.0));
     unsafe {
@@ -75,7 +76,7 @@ pub unsafe fn shine(dc: HDC, r: RECT, across: i32, much: f32, scale: f32) {
             let px = std::slice::from_raw_parts_mut(bits as *mut u32, (w * h) as usize);
             let pixel = |x: i32, y: i32| {
                 let (white, black) = light_at(x as f32 + 0.5, y as f32 + 0.5, size, round, scale, light);
-                let (white, black) = (white * much, black * much);
+                let (white, black) = ((white * much).min(1.0), (black * much).min(1.0));
                 let (a, c) = (1.0 - (1.0 - white) * (1.0 - black), white);
                 let (a, c) = ((a * 255.0).round() as u32, (c * 255.0).round() as u32);
                 a << 24 | c.min(a) * 0x0001_0101
@@ -109,11 +110,24 @@ mod tests {
         assert!((top - left).abs() < 0.001 && (bottom - right).abs() < 0.001);
         assert!((0.33..0.37).contains(&top) && (0.6..0.64).contains(&corner) && (0.1..0.16).contains(&bottom), "{top} {corner} {bottom}");
     }
+    /// By hand: what one tile costs.
+    #[test]
+    #[ignore]
+    fn what_it_costs() {
+        let t = std::time::Instant::now();
+        let mut sum = 0.0;
+        for _ in 0..200 {
+            for y in 0..30 {
+                for x in 0..44 { sum += light_at(x as f32 + 0.5, y as f32 + 0.5, (220.0, 30.0), 15.0, 1.0, false).0; }
+            }
+        }
+        println!("{:?} for a tile ({sum})", t.elapsed() / 200);
+    }
     #[test]
     fn the_gloss_is_as_strong_along_the_whole_of_an_edge_and_gone_inside() {
         let at = |x: f32, y: f32| light_at(x, y, (200.0, 30.0), 12.0, 1.0, false).0;
         assert_eq!(at(40.5, 0.5), at(160.5, 0.5));
-        assert!(at(100.5, 0.5) > 0.35 && at(100.5, 1.5) > 0.2 && at(100.5, 4.5) < 0.05, "it fades softly");
+        assert!(at(100.5, 0.5) > 0.35 && at(100.5, 1.5) < 0.15 && at(100.5, 4.5) < 0.05, "it fades softly");
         assert_eq!(at(0.5, 0.5), 0.0, "nothing outside of a round corner");
         assert!((0..200).all(|x| (0..30).all(|y| { let (w, b) = light_at(x as f32 + 0.5, y as f32 + 0.5, (200.0, 30.0), 12.0, 1.0, true); (0.0..=1.0).contains(&w) && (0.0..=1.0).contains(&b) })));
     }

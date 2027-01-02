@@ -31,6 +31,7 @@ mod take;
 mod tools;
 mod ui;
 mod uia;
+mod swap;
 mod unseen;
 mod update;
 mod views;
@@ -93,7 +94,7 @@ fn main() {
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     smooth_core::i18n::set_language(util::system_look().language);
     match first {
-        "" | "--try" => run(first == "--try"),
+        "" | "--try" | install::STARTUP => run(first),
         "--render" => {
             if let Err(e) = render::run(&args[1..]) {
                 eprintln!("{e}");
@@ -148,9 +149,14 @@ fn on_panic() {
     }));
 }
 
-fn run(trial: bool) {
+fn run(how: &str) {
+    let trial = how == "--try";
     let since = Instant::now();
     while !guard::alone() {
+        // Windows is told twice to start us, and one of us is enough.
+        if how == install::STARTUP {
+            return;
+        }
         // The other copy may be about to end. Then this one takes its place.
         match win::call(win::Call::Show) {
             Some(pid) if !guard::ended(pid, Duration::from_millis(1500)) => return,

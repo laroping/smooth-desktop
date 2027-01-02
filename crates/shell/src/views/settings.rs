@@ -482,6 +482,9 @@ fn rows(l: &mut List, p: Page) {
                 l.choose(tr("Task Manager"), tr("Which one opens with Ctrl+Shift+Esc and from everywhere else"), &items);
             }
             l.toggle(crate::parts::TERMINAL_NAME, tr("Tabs of PowerShell and Command Prompt, among the apps and with Ctrl+Alt+T"), cfg.general.terminal, |c| c.general.terminal ^= true);
+            let swap = crate::swap::wanted(&cfg.general, st.permanent.active);
+            l.toggle(tr("Replace the terminals of Windows"), tr("Ours opens for Terminal, PowerShell and the Command Prompt, also with Win+R and in folders"), swap,
+                if swap { |c| c.general.replace_terminal = Some(false) } else { |c| c.general.replace_terminal = Some(true) });
             l.toggle(tr("Run window"), tr("Win+R opens ours instead of the one of Windows"), cfg.general.run_window, |c| c.general.run_window ^= true);
             let snip = cfg.general.smooth_snip.unwrap_or(st.permanent.active);
             l.toggle(tr("Smooth screenshots"), tr("Win+Shift+S without the Windows notification"), snip,
@@ -506,6 +509,21 @@ fn rows(l: &mut List, p: Page) {
                 let r = rect(q.right() - 172.0, q.cy() - 15.0, 172.0, 30.0);
                 l.ui.slider(r, cfg.look.corners / 100.0, None, tr("Round corners"), Slide::Corners);
                 l.ui.right(&super::bar::percent(cfg.look.corners / 100.0), value, 12.5, 400, l.ui.c.text);
+            }
+            if !cfg.look.old_files && cfg.look.glass != Glass::Solid {
+                l.pick(tr("Blur of the windows"), tr("File manager, terminal and notepad"), picks!(cfg.look.blur, look.blur; tr("Off") => Blur::Clear, tr("Smooth") => Blur::Smooth, tr("Frosted") => Blur::Frosted));
+                for (name, sub, v, slide) in [(tr("Cover of the files"), tr("Less lets more of what is behind the window through"), cfg.look.cover, Slide::Cover), (tr("Gloss on the glass"), tr("The light along the edges of tabs and buttons"), cfg.look.gloss, Slide::Gloss)] {
+                    if let Some(mut q) = l.row(name, sub, 230.0) {
+                        let value = q.cut_right(48.0);
+                        let r = rect(q.right() - 172.0, q.cy() - 15.0, 172.0, 30.0);
+                        l.ui.slider(r, v, None, name, slide);
+                        l.ui.right(&super::bar::percent(v), value, 12.5, 400, l.ui.c.text);
+                    }
+                }
+                let d = smooth_core::config::Look::default();
+                if (cfg.look.blur, cfg.look.cover, cfg.look.gloss) != (d.blur, d.cover, d.gloss) {
+                    l.button(tr("Glass as it was"), "", tr("Restore"), Act::Set(Rc::new(move |c| (c.look.blur, c.look.cover, c.look.gloss) = (d.blur, d.cover, d.gloss))));
+                }
             }
             accent(l);
             l.field(tr("Typeface"), "", Field::Font, "Segoe UI");

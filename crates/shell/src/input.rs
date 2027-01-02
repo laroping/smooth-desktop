@@ -807,6 +807,8 @@ impl App {
                 }
             }
             Slide::Tint => self.set_tint(0.3 + 0.65 * v),
+            Slide::Cover => self.set(|c| c.look.cover = (v * 20.0).round() / 20.0),
+            Slide::Gloss => self.set(|c| c.look.gloss = (v * 20.0).round() / 20.0),
             Slide::Corners => self.set(|c| c.look.corners = (v * 20.0).round() * 5.0),
             Slide::ShadowStrength => self.set(|c| c.look.shadow.strength = Shadow::at(v, Shadow::STRENGTH)),
             Slide::ShadowSize => self.set(|c| c.look.shadow.size = Shadow::at(v, Shadow::SIZE)),

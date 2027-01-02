@@ -25,10 +25,17 @@ pub struct Look {
     /// Is there glass at all, and how dark is it?
     pub glass: bool,
     pub tint: f32,
+    /// 0: what is behind the glass is as sharp as it is, 1: a smooth blur, 2: the one of Windows with its grain.
+    pub blur: u8,
+    /// How much a list covers the glass, and how strong the gloss of its tiles is: 0 to 1, usually in the middle.
+    pub cover: f32,
+    pub gloss: f32,
     /// How round corners are there, 0 to 1. Those of the windows themselves stay as they are.
     pub corners: f32,
     /// Letters typed in a folder leave only the names with them. Otherwise they go to the next name that begins with them.
     pub typing_filters: bool,
+    /// The terminal in here opens where one of Windows was meant.
+    pub terminal: bool,
     /// New windows fly out of the bar there.
     pub flies: bool,
 }
