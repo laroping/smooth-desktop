@@ -17,6 +17,8 @@
 - The task manager is of glass, too. Its tips, and those of the file manager and the Notepad, are glass as well.
 - The task manager opens as large as it was the last time, and fills the screen again if it did; it used to grow a little each time. The first time it is smaller, with narrower columns.
 - The round corners of the menus are smooth.
+- What you choose for the glass is seen in the open windows at once, while the slider moves.
+- A split view comes in from the right, and goes the same way.
 - All of these windows open where they were and as large as the last time: the terminal, the Notepad, the Recycle Bin and the window for choosing a file, too.
 - Menus, questions such as "Delete this file?" and the buttons in all of these windows are of the same glass and ice. Settings, Appearance switches the tiles off. Whoever had chosen the old file manager sees the new look once, and can go back.
 - What you type on glass has clean letters, and the caret glides in the Notepad, too.
