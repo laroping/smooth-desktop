@@ -14,6 +14,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 const MARK: PCWSTR = w!("SmoothUnseen");
 /// Whatever happens to us meanwhile, a window that should be there is not hidden for longer than this.
 const LONGEST: Duration = Duration::from_secs(2);
+/// As good as nothing. At nothing at all Windows leaves the window out, and one that was never seen has no glass in its picture.
+const HID: u8 = 1;
 const LAYER: u32 = 0x100;
 const MARKED: u32 = 0x200;
 
@@ -97,7 +99,7 @@ impl Unseen {
             let h = hwnd(mine.window);
             let ok = unsafe { SetPropW(h, MARK, Some(HANDLE(mark(was.0, was.1) as usize as _))) }.is_ok() && layer(h, true);
             let mut now = mine.now();
-            *now = if ok && *now == Now::Asked && alpha(h, 0) { Now::Hidden } else { Now::Over };
+            *now = if ok && *now == Now::Asked && alpha(h, HID) { Now::Hidden } else { Now::Over };
             mine.told.notify_all();
             // This thread has nothing else to do, so it is the one that sees to the end of it.
             let mut since = None;
@@ -130,7 +132,7 @@ impl Unseen {
     pub fn show(&self, part: f32) {
         if *self.0.now() == Now::Hidden {
             let h = hwnd(self.0.window);
-            alpha(h, (part.clamp(0.0, 1.0) * f32::from(marked(h).map_or(255, |m| m.0))).round() as u8);
+            alpha(h, ((part.clamp(0.0, 1.0) * f32::from(marked(h).map_or(255, |m| m.0))).round() as u8).max(HID));
         }
     }
 }
@@ -198,7 +200,7 @@ mod tests {
         // Its thread, this one, is busy: nobody waits for it longer than that.
         assert!(!u.hidden(Duration::from_millis(30)));
         pump(|| u.hidden(Duration::ZERO));
-        assert_eq!(seen(h), Some(0));
+        assert_eq!(seen(h), Some(HID));
         u.show(0.5);
         assert_eq!(seen(h), Some(128));
         drop(u);

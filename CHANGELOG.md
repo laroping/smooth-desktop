@@ -2,6 +2,11 @@
 
 ## 1.0.15
 
+- The genie effect takes no more pictures of the screens: a window is made see-through until it has come out of the bar. What is behind it goes on as it is, a film too, and nothing holds up the start of the animation. On screens that save power it asks for all the images they can show.
+- A window comes out of the bar you started it from. It could come from another screen.
+- The window of the file manager has its glass from the start when it comes out of the bar, and no more stripes across it.
+- The graphics card on the bar: how busy it is, and in its panel the memory, the temperature and the programs that use it most. With several cards you choose one. It is off until you switch it on (Settings, Bar; #109).
+- Hide apps from Start with a right click. Search still finds them, and Settings, Start and search lists them, to bring them back (#110). What is hidden from the bar is listed the same way.
 - The tint and the round corners you choose for the bar (Settings, Appearance) are those of the file manager and the terminal, too, and the corners also those of the task manager. The windows themselves keep their corners.
 - The file manager keeps up with a wheel that turns very fast: it no longer halts and leaps, and takes a quarter of the processor for it.
 - Glass reaches windows that are open when it is switched on. One that Windows had taken the glass from was nearly black until it was closed; now it asks for it again.

@@ -432,7 +432,11 @@ pub fn arrive(h: isize, from: Option<(RECT, isize)>) {
     if FLIGHTS.with_borrow(|f| f.len() >= 2) {
         return;
     }
-    let Ok(mut f) = lay(h, How::Coming, place, upright, bar) else { return };
+    let Ok(mut f) = lay(h, How::Coming, place, upright, bar) else {
+        // It opens as Windows does it.
+        QUIET.take();
+        return;
+    };
     if f.go(true) {
         FLIGHTS.with_borrow_mut(|all| all.push(f));
         unsafe { SetTimer(None, 0, USER_TIMER_MINIMUM, Some(step)) };

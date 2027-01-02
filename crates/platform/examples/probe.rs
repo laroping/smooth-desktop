@@ -79,12 +79,12 @@ fn main() {
             "stats" => {
                 let mut s = stats::Sampler::default();
                 s.sample(true, true);
-                s.top(5);
+                s.top(5, None);
                 wait(500);
                 let t = Instant::now();
                 println!("{:?} in {:?}", s.sample(true, true), t.elapsed());
                 let t = Instant::now();
-                println!("{:#?} in {:?}", s.top(4), t.elapsed());
+                println!("{:#?} in {:?}", s.top(4, None), t.elapsed());
             }
             "clip" => println!(
                 "{}",

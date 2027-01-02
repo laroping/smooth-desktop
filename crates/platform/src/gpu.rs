@@ -34,6 +34,9 @@ pub struct Cards {
     looked: Option<Instant>,
     /// The running time of each engine of a card, and when that was.
     was: Option<(LUID, Vec<u64>, Instant)>,
+    turn: u32,
+    /// What of it takes longer to find out: the memory in use, and how hot it is.
+    more: Option<(LUID, u64, Option<f32>)>,
     programs: HashMap<(u32, u32), u64>,
     programs_at: Option<(LUID, Instant)>,
 }
@@ -130,9 +133,9 @@ fn cards() -> Vec<Card> {
 fn pick<'a>(all: &'a [Card], name: &str) -> Option<&'a Card> {
     all.iter().find(|c| c.name == name).or_else(|| all.iter().rev().max_by_key(|c| c.dedicated))
 }
-/// The share of the time between two looks in which the busiest of them worked. Times are in units of 100 ns.
+/// The share of the time between two looks in which the busiest of them worked. Times are in units of 100 ns; one of nothing may be from long ago.
 fn busiest(was: &[u64], now: &[u64], secs: f64) -> f32 {
-    let most = was.iter().zip(now).map(|(a, b)| b.saturating_sub(*a)).max().unwrap_or(0);
+    let most = was.iter().zip(now).filter(|(a, _)| **a > 0).map(|(a, b)| b.saturating_sub(*a)).max().unwrap_or(0);
     if secs <= 0.0 { 0.0 } else { (most as f64 / 1e7 / secs).clamp(0.0, 1.0) as f32 }
 }
 
@@ -147,12 +150,18 @@ impl Cards {
         self.look();
         self.all.iter().map(|c| c.name.clone()).collect()
     }
-    /// `all`: also what nobody sees on the bar, for the driver takes its time to tell how hot it is.
+    /// `all`: also what nobody sees on the bar, for the driver takes its time to tell. Otherwise that stays as it was.
     pub fn sample(&mut self, name: &str, all: bool) -> Option<Gpu> {
         self.look();
         let c = pick(&self.all, name)?;
         let none = HANDLE::default();
-        let now: Option<Vec<u64>> = (0..c.nodes).map(|n| ask(NODE, c.luid, none, n).map(|r| r[0])).collect();
+        // Some drivers take half a millisecond for each engine, and most of those never do anything: they are asked now and then.
+        self.turn = self.turn.wrapping_add(1);
+        let old = self.was.as_ref().filter(|w| w.0 == c.luid && !self.turn.is_multiple_of(15)).map(|w| &w.1);
+        let now: Option<Vec<u64>> = (0..c.nodes).map(|n| match old.and_then(|o| o.get(n as usize)) {
+            Some(0) => Some(0),
+            _ => ask(NODE, c.luid, none, n).map(|r| r[0]),
+        }).collect();
         let Some(now) = now else {
             self.looked = None;
             return None;
@@ -160,10 +169,16 @@ impl Cards {
         let at = Instant::now();
         let load = self.was.as_ref().filter(|w| w.0 == c.luid).map_or(0.0, |w| busiest(&w.1, &now, (at - w.2).as_secs_f64()));
         let own = c.dedicated >= 512 << 20;
-        // What is committed, what is in use, and if a segment is memory of the computer.
-        let parts = (0..c.segments).filter_map(|s| ask(SEGMENT, c.luid, none, s)).map(|r| (r[2], r[5] as u32 != 0));
-        let used = parts.filter(|p| p.1 != own).map(|p| p.0).sum();
-        let out = Gpu { name: c.name.clone(), load, used, total: if own { c.dedicated } else { c.shared }, heat: if all { heat(c.luid) } else { None } };
+        let (_, used, hot) = match self.more.filter(|m| !all && m.0 == c.luid) {
+            Some(m) => m,
+            None => {
+                // What is in use of a segment, and if that is memory of the computer.
+                let parts = (0..c.segments).filter_map(|s| ask(SEGMENT, c.luid, none, s)).map(|r| (r[2], r[5] as u32 != 0));
+                (c.luid, parts.filter(|p| p.1 != own).map(|p| p.0).sum(), heat(c.luid))
+            }
+        };
+        self.more = Some((c.luid, used, hot));
+        let out = Gpu { name: c.name.clone(), load, used, total: if own { c.dedicated } else { c.shared }, heat: hot };
         self.was = Some((c.luid, now, at));
         Some(out)
     }
@@ -211,9 +226,10 @@ mod tests {
     }
     #[test]
     fn the_busiest_engine_counts_and_not_all_together() {
-        assert_eq!(busiest(&[0, 0], &[5_000_000, 2_500_000], 1.0), 0.5);
+        assert_eq!(busiest(&[10, 10], &[5_000_010, 2_500_010], 1.0), 0.5);
         assert_eq!(busiest(&[9], &[5], 1.0), 0.0);
-        assert_eq!(busiest(&[0], &[50_000_000], 1.0), 1.0);
+        assert_eq!(busiest(&[1], &[50_000_000], 1.0), 1.0);
+        assert_eq!(busiest(&[0], &[50_000_000], 1.0), 0.0, "it began at some time since");
         assert_eq!(busiest(&[], &[], 1.0), 0.0);
     }
     /// For a look by hand, beside what the task manager says.
