@@ -28,6 +28,13 @@ pub struct At {
     pub y: f32,
 }
 
+/// Where an app is in the bar of this screen, in pixels of the desktop, and the window that bar is in.
+fn button(s: &crate::overlay::Overlay, id: &str) -> Option<(RECT, isize)> {
+    let r = s.buttons().into_iter().find(|b| b.0 == id).map(|b| b.1).or_else(|| s.island(Island::Apps)).or_else(|| s.island(Island::Pill))?;
+    let at = |v: f32| (v * s.scale).round() as i32;
+    Some((RECT { left: s.m.x + at(r.x), top: s.m.y + at(r.y), right: s.m.x + at(r.right()), bottom: s.m.y + at(r.bottom()) }, s.show))
+}
+
 impl App {
     /// Windows asks for permission, and what has to be done takes a moment.
     fn permanent(&mut self, on: bool) {
@@ -97,9 +104,9 @@ impl App {
 
             Act::App(id) => self.app(&id, at.monitor),
             Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
-            Act::Launch(id) => self.launch(id, false),
-            Act::Admin(id) => self.launch(id, true),
-            Act::NewWindow(id) => self.launch(id, false),
+            Act::Launch(id) => self.launch(id, false, at.monitor),
+            Act::Admin(id) => self.launch(id, true, at.monitor),
+            Act::NewWindow(id) => self.launch(id, false, at.monitor),
             Act::Pin(id) => {
                 let mut v = self.st.pins().to_vec();
                 if !v.contains(&id) {
@@ -117,7 +124,7 @@ impl App {
                 self.set(|c| c.bar.pins = Some(v));
             }
             Act::StartPin(id, on) => self.arrange(|p| p.set_pin(&id, on)),
-            Act::StartTile(Tile::App(id)) => self.launch(id, false),
+            Act::StartTile(Tile::App(id)) => self.launch(id, false, at.monitor),
             Act::StartTile(Tile::Folder(id)) => self.show_folder(Some(id)),
             Act::EditFolder(id) => {
                 self.show_folder(Some(id));
@@ -180,7 +187,7 @@ impl App {
             }
             Act::Window(h) => {
                 self.close(false);
-                self.raise(h);
+                self.raise(h, at.monitor);
             }
             Act::ShowDesktop => self.show_desktop(),
             Act::NextLayout => self.next_layout(false, false),
@@ -672,22 +679,22 @@ impl App {
         self.st.wins.iter().find(|w| w.hwnd == h).map(|w| w.exe.clone()).filter(|exe| !exe.is_empty())
     }
     /// Bring a window to the front. With the genie effect one that is minimised comes out of the bar.
-    pub(crate) fn raise(&self, h: isize) {
+    /// That is the bar it was called from.
+    pub(crate) fn raise(&self, h: isize, from: isize) {
         if wins::minimized(h) {
-            crate::goals::arrive(h, None);
+            let place = self.st.owner.get(&h).and_then(|id| button(self.screen(from)?, id));
+            crate::goals::arrive(h, place);
         }
         wins::activate(h);
     }
-    /// Something was started: its window comes out of its button.
-    pub(crate) fn expects(&mut self, id: &str) {
-        if self.game || !self.st.cfg.look.genie || !self.st.look.animations {
+    /// Something was started on this screen: its window comes out of its button there.
+    pub(crate) fn expects(&mut self, id: &str, from: isize) {
+        // The window of a game may not like to be changed in any way.
+        if self.game || id.starts_with("steam:") || !self.st.cfg.look.genie || !self.st.look.animations {
             return;
         }
-        let Some(s) = self.screen(self.st.monitor).or(self.screens.first()) else { return };
-        let Some(r) = s.buttons().into_iter().find(|b| b.0 == id).map(|b| b.1).or_else(|| s.island(Island::Apps)).or_else(|| s.island(Island::Pill)) else { return };
-        let at = |v: f32| (v * s.scale).round() as i32;
-        let place = RECT { left: s.m.x + at(r.x), top: s.m.y + at(r.y), right: s.m.x + at(r.right()), bottom: s.m.y + at(r.bottom()) };
-        self.opening_out = Some(crate::goals::Start { place: (place, s.show), until: Instant::now() + Duration::from_secs(12) });
+        let Some(place) = self.screen(from).and_then(|s| button(s, id)).or_else(|| button(self.screens.first()?, id)) else { return };
+        self.opening_out = Some(crate::goals::Start { place, until: Instant::now() + Duration::from_secs(12) });
         crate::goals::expect(Duration::from_secs(12));
         wins::STARTING.store(true, std::sync::atomic::Ordering::Relaxed);
     }
@@ -726,7 +733,7 @@ impl App {
         let front = w.iter().position(|h| *h == self.st.active);
         let away = front.is_some_and(|i| self.st.wins.iter().any(|x| x.hwnd == w[i] && x.minimized));
         let Some(first) = w.first().copied() else {
-            return self.launch(id.to_string(), false);
+            return self.launch(id.to_string(), false, monitor);
         };
         match front.filter(|_| !away) {
             Some(i) if w.len() == 1 => {
@@ -739,12 +746,12 @@ impl App {
                 self.close(false);
                 self.poke(id, Poke::Hop(STEP));
                 // The one at the very back comes next, so clicking again goes through all of them.
-                self.raise(*w.last().unwrap());
+                self.raise(*w.last().unwrap(), monitor);
             }
             None => {
                 self.close(false);
                 self.poke(id, Poke::Hop(STEP));
-                self.raise(first);
+                self.raise(first, monitor);
             }
         }
     }
@@ -777,7 +784,7 @@ impl App {
         // On whatever screen it is.
         let all: Vec<isize> = self.st.wins.iter().filter(|w| self.st.owner.get(&w.hwnd).is_some_and(|o| o == id)).map(|w| w.hwnd).collect();
         let Some(w) = smooth_core::tasks::to_show(&all, self.st.active) else {
-            return self.launch(id.to_string(), false);
+            return self.launch(id.to_string(), false, self.here());
         };
         self.close(false);
         self.poke(id, Poke::Hop(STEP));
@@ -810,11 +817,11 @@ impl App {
             });
         }
     }
-    fn launch(&mut self, id: String, admin: bool) {
+    fn launch(&mut self, id: String, admin: bool, from: isize) {
         self.expect();
         self.close(false);
         self.starts(&id);
-        self.expects(&id);
+        self.expects(&id, from);
         let part = crate::parts::instead_of(&id, &self.st.apps).filter(|p| if *p == 0 { self.st.general().own_files } else { self.st.general().own_tasks });
         let link = self.link.clone();
         util::thread("launch", move || {

@@ -1651,7 +1651,7 @@ impl App {
                         let cur = wins::root_owner(wins::foreground());
                         let pos = list.iter().position(|&h| h == cur).unwrap_or(0);
                         let next = if back { (pos + list.len() - 1) % list.len() } else { (pos + 1) % list.len() };
-                        self.raise(list[next]);
+                        self.raise(list[next], self.here());
                     }
                 }
             }
@@ -1808,9 +1808,10 @@ impl App {
             Key::SwitchKey(k) => self.switch_key(VIRTUAL_KEY(k)),
             Key::SwitchDone => {
                 let to = self.st.switch.get(self.st.selected).copied();
+                let on = self.shown.panel.as_ref().map_or_else(|| self.here(), |p| p.monitor);
                 self.end_switch(to.is_none());
                 if let Some(h) = to {
-                    self.raise(h);
+                    self.raise(h, on);
                 }
             }
         }

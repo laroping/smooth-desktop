@@ -31,6 +31,7 @@ mod take;
 mod tools;
 mod ui;
 mod uia;
+mod unseen;
 mod update;
 mod views;
 mod win;
@@ -167,11 +168,14 @@ fn run(trial: bool) {
         std::thread::spawn(install::renamed_autostart);
         guard::start();
     }
+    // Nor may it have left a window hidden.
+    unseen::mend(false);
     let (main, before) = (std::thread::current().id(), std::panic::take_hook());
     std::panic::set_hook(Box::new(move |p| {
         let text = format!("{} {}\n{p}\n{}\n", smooth_core::APP, env!("CARGO_PKG_VERSION"), std::backtrace::Backtrace::force_capture());
         let _ = std::fs::write(util::data_dir().join("crash.txt"), text);
         if std::thread::current().id() == main {
+            unseen::mend(true);
             taskbar::give_strips();
             taskbar::give_back(PATIENCE);
         }
