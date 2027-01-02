@@ -1908,8 +1908,9 @@ impl App {
             // Everything else is ours already, and there is no Explorer to ask.
             crate::instead::wish(self.host, true);
             crate::parts::take_rest();
-            tray::start(self.link.post(Msg::Tray));
-            return self.reserve();
+            // First the place of the bar: programs ask for it as soon as the tray is there.
+            self.reserve();
+            return tray::start(self.link.post(Msg::Tray));
         }
         if on {
             crate::instead::wish(self.host, g.own_tasks);
@@ -1943,6 +1944,7 @@ impl App {
         wins::DRAGS.store(c.bar.hides_like(Hide::Never) && c.look.glass == Glass::Live, Relaxed);
         wins::FOLLOW.store(c.bar.hides_like(Hide::Covered) || c.bar.backing == smooth_core::config::Backing::Filled, Relaxed);
         let on = self.st.general().replace_taskbar && !self.run.trial;
+        taskbar::set_place(self.screens.first().filter(|_| on).map(|s| (s.edge, s.area(&self.st))));
         for s in &mut self.screens {
             s.reserve(&self.st, on);
         }

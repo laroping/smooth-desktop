@@ -411,8 +411,11 @@ unsafe fn forward_appbar(w: WPARAM, c: &COPYDATASTRUCT) -> LRESULT {
     if !appbar_needs_remarshal(c.cbData, &msg) {
         return raw();
     }
-    let (Some(eh), Some(sh)) = (known_explorer(), sh_shared()) else {
+    let Some(sh) = sh_shared() else {
         return raw();
+    };
+    let Some(eh) = known_explorer() else {
+        return unsafe { answer_appbar(sh, &msg) };
     };
     let mut explorer_pid = 0u32;
     unsafe { GetWindowThreadProcessId(eh, Some(&mut explorer_pid)) };
@@ -449,6 +452,25 @@ unsafe fn forward_appbar(w: WPARAM, c: &COPYDATASTRUCT) -> LRESULT {
         let _ = (sh.unlock)(old);
     }
     LRESULT(out as isize)
+}
+
+/// Without Explorer nobody else can say where the taskbar is. Some programs ask that before they add their icon, and
+/// Tailscale's never shows if the answer is that there is none.
+unsafe fn answer_appbar(sh: &ShShared, msg: &AppBarMsg) -> LRESULT {
+    if msg.message != ABM_GETTASKBARPOS {
+        return LRESULT(0);
+    }
+    let Some((edge, rect)) = crate::taskbar::place() else { return LRESULT(0) };
+    let data = unsafe { (sh.lock)(msg.shared as *mut c_void, msg.source_pid) } as *mut AppBarDataV2;
+    if data.is_null() {
+        return LRESULT(0);
+    }
+    unsafe {
+        (&raw mut (*data).edge).write_unaligned(edge);
+        (&raw mut (*data).rect).write_unaligned(rect);
+        let _ = (sh.unlock)(data as *mut c_void);
+    }
+    LRESULT(1)
 }
 
 /// `VanguardTrayWindowClass`, `BackgroundModeTrayIconClass` and the like.
@@ -960,5 +982,37 @@ mod tests {
         msg.shared = 0x1234;
         msg.data.size = 48;
         assert!(!appbar_needs_remarshal(64, &msg));
+    }
+    /// On a desktop of its own, that is never shown and has no Explorer.
+    #[test]
+    fn without_explorer_the_taskbar_is_where_our_bar_is() {
+        use smooth_core::config::Edge;
+        use windows::Win32::System::StationsAndDesktops::*;
+        let desktop = unsafe { CreateDesktopW(w!("smooth-test-tray"), None, None, Default::default(), GENERIC_ALL.0, None).unwrap() };
+        let of_thread = desktop.0 as isize;
+        let run = std::thread::spawn(move || unsafe {
+            SetThreadDesktop(HDESK(of_thread as _)).unwrap();
+            let ask = || {
+                let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, ..Default::default() };
+                let there = SHAppBarMessage(ABM_GETTASKBARPOS, &mut d) != 0;
+                (there, d.uEdge, d.rc)
+            };
+            assert!(!ask().0, "no window to ask yet");
+            let hi = GetModuleHandleW(None).unwrap();
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: w!("Shell_TrayWnd"), ..Default::default() });
+            let h = CreateWindowExW(Default::default(), w!("Shell_TrayWnd"), None, WS_POPUP, 0, 0, 0, 0, None, None, Some(hi.into()), None).unwrap();
+            assert!(!ask().0, "a taskbar before the bar has a place");
+            crate::taskbar::set_place(Some((Edge::Left, (-1920, 0, -1860, 1080))));
+            assert_eq!(ask(), (true, ABE_LEFT, RECT { left: -1920, top: 0, right: -1860, bottom: 1080 }));
+            crate::taskbar::set_place(Some((Edge::Bottom, (0, 1040, 1920, 1080))));
+            assert_eq!(ask(), (true, ABE_BOTTOM, RECT { left: 0, top: 1040, right: 1920, bottom: 1080 }));
+            crate::taskbar::set_place(None);
+            assert!(!ask().0, "a taskbar that is gone");
+            let _ = DestroyWindow(h);
+        })
+        .join();
+        // Only now: a desktop a thread still works on cannot be closed.
+        let _ = unsafe { CloseDesktop(desktop) };
+        run.unwrap();
     }
 }
