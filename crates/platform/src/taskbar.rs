@@ -235,6 +235,24 @@ fn whole(m: &crate::util::Monitor) -> RECT {
     RECT { left: m.x, top: m.y, right: m.x + m.w, bottom: m.y + m.h }
 }
 
+static PLACE: std::sync::Mutex<Option<(u32, RECT)>> = std::sync::Mutex::new(None);
+/// Our bar as Explorer would describe its taskbar: the edge, as Windows numbers them, and what it covers there.
+pub fn place() -> Option<(u32, RECT)> {
+    *PLACE.lock().unwrap_or_else(|e| e.into_inner())
+}
+/// `bar`: its edge and `left, top, right, bottom`. Not the strip: there is none for a bar that hides.
+pub fn set_place(bar: Option<(Edge, (i32, i32, i32, i32))>) {
+    *PLACE.lock().unwrap_or_else(|e| e.into_inner()) = bar.map(|(edge, (left, top, right, bottom))| (number(edge), RECT { left, top, right, bottom }));
+}
+fn number(edge: Edge) -> u32 {
+    match edge {
+        Edge::Bottom => ABE_BOTTOM,
+        Edge::Top => ABE_TOP,
+        Edge::Left => ABE_LEFT,
+        Edge::Right => ABE_RIGHT,
+    }
+}
+
 const EDGES: [Edge; 4] = [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right];
 /// Whether `work` still overlaps the strip of the bar or the gap at one of the other edges.
 pub fn uncovered(work: (i32, i32, i32, i32), m: &crate::util::Monitor, edge: Edge, deep: i32, gap: i32) -> bool {
@@ -333,12 +351,7 @@ impl Strip {
         }
     }
     fn at(&self, hwnd: isize, edge: Edge, rc: RECT) {
-        let edge = match edge {
-            Edge::Bottom => ABE_BOTTOM,
-            Edge::Top => ABE_TOP,
-            Edge::Left => ABE_LEFT,
-            Edge::Right => ABE_RIGHT,
-        };
+        let edge = number(edge);
         ask(move || {
             let mut d = data(crate::util::hwnd(hwnd));
             d.uEdge = edge;
