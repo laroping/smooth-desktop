@@ -137,6 +137,7 @@ impl App {
             g.text(line(18.0, 40.0), t!("Запустить новую задачу", "Run new task", ar: "تشغيل مهمة جديدة", ja: "新しいタスクの実行", pt: "Executar nova tarefa", zh: "运行新任务", es: "Ejecutar nueva tarea", de: "Neuen Task ausführen", fr: "Exécuter une nouvelle tâche", tr: "Yeni görev çalıştır", tw: "執行新工作", uk: "Запустити нове завдання", pl: "Uruchom nowe zadanie"), Font::Semibold, th.text);
             g.text(line(41.0, 59.0), t!("Имя программы, папки, документа или веб-адреса", "A program, folder, document or web address", ar: "برنامج أو مجلد أو مستند أو عنوان ويب", ja: "プログラム、フォルダー、ドキュメント、または Web アドレス", pt: "Um programa, pasta, documento ou endereço web", zh: "程序、文件夹、文档或网址", es: "Un programa, carpeta, documento o dirección web", tw: "程式、資料夾、檔案或網址", uk: "Ім'я програми, теки, документа або вебадреси", fr: "Un programme, un dossier, un document ou une adresse web", de: "Ein Programm, Ordner, Dokument oder eine Webadresse", tr: "Program, klasör, belge veya web adresi", pl: "Program, folder, dokument lub adres internetowy"), Font::Small, th.dim);
             g.soft(drop(lay.run_input), g.px(12.0), th.panel);
+            g.ice(drop(lay.run_input), g.px(12.0), 0.25);
         let buttons = [
             (lay.run_ok, t!("ОК", "OK", ar: "موافق", ja: "OK", pt: "OK", zh: "确定", es: "Aceptar", tw: "確定", uk: "ОК", de: "In Ordnung", pl: "OK"), Hit::RunOk, true),
             (lay.run_cancel, t!("Отмена", "Cancel", ar: "إلغاء", ja: "キャンセル", pt: "Cancelar", zh: "取消", es: "Cancelar", de: "Abbrechen", fr: "Annuler", tr: "İptal", tw: "取消", uk: "Скасувати", pl: "Anuluj"), Hit::RunCancel, false),
@@ -144,9 +145,12 @@ impl App {
         ];
         for (i, (r, label, hit, primary)) in buttons.into_iter().enumerate() {
             let lit = motion::glow(("run button", i), ui.run && ui.hit == hit, lay.run_panel);
-            let ground = if primary { th.accent.lerp(ink, 0.16 * lit) } else { th.bg.lerp(ink, 0.09 + 0.06 * lit) };
-            g.soft(drop(r), g.px(12.0), ground);
-            g.text_center(drop(r), label, Font::Ui, if primary { if th.dark { Rgb(0, 0, 0) } else { Rgb(255, 255, 255) } } else { th.text });
+            let iced = winrust_common::ice::on();
+            let ground = if iced { th.bg.lerp(ink, if primary { 0.15 } else { 0.08 } + 0.06 * lit) } else if primary { th.accent.lerp(ink, 0.16 * lit) } else { th.bg.lerp(ink, 0.09 + 0.06 * lit) };
+            let radius = g.px(if iced { 18.0 } else { 12.0 });
+            g.soft(drop(r), radius, ground);
+            g.ice(drop(r), radius, if primary { 0.75 } else { 0.5 } + 0.2 * lit);
+            g.text_center(drop(r), label, Font::Ui, if primary && !iced { if th.dark { Rgb(0, 0, 0) } else { Rgb(255, 255, 255) } } else { th.text });
         }
         });
     }

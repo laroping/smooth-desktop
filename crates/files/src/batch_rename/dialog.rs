@@ -122,11 +122,12 @@ unsafe fn draw(dc: HDC, rc: RECT, d: &Dlg, focus: bool) {
     }
     if let Some(e) = &d.plan.problem { ui::text(dc, &problem_text(e), l.problem, ui::error_red(), DT_LEFT); }
     SelectObject(dc, d.fonts[1] as _);
-    ui::fill(dc, l.cancel, mix(p.bg, p.text, if d.hot == Hot::Cancel { 0.14 } else { 0.08 }), ui::sc(16));
+    if !ui::tile(dc, l.cancel, false, d.hot == Hot::Cancel, true) { ui::fill(dc, l.cancel, mix(p.bg, p.text, if d.hot == Hot::Cancel { 0.14 } else { 0.08 }), ui::sc(16)); }
     ui::text(dc, t!("Отмена", "Cancel", ar: "إلغاء الأمر", ja: "キャンセル", pt: "Cancelar", zh: "取消", es: "Cancelar", de: "Abbrechen", fr: "Annuler", tr: "İptal", tw: "取消", ko: "취소", uk: "Скасувати", pl: "Anuluj"), l.cancel, p.text, DT_CENTER);
     let (bg, fg) = if !d.ready() { (mix(p.bg, p.text, 0.05), p.dim) } else { (mix(p.accent, p.text, if d.hot == Hot::Rename { 0.15 } else { 0.0 }), on_accent()) };
-    ui::fill(dc, l.rename, bg, ui::sc(16));
-    ui::text(dc, rename_label(), l.rename, fg, DT_CENTER);
+    let iced = ui::tile(dc, l.rename, true, d.hot == Hot::Rename, d.ready());
+    if !iced { ui::fill(dc, l.rename, bg, ui::sc(16)); }
+    ui::text(dc, rename_label(), l.rename, if iced && d.ready() { p.text } else { fg }, DT_CENTER);
     SelectObject(dc, old);
 }
 

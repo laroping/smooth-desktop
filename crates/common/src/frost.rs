@@ -234,6 +234,74 @@ pub fn sheer(child: HWND, glass: bool, kept: u8, gone: Option<u32>) {
         if GetLayeredWindowAttributes(child, &mut is.0, &mut is.1, &mut is.2) == 0 || is != to { SetLayeredWindowAttributes(child, to.0, to.1, to.2); }
     }
 }
+/// What a field for text looks like on glass: the colour of its ground, the one that is see-through around it, and how much of that
+/// the window keeps there.
+#[derive(Clone, Copy, PartialEq)]
+struct Field { h: HWND, ground: u32, through: u32, kept: u32 }
+thread_local!(static FIELDS: std::cell::RefCell<Vec<Field>> = const { std::cell::RefCell::new(vec![]) });
+
+/// A field for text of Windows, on glass. It is there for the keys and the pointer, but as a layer that nobody sees: its picture is laid
+/// into that of the window around it, each pixel with its own alpha. Cut out of a layer its letters would have a dark seam, and what is
+/// cut out is not there for the pointer either. `ground` is what it lies on, `through` and `kept` as the window has them for `retouch`.
+pub fn field(child: HWND, glass: bool, ground: u32, through: u32, kept: u32) {
+    if child.is_null() { return; }
+    let new = Field { h: child, ground, through, kept };
+    let known = FIELDS.with_borrow_mut(|all| {
+        let was = all.iter().position(|f| f.h == child);
+        if let Some(i) = was { all.remove(i); }
+        if glass { all.push(new); }
+        was.is_some()
+    });
+    sheer(child, glass, 1, None);
+    unsafe {
+        if glass && !known {
+            SetWindowSubclass(child, Some(field_step), 0x5348, 0);
+            SetWindowSubclass(GetParent(child), Some(around_fields), 0x5349, 0);
+        }
+        if glass { laid(child); }
+    }
+}
+/// Lays the picture of a field where it belongs.
+fn laid(h: HWND) {
+    let Some(f) = FIELDS.with_borrow(|all| all.iter().find(|f| f.h == h).copied()) else { return };
+    unsafe {
+        if GetWindowLongW(h, GWL_STYLE) as u32 & WS_VISIBLE == 0 { return; }
+        let (up, mut r, mut at) = (GetParent(h), std::mem::zeroed::<RECT>(), windows_sys::Win32::Foundation::POINT { x: 0, y: 0 });
+        GetClientRect(h, &mut r);
+        MapWindowPoints(h, up, &mut at, 1);
+        let (from, to) = (GetDCEx(h, null_mut(), DCX_CACHE), GetDCEx(up, null_mut(), DCX_CACHE));
+        SetViewportOrgEx(to, at.x, at.y, null_mut());
+        put(to, from, r, &[f.through], f.kept);
+        ReleaseDC(up, to);
+        ReleaseDC(h, from);
+    }
+}
+unsafe extern "system" fn field_step(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize, _: usize) -> LRESULT {
+    unsafe {
+        if m == WM_NCDESTROY {
+            RemoveWindowSubclass(h, Some(field_step), 0x5348);
+            FIELDS.with_borrow_mut(|all| all.retain(|f| f.h != h));
+            return DefSubclassProc(h, m, w, l);
+        }
+        let done = DefSubclassProc(h, m, w, l);
+        // It draws at once at many of these, without asking for it first. Those that only ask it something change nothing.
+        let quiet = matches!(m, WM_NCHITTEST | WM_SETCURSOR | WM_GETTEXT | WM_GETTEXTLENGTH | WM_GETFONT | WM_GETDLGCODE | WM_ERASEBKGND | WM_KEYUP | WM_NCPAINT | WM_GETOBJECT)
+            || m == WM_MOUSEMOVE && w & 1 == 0 || (0xB0..0x100).contains(&m) && !matches!(m, 0xB1 | 0xB7 | 0xC2 | 0xC7);
+        if !quiet && on(h) { laid(h); }
+        done
+    }
+}
+unsafe extern "system" fn around_fields(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize, _: usize) -> LRESULT {
+    unsafe {
+        if m == WM_NCDESTROY { RemoveWindowSubclass(h, Some(around_fields), 0x5349); }
+        let done = DefSubclassProc(h, m, w, l);
+        if m == WM_PAINT && on(h) {
+            let all: Vec<HWND> = FIELDS.with_borrow(|all| all.iter().map(|f| f.h).filter(|f| GetParent(*f) == h).collect());
+            all.into_iter().for_each(laid);
+        }
+        done
+    }
+}
 /// Takes away what lies under such a layer: only the glass is to be seen through it. `r` is in the client area of `h`.
 pub fn clear(h: HWND, r: RECT) {
     unsafe {

@@ -72,11 +72,6 @@ impl App {
         if ui.page_has_search() {
             g.soft(lay.search, g.px(12.0), th.panel);
             g.ice(lay.search, g.px(12.0), 0.2);
-            // Said by the field itself it would be on a layer of its own, where its letters get a seam.
-            if winrust_common::ice::on() && ui.search.is_empty() && !ui.run {
-                let r = R::new(lay.search.l + g.px(10.0), lay.search.t, lay.search.r - g.px(34.0), lay.search.b);
-                g.text(r, lay.search_cue, Font::Ui, th.dim.lerp(th.text, 0.15));
-            }
             g.glyph(R::new(lay.search.r - g.px(32.0), lay.search.t, lay.search.r - g.px(4.0), lay.search.b), '\u{E721}', th.dim, true);
         }
         for (r, btn, label, glyph) in &lay.buttons {

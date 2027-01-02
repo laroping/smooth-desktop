@@ -30,10 +30,7 @@ pub(super) unsafe fn address_leave(browser: HWND, msg: &MSG) {
 pub(super) fn update_search_hint() {
     let (edit, tab) = ST.with_borrow(|st| (st.edit, st.tab));
     let hint = w(&search_hint(ui::search_scope(), &cur_dir()));
-    // On glass the field is only its letters, and grey ones of Windows would be cut out of it roughly: the bar paints them.
-    let glass = winrust_common::frost::on(edit);
-    crate::ui::HINT.set(if glass { hint.clone() } else { vec![] });
-    unsafe { SendMessageW(edit, 0x1501, 1, if glass { [0u16].as_ptr() } else { hint.as_ptr() } as isize) }; // EM_SETCUEBANNER, shown while focused too
+    unsafe { SendMessageW(edit, 0x1501, 1, hint.as_ptr() as isize) }; // EM_SETCUEBANNER, shown while focused too
     ui::place_edit(tab);
     unsafe { InvalidateRect(tab, ptr::null(), 0) };
 }

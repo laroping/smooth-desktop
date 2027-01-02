@@ -440,7 +440,7 @@ unsafe fn dress(h: HWND) {
         DeleteObject(old as _);
         for f in a.fields {
             SendMessageW(f, WM_SETFONT, a.ui_font as usize, 1);
-            frost::sheer(f, glass, 255, Some(paint::field()));
+            frost::field(f, glass, paint::field(), paint::ground(), frost::bars());
             InvalidateRect(f, null(), 1);
         }
     });

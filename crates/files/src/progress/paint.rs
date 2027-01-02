@@ -80,10 +80,11 @@ pub(crate) unsafe fn draw_button(dc: HDC, r: RECT, label: &str, primary: bool, h
     } else {
         winrust_common::style::mix(p.bg, p.text, 0.08)
     };
-    ui::fill(dc, r, bg, ui::sc(16));
+    let iced = ui::tile(dc, r, primary, hot, true);
+    if !iced { ui::fill(dc, r, bg, ui::sc(16)); }
     let f = ui::font(14, 400, ui::ui_face()) as HFONT;
     let old = SelectObject(dc, f);
-    let fg = if primary { winrust_common::style::on_accent() } else { p.text };
+    let fg = if primary && !iced { winrust_common::style::on_accent() } else { p.text };
     ui::text(dc, label, r, fg, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
     SelectObject(dc, old);
     DeleteObject(f as _);

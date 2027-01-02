@@ -154,7 +154,7 @@ unsafe fn lay_name(h: HWND, name: RECT) {
         SendMessageW(e, 0x00B7, 0, 0); // EM_SCROLLCARET
         SendMessageW(e, 0x00B1, from as usize, to as isize);
     }
-    winrust_common::frost::sheer(e, true, 255, Some(ui::pill()));
+    winrust_common::frost::field(e, winrust_common::frost::on(h), ui::pill(), pal().bg, winrust_common::frost::bars());
 }
 /// A file that is clicked gives its name.
 unsafe fn take_name() {
@@ -286,14 +286,14 @@ pub(crate) unsafe fn paint(h: HWND, dc: HDC, strip: RECT) {
     let iced = winrust_common::ice::on();
     let round = sc(if iced { 14 } else { 8 });
     // as calm as the tab in front, which has the same colour
-    let calm = if iced { ui::mix(ui::lit(), pal().text, 0.08) } else { ui::mix(pal().bg, pal().accent, 0.5) };
+    let calm = if iced { ui::mix(pal().bg, pal().text, 0.13) } else { ui::mix(pal().bg, pal().accent, 0.5) };
     for (key, (part, r)) in (3100..).zip(all) {
         if r.right <= r.left { continue; }
         let can = part != Part::Open || !chosen.is_empty() || !folders.is_empty();
         let base = match part { Part::Open if can => calm, _ => ui::pill() };
         ui::fill(dc, r, base, round);
         if can { ui::glow(dc, key, r, base, ui::mix(base, pal().text, if part == Part::Open { 0.14 } else { 0.08 }), round, HOT.get() == Some(part)); }
-        ui::ice(dc, r, round, match part { Part::Open if can => 1.0, _ if can => 0.5, _ => ui::FAINT });
+        ui::ice(dc, r, round, match part { Part::Open if can => 0.75, _ if can => 0.5, _ => ui::FAINT });
         let ink = if can { pal().text } else { ui::off() };
         let label = match part {
             Part::Kind => {

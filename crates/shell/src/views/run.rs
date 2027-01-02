@@ -30,7 +30,7 @@ fn tile(ui: &Ui, r: Rect, radius: f32, fill: f32, much: f32) -> bool {
     true
 }
 fn button(ui: &mut Ui, r: Rect, label: &str, kind: Kind, act: Act) {
-    let (fill, much) = if kind == Kind::Primary { (0.17, 1.0) } else { (0.07, 0.55) };
+    let (fill, much) = if kind == Kind::Primary { (0.13, 0.75) } else { (0.07, 0.5) };
     let q = r.h / 2.0;
     if tile(ui, r, q, fill, much) {
         ui.center(label, r.inset(8.0, 0.0), 13.0, 600, ui.c.text);

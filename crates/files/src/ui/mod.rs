@@ -168,8 +168,6 @@ thread_local! {
     pub(crate) static SCOPE_RECT: std::cell::Cell<RECT> = const { std::cell::Cell::new(RECT { left: 0, top: 0, right: 0, bottom: 0 }) };
 }
 /// The address box is taking a search (Ctrl+F, the magnifier button): what is typed is a query, not a path.
-thread_local! { /// What the empty field says on glass.
-    pub(crate) static HINT: RefCell<Vec<u16>> = const { RefCell::new(Vec::new()) }; }
 pub fn set_asking(on: bool) { ASKING.set(on); }
 pub fn asking() -> bool { ASKING.get() }
 pub fn search_query() -> Option<String> { SEARCHING.with_borrow(|q| q.clone()) }

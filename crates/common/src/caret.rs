@@ -23,7 +23,9 @@ const REST: f32 = 5000.0;
 
 struct Caret {
     win: Cell<HWND>,
-    ink: Option<COLORREF>,
+    ink: Cell<Option<COLORREF>>,
+    /// The field has many lines: what is there is as high as the caret that it makes itself.
+    lines: bool,
     colour: Cell<COLORREF>,
     /// Where it is, and where it goes.
     at: Cell<f32>,
@@ -111,7 +113,10 @@ unsafe fn fill(h: HWND, c: COLORREF, alpha: u8, (wide, tall): (i32, i32)) -> boo
 impl Caret {
     /// The window it is in: the field, or the one that has the field when that is cut out along a region, where Windows
     /// does not show it.
-    unsafe fn ground(&self, h: HWND) -> HWND { if self.ink.is_some() { GetParent(h) } else { h } }
+    unsafe fn ground(&self, h: HWND) -> HWND {
+        // On glass the field is a layer, and what is in it is as see-through as that.
+        if self.ink.get().is_some() || GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED != 0 { GetParent(h) } else { h }
+    }
     unsafe fn begin(&self, h: HWND) {
         if self.win.get().is_null() {
             let class: Vec<u16> = "SmoothCaret\0".encode_utf16().collect();
@@ -119,7 +124,8 @@ impl Caret {
             RegisterClassW(&c);
             self.win.set(CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE, class.as_ptr(), ptr::null(), WS_CHILD, 0, 0, 1, 1, self.ground(h), ptr::null_mut(), ptr::null_mut(), ptr::null()));
         }
-        let ink = self.ink.unwrap_or_else(|| {
+        if GetParent(self.win.get()) != self.ground(h) { SetParent(self.win.get(), self.ground(h)); }
+        let ink = self.ink.get().unwrap_or_else(|| {
             // the colour the parent gives the text
             let dc = GetDC(h);
             SendMessageW(GetParent(h), WM_CTLCOLOREDIT, dc as usize, h as isize);
@@ -155,7 +161,8 @@ impl Caret {
             return;
         }
         let was = self.to.replace((p.x, p.y));
-        if was.0 == i32::MIN {
+        // To another line it goes at once.
+        if was.0 == i32::MIN || was.1 != p.y {
             self.at.set(p.x as f32);
         }
         if was != (p.x, p.y) || key || !self.native_hidden.get() {
@@ -181,7 +188,7 @@ impl Caret {
         self.at.set(if moves { self.at.get() + left * (1.0 - (-dt / 0.038).exp()) } else { to as f32 });
         let (much, stays) = light(self.typed.get().elapsed().as_secs_f32() * 1000.0);
         let k = GetDpiForWindow(h) as f32 / 96.0;
-        let tall = line_height(h);
+        let tall = if self.lines { native_height(h).unwrap_or_else(|| line_height(h)) } else { line_height(h) };
         let trim = (tall as f32 * 0.08).round() as i32;
         let size = ((k * 1.3).round().max(1.0) as i32, (tall - 2 * trim).max(1));
         let stamp = (self.colour.get(), (much * 255.0) as u8, size.0, size.1);
@@ -194,6 +201,13 @@ impl Caret {
             self.painted.set(Some(stamp));
         }
         let mut at = POINT { x: self.at.get().round() as i32, y: y + trim };
+        // The window around the field does not cut off what has been scrolled out of it.
+        let mut seen = windows_sys::Win32::Foundation::RECT::default();
+        GetClientRect(h, &mut seen);
+        if self.lines && (at.y < 0 || at.y + size.1 > seen.bottom || at.x < 0 || at.x >= seen.right) {
+            ShowWindow(self.win.get(), SW_HIDE);
+            return;
+        }
         MapWindowPoints(h, self.ground(h), &mut at, 1);
         if SetWindowPos(self.win.get(), HWND_TOP, at.x, at.y, size.0, size.1, SWP_NOACTIVATE | SWP_SHOWWINDOW) == 0 {
             self.restore_native(h);
@@ -224,7 +238,7 @@ unsafe extern "system" fn field(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize,
     if m == WM_NCDESTROY {
         c.restore_native(h);
         RemoveWindowSubclass(h, Some(field), ID);
-        if c.ink.is_some() {
+        if IsWindow(c.win.get()) != 0 {
             DestroyWindow(c.win.get());
         }
         let r = DefSubclassProc(h, m, w, l);
@@ -238,6 +252,7 @@ unsafe extern "system" fn field(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize,
         WM_KILLFOCUS if c.on.get() => c.end(h),
         // it had the keyboard before one could see it
         WM_SHOWWINDOW | WM_WINDOWPOSCHANGED if c.on.get() => c.follow(h, true),
+        WM_VSCROLL | WM_HSCROLL | WM_MOUSEWHEEL if c.lines && c.on.get() => c.follow(h, false),
         WM_CHAR | WM_KEYDOWN | WM_LBUTTONDOWN if c.on.get() => c.follow(h, true),
         WM_MOUSEMOVE | WM_LBUTTONUP | WM_LBUTTONDBLCLK | WM_PAINT | WM_SETTEXT | WM_PASTE | WM_CUT | WM_CLEAR | WM_UNDO | WM_SIZE | WM_IME_COMPOSITION | 0x00B1 | 0x00C2 if c.on.get() => c.follow(h, false),
         _ => {}
@@ -258,8 +273,34 @@ pub unsafe fn smooth(h: HWND) {
 /// # Safety
 /// As `smooth`.
 pub unsafe fn smooth_in(h: HWND, ink: Option<COLORREF>) {
+    begin_in(h, ink, false);
+}
+
+/// The same for a field with many lines, such as a rich edit control. Said once more, it has another colour.
+///
+/// # Safety
+/// As `smooth`.
+pub unsafe fn smooth_lines(h: HWND, ink: COLORREF) {
+    let mut data = 0;
+    if windows_sys::Win32::UI::Shell::GetWindowSubclass(h, Some(field), ID, &mut data) != 0 {
+        let c = &*(data as *const Caret);
+        c.ink.set(Some(ink));
+        c.colour.set(ink);
+        return;
+    }
+    begin_in(h, Some(ink), true);
+}
+
+/// How high the caret is that the field has made.
+unsafe fn native_height(h: HWND) -> Option<i32> {
+    let mut i: GUITHREADINFO = std::mem::zeroed();
+    i.cbSize = size_of::<GUITHREADINFO>() as u32;
+    (GetGUIThreadInfo(0, &mut i) != 0 && i.hwndCaret == h && i.rcCaret.bottom > i.rcCaret.top).then(|| i.rcCaret.bottom - i.rcCaret.top)
+}
+
+unsafe fn begin_in(h: HWND, ink: Option<COLORREF>, lines: bool) {
     let now = Instant::now();
-    let c = Box::new(Caret { ink, colour: Cell::new(0), win: Cell::new(ptr::null_mut()), at: Cell::new(0.0), to: Cell::new((i32::MIN, 0)), on: Cell::new(false), native_hidden: Cell::new(false), painted: Cell::new(None), typed: Cell::new(now), step: Cell::new(now) });
+    let c = Box::new(Caret { ink: Cell::new(ink), lines, colour: Cell::new(0), win: Cell::new(ptr::null_mut()), at: Cell::new(0.0), to: Cell::new((i32::MIN, 0)), on: Cell::new(false), native_hidden: Cell::new(false), painted: Cell::new(None), typed: Cell::new(now), step: Cell::new(now) });
     let c = Box::into_raw(c);
     if SetWindowSubclass(h, Some(field), ID, c as usize) == 0 {
         drop(Box::from_raw(c));

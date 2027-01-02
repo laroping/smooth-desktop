@@ -146,12 +146,8 @@ pub fn set_titlebar(h: winapi::shared::windef::HWND, th: crate::ui::Theme) {
     winrust_common::frost::frame(h.cast());
     winrust_common::caption::dress(h.cast(), th.bg.c(), th.text.c());
 }
-/// What the empty field for the search says. On glass the page paints that.
-pub fn cue(edit: &native_windows_gui::TextInput, says: &str) {
-    edit.set_placeholder_text(Some(if winrust_common::ice::on() { "" } else { says }));
-}
 /// On glass a field for text is a layer: what has the colour of its ground is not there, and the one that is painted for it is seen.
-pub fn sheer(edit: winapi::shared::windef::HWND, ground: crate::ui::Rgb) {
+pub fn sheer(edit: winapi::shared::windef::HWND, ground: crate::ui::Rgb, through: crate::ui::Rgb, page: bool) {
     unsafe {
         let up = winapi::um::winuser::GetParent(edit);
         let glass = winrust_common::frost::on(up.cast());
@@ -159,7 +155,8 @@ pub fn sheer(edit: winapi::shared::windef::HWND, ground: crate::ui::Rgb) {
             use winapi::um::winuser::*;
             SetWindowLongW(up, GWL_STYLE, GetWindowLongW(up, GWL_STYLE) & !(WS_CLIPCHILDREN as i32));
         }
-        winrust_common::frost::sheer(edit.cast(), glass, 255, Some(ground.c()));
+        let kept = if page { winrust_common::frost::list().into() } else { winrust_common::frost::bars() };
+        winrust_common::frost::field(edit.cast(), glass, ground.c(), through.c(), kept);
     }
 }
 

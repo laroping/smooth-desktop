@@ -113,6 +113,7 @@ impl Edit {
             self.send(EM_SETTABSTOPS, 1, &raw const eight as isize);
             self.send(EM_SETMODIFY, clean as usize, 0);
             self.listen(true);
+            winrust_common::caret::smooth_lines(self.0, ink);
         }
     }
     /// The free strip before the lines. A click in it marks them.

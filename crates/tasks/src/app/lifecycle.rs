@@ -124,9 +124,8 @@ impl App {
         self.invalidate();
         for h in [self.search.handle.hwnd(), self.run_input.handle.hwnd()].into_iter().flatten() {
             unsafe { InvalidateRect(h, null(), 1) };
-            sys::sheer(h, th.panel);
+            sys::sheer(h, th.panel, th.bg, Some(h) == self.run_input.handle.hwnd());
         }
-        sys::cue(&self.search, self.search_cue.get());
     }
 
     /// Частота обновления из параметров — в таймер окна; «Приостановлено» просто останавливает его.

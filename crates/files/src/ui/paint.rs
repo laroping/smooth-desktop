@@ -124,6 +124,15 @@ pub(crate) unsafe fn glow(dc: HDC, key: i32, r: RECT, base: u32, to: u32, rad: i
     }
 }
 
+/// A button with a word on it, as a tile of ice. `main`: the one that is meant, which is a little brighter. False: there is no ice, and
+/// nothing was painted.
+pub(crate) unsafe fn tile(dc: HDC, r: RECT, main: bool, hot: bool, can: bool) -> bool {
+    if !winrust_common::ice::on() { return false; }
+    let base = if main { 0.12 } else { 0.06 };
+    fill(dc, r, mix(pal().bg, pal().text, if can { base + if hot { 0.06 } else { 0.0 } } else { 0.04 }), sc(16));
+    ice(dc, r, sc(16), if !can { 0.25 } else if main { 0.75 } else { 0.5 } + if can && hot { 0.2 } else { 0.0 });
+    true
+}
 /// What is clicked lights up: in white where it is of ice, and else in the accent.
 fn pressed(c: u32, accent: f32, much: f32) -> u32 {
     if winrust_common::ice::on() { mix(c, pal().text, winrust_common::ice::PRESSED * much) } else { mix(c, pal().accent, accent) }
@@ -202,8 +211,11 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
             SelectObject(dc, f_small);
             let c = glyph::fit(dc, "\u{E711}", c);
             // lit in a shade of the accent, as the tab is
-            glow(dc, CLOSE + i as i32, c, mix(pal().bg, lit(), ta), mix(mix(pal().bg, lit(), ta.max(0.7)), pal().text, 0.18), sc(6), hot == CLOSE + i as i32);
-            ice(dc, c, sc(6), winrust_common::ice::CROSS * hv(CLOSE + i as i32, hot == CLOSE + i as i32));
+            // on glass a small round one
+            let iced = winrust_common::ice::on();
+            let (c, round) = if iced { (rc(c.left + sc(2), c.top + sc(2), c.right - sc(2), c.bottom - sc(2)), sc(20)) } else { (c, sc(6)) };
+            glow(dc, CLOSE + i as i32, c, mix(pal().bg, lit(), ta), mix(mix(pal().bg, lit(), ta.max(0.7)), pal().text, 0.18), round, hot == CLOSE + i as i32);
+            ice(dc, c, round, winrust_common::ice::CROSS * hv(CLOSE + i as i32, hot == CLOSE + i as i32));
             text(dc, "\u{E711}", c, mix(pal().dim, pal().text, if hot == CLOSE + i as i32 { 1.0 } else { 0.4 }), DT_CENTER);
         }
     }
@@ -357,12 +369,6 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
                 }
             }
         }
-    }
-    if focused && GetWindowTextLengthW(edit) == 0 {
-        HINT.with_borrow(|t| if !t.is_empty() {
-            SelectObject(dc, f_txt);
-            text(dc, String::from_utf16_lossy(t).trim_end_matches('\0'), rc(l.pill.left + sc(48), l.pill.top, if sr.right > sr.left { sr.left - sc(8) } else { l.pill.right - sc(12) }, l.pill.bottom), pal().dim, DT_LEFT);
-        });
     }
     CRUMBS.set(crumbs);
 

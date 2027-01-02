@@ -430,8 +430,10 @@ unsafe fn tabs(app: &mut App, dc: HDC, l: &Places) {
                 label(dc, &name, text, app.ui_font, mix(p.dim, p.text, on.max(lit)), DT_LEFT);
             }
             if cross > 0.01 {
-                round(dc, close, mix(back, p.text, 0.15 * cross), app.px(8));
-                ice(dc, close, app.px(8), ice::CROSS * cross, scale);
+                // on glass a small round one
+                let (r, radius) = if winrust_common::ice::on() { (RECT { left: close.left + app.px(2), top: close.top + app.px(2), right: close.right - app.px(2), bottom: close.bottom - app.px(2) }, app.px(20)) } else { (close, app.px(8)) };
+                round(dc, r, mix(back, p.text, 0.15 * cross), radius);
+                ice(dc, r, radius, ice::CROSS * cross, scale);
             }
             let ink = mix(mix(ground, p.dim, 0.75), p.text, cross.max(0.6 * on));
             if dirty && !hot {

@@ -22,7 +22,7 @@ pub fn asks(h: HWND, fields: &[HWND]) {
     dark_title(h);
     winrust_common::frost::ask(h);
     if winrust_common::frost::on(h) {
-        for f in fields { winrust_common::frost::sheer(*f, true, 255, Some(pill())); }
+        for f in fields { winrust_common::frost::field(*f, true, pill(), pal().bg, winrust_common::frost::ASKS); }
     }
 }
 /// The finished picture of such a window, before it is put on the screen.
