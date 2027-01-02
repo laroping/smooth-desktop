@@ -20,6 +20,7 @@
 - The space bar can show videos and files larger (#127).
 - The white of the tiles on glass has a slider of its own, and there is a little less of it. The sliders for the glass reach further in both directions.
 - No more box that says "Machine Type Mismatch" when a folder is opened (#88).
+- A bar that hides by itself shows in its live glass what is behind it now when it comes back, and no longer a window that has been minimised since.
 - Glass of a panel can no longer stay on the screen when a program takes long to start.
 
 ## 1.0.15

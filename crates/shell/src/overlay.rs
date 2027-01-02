@@ -226,6 +226,8 @@ pub struct Overlay {
     style: GlassStyle,
     wall: Option<Layer>,
     pub(crate) frost_moving: bool,
+    /// Until then the glass of the islands is painted anew all the time, for they have just come back.
+    rouse: Option<Instant>,
     /// Of which glass, where, and the window with the blur beneath it.
     frost: Vec<(usize, [i32;5], Option<win::Frost>)>,
     /// Those nothing needs any more, and until when they stay, see `spend`.
@@ -326,6 +328,7 @@ impl Overlay {
             style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st), Self::under(st))?,
             wall: None,
             frost_moving: false,
+            rouse: None,
             frost: Vec::new(),
             frame_layer: None,
             spent: vec![],
@@ -1245,6 +1248,12 @@ impl Overlay {
             }
         } else if was == Side::Gone {
             self.wake();
+            // While it was gone nobody told its glass what became of the windows behind it: it would go on showing one that has been
+            // minimised since, until something in it moves. So all around it is painted anew while it comes.
+            for (_, s) in &self.bar {
+                let _ = s.glass.wake(true);
+            }
+            self.rouse = Some(Instant::now() + time + Duration::from_millis(500));
         }
         self.mask(st);
     }
@@ -1527,6 +1536,13 @@ impl Overlay {
             keep
         });
         soon(self.band.as_ref().and_then(|b| b.tick(now).ok().flatten()));
+        if self.rouse.is_some_and(|t| now >= t) {
+            self.rouse = None;
+            for (_, s) in &self.bar {
+                let _ = s.glass.wake(false);
+            }
+        }
+        soon(self.rouse);
         let frost_tick = self.sync_frost(now, self.tint);
         self.frost_moving = frost_tick.is_some();
         self.spent.retain(|s| now < s.0);

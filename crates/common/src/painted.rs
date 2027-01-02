@@ -25,6 +25,7 @@ pub fn show(h: HWND, show: impl FnOnce(), then: impl FnOnce()) {
         let again = !fades && crate::frost::on(h) && GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED != 0;
         let hides = again && GetPropW(h, crate::veil::MARK).is_null() && GetLayeredWindowAttributes(h, &mut c, &mut a, &mut how) != 0 && (a, how) == (255, LWA_ALPHA);
         if hides { SetLayeredWindowAttributes(h, 0, 0, LWA_ALPHA); }
+        crate::veil::hidden_before(h);
         cloak(0);
         if again { layers(h); }
         if hides {

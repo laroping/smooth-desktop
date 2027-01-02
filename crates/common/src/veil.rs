@@ -83,6 +83,13 @@ pub fn ready(h: HWND) {
         }
     }
 }
+/// The bar hides a new window of any program, and it may have done so before this one could be told: its picture flies with a blur of its
+/// own, so that of the window has to go until it is there. Both together are darker than either, and the end of the way was a jump.
+pub(crate) fn hidden_before(h: HWND) {
+    unsafe {
+        if !GetPropW(h, MARK).is_null() && !GetPropW(h, DOES).is_null() && layer(h) == Some(1) { crate::frost::rests(h, false); }
+    }
+}
 /// Is it a layer already, and how much of it is seen then?
 unsafe fn layer(h: HWND) -> Option<u8> {
     unsafe {
