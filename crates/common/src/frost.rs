@@ -121,7 +121,7 @@ unsafe extern "system" fn flying(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize
             WM_STYLECHANGED if w as i32 == GWL_EXSTYLE && l != 0 => {
                 let s = &*(l as *const STYLESTRUCT);
                 let done = DefSubclassProc(h, m, w, l);
-                if (s.styleOld ^ s.styleNew) & WS_EX_LAYERED != 0 { again(h); }
+                if (s.styleOld ^ s.styleNew) & WS_EX_LAYERED != 0 { landed(h); }
                 done
             }
             // It came back without a flight.
@@ -139,6 +139,27 @@ unsafe extern "system" fn flying(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize
         }
     }
 }
+/// It is a layer now, or not any more. With that Windows throws its picture away, and those of the layers in it: what is not painted
+/// anew would be a hole, without even the blur.
+unsafe fn landed(h: HWND) {
+    unsafe extern "system" fn layer(c: HWND, _: LPARAM) -> i32 {
+        unsafe {
+            let ex = GetWindowLongW(c, GWL_EXSTYLE) as u32;
+            let mut is = (0, 0, 0);
+            if ex & WS_EX_LAYERED != 0 && GetLayeredWindowAttributes(c, &mut is.0, &mut is.1, &mut is.2) != 0 {
+                SetWindowLongW(c, GWL_EXSTYLE, (ex & !WS_EX_LAYERED) as i32);
+                SetWindowLongW(c, GWL_EXSTYLE, ex as i32);
+                SetLayeredWindowAttributes(c, is.0, is.1, is.2);
+            }
+        }
+        1
+    }
+    unsafe {
+        again(h);
+        if GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED == 0 { EnumChildWindows(h, Some(layer), 0); }
+        RedrawWindow(h, null(), null_mut(), RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_FRAME | RDW_ERASE);
+    }
+}
 /// It has the glass now that it is to have while it stays where it is.
 const PLAIN: [u16; 12] = [b'S' as u16, b'm' as u16, b'o' as u16, b'o' as u16, b't' as u16, b'h' as u16, b'P' as u16, b'l' as u16, b'a' as u16, b'i' as u16, b'n' as u16, 0];
 
@@ -151,18 +172,26 @@ pub fn again(h: HWND) {
 /// How much of its ground a small window asking something keeps: its title bar, which Windows paints, is nothing but glass.
 pub const ASKS: u32 = 0;
 
+unsafe fn dress(h: HWND) -> bool {
+    unsafe {
+        let set = |what: u32, to: i32| DwmSetWindowAttribute(h, what, (&raw const to).cast(), 4) >= 0;
+        // in a flight it has the glass that is in its picture, see `flies`
+        let how = if GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED != 0 { 2 } else { crate::home::look().map_or(1, |l| l.blur) };
+        if how >= 2 { blur(h, 0); }
+        if !set(38, if how >= 2 { 3 } else { 1 }) || how < 2 && !blur(h, 2 + u32::from(how)) { return false; }
+        let all = MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };
+        if DwmExtendFrameIntoClientArea(h, &all) < 0 { set(38, 1); blur(h, 0); return false; }
+        set(35, -1); // no colour of its own for the title bar
+        set(34, -2); // and no line around it
+        true
+    }
+}
 /// Glass for a small window that keeps the title bar of Windows: that one, too, and all of it the same. Paint it with
 /// `retouch` and `ASKS`. Call it before the window is shown.
 pub fn ask(h: HWND) {
     if !crate::home::look().is_some_and(|l| l.clear) || root(h) != h { return; }
     unsafe {
-        let set = |what: u32, to: i32| DwmSetWindowAttribute(h, what, (&raw const to).cast(), 4) >= 0;
-        let how = crate::home::look().map_or(1, |l| l.blur);
-        if !set(38, if how >= 2 { 3 } else { 1 }) || how < 2 && !blur(h, 2 + u32::from(how)) { return; }
-        let all = MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };
-        if DwmExtendFrameIntoClientArea(h, &all) < 0 { set(38, 1); blur(h, 0); return; }
-        set(35, -1); // no colour of its own for the title bar
-        set(34, -2); // and no line around it
+        if !dress(h) { return; }
         SetPropW(h, MARK.as_ptr(), 1 as _);
         SetWindowSubclass(h, Some(asking), 0x5346, 0);
         // The fields in it are layers, and what is under them is painted by the window.
@@ -174,6 +203,16 @@ unsafe extern "system" fn asking(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize
         match m {
             WM_NCDESTROY => { RemoveWindowSubclass(h, Some(asking), 0x5346); RemovePropW(h, MARK.as_ptr()); DefSubclassProc(h, m, w, l) }
             WM_NCACTIVATE => DefSubclassProc(h, m, 1, l), // the glass stays when another window is in front
+            // The bar may hide it for a moment as it comes. Without this it would stand there in black.
+            WM_STYLECHANGED if w as i32 == GWL_EXSTYLE && l != 0 => {
+                let s = &*(l as *const STYLESTRUCT);
+                let done = DefSubclassProc(h, m, w, l);
+                if (s.styleOld ^ s.styleNew) & WS_EX_LAYERED != 0 {
+                    dress(h);
+                    RedrawWindow(h, null(), null_mut(), RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_FRAME | RDW_ERASE);
+                }
+                done
+            }
             _ => DefSubclassProc(h, m, w, l),
         }
     }
