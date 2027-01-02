@@ -320,6 +320,13 @@ mod tests {
         assert!(st.results.iter().filter(|h| !matches!(h.act, Act::Launch(_))).all(|h| h.more.is_empty()));
     }
     #[test]
+    fn what_is_hidden_from_start_is_still_found() {
+        let mut st = state();
+        st.cfg.bar.start_hidden = vec!["notepad".into()];
+        assert!(matches!(&results(&st, "notep")[0].act, Act::Launch(id) if id == "notepad"));
+        assert_eq!(results(&st, "app:note").len(), 1);
+    }
+    #[test]
     fn an_app_can_be_found_and_removed() {
         let mut st = state();
         let what = |st: &State, id: &str| with_app(st, id).concat().iter().map(|m| m.1).collect::<Vec<_>>();

@@ -121,9 +121,14 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 }
             }
             v.extend(pins.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
+            let hidden = st.cfg.bar.start_hidden.contains(id);
+            v.push(if hidden { i(g::SHOW, tr("Show in Start"), Act::StartHide(id.clone(), false)) } else { i(g::HIDE, tr("Hide from Start"), Act::StartHide(id.clone(), true)) });
             for g in &st.cfg.bar.start_groups {
                 let (inside, name, app) = (g.apps.contains(id), g.name.clone(), id.clone());
                 let act = Act::Set(std::rc::Rc::new(move |c: &mut smooth_core::config::Config| {
+                    if !inside {
+                        c.bar.start_hidden.retain(|h| *h != app);
+                    }
                     if let Some(g) = c.bar.start_groups.iter_mut().find(|g| g.name == name) {
                         g.apps.retain(|a| *a != app);
                         if !inside {

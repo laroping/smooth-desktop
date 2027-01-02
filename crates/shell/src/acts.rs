@@ -158,6 +158,23 @@ impl App {
                     if !c.bar.hidden_apps.contains(&id) { c.bar.hidden_apps.push(id); }
                 });
             }
+            Act::StartHide(id, true) => {
+                self.say(&format!("{}: {}", self.st.app_name(&id), tr("Hidden from Start")), &format!("{} → {}", tr("Settings"), tr("Start and search")));
+                // Pins that are those of the bar stay as they are there.
+                if self.st.cfg.bar.start_pins.as_ref().is_some_and(|p| p.contains(&id)) {
+                    self.arrange(|p| p.set_pin(&id, false));
+                }
+                self.set(|c| {
+                    if !c.bar.start_hidden.contains(&id) { c.bar.start_hidden.push(id); }
+                });
+                self.leave_folder();
+            }
+            Act::StartHide(id, false) => self.set(|c| c.bar.start_hidden.retain(|h| *h != id)),
+            Act::Unfold(f) => {
+                let open = &mut self.st.unfolded;
+                if open.contains(&f) { open.retain(|o| *o != f) } else { open.push(f) }
+                self.dirty |= topic::VIEW;
+            }
             Act::ChooseIcon(id) => {
                 self.close(false);
                 jobs::choose_icon(&self.link, id);
@@ -900,10 +917,16 @@ impl App {
         let mut pins = self.st.start_pins();
         f(&mut pins);
         self.set(|c| {
+            // What is pinned was hidden once, and is wanted again.
+            c.bar.start_hidden.retain(|h| !pins.contains(h));
             c.bar.start_pins = Some(pins);
             c.bar.start_folders.clear();
         });
         self.dirty |= topic::SEARCH;
+        self.leave_folder();
+    }
+    /// The open folder closes once it is gone.
+    fn leave_folder(&mut self) {
         if self.st.start_folder.is_some() && self.st.start_folder().is_none() {
             self.show_folder(None);
         }

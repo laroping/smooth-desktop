@@ -6,6 +6,7 @@ use smooth_core::config::*;
 use smooth_core::i18n::{english, tr};
 use smooth_core::search::mentions;
 use smooth_core::{rect, Rect};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 pub const W: f32 = 880.0;
@@ -262,6 +263,53 @@ impl List<'_, '_, '_> {
         if let Some(q) = self.row(title, sub, w) {
             self.ui.button(rect(q.right() - w, q.cy() - 16.0, w, 32.0), None, label, Kind::Normal, act).detail =
                 [title, sub].iter().filter(|s| !s.is_empty()).map(|s| s.to_string()).collect::<Vec<_>>().join(", ");
+        }
+    }
+    /// Apps that are hidden somewhere. There may be many, so at first a single row says how many, and a click shows them.
+    fn hidden(&mut self, title: &str, ids: &[String], fold: Fold, list: fn(&mut Config) -> &mut Vec<String>) {
+        if ids.is_empty() {
+            return;
+        }
+        let st = self.ui.st;
+        let open = st.unfolded.contains(&fold);
+        let found = self.wanted(title, "");
+        if found {
+            if let Some(r) = self.card(title, "", 90.0) {
+                let (c, n) = (self.ui.c, ids.len().to_string());
+                // The sign stands where that of a choice with a menu does.
+                let sign = rect(r.right() - CTL_PAD - 26.0, r.y, 12.0, r.h);
+                self.ui.right(&n, rect(sign.x - 64.0, r.y, 54.0, r.h), 13.0, 600, c.dim);
+                self.ui.p.icon(if open { g::UP } else { g::DOWN }, sign, 12.0, c.dim);
+                let s = self.ui.spot(r, title, ROW_RADIUS, Act::Unfold(fold));
+                (s.role, s.detail) = (Role::Toggle(open), n);
+            }
+        }
+        // What is looked for is found in a folded list, too.
+        let finding = self.find.is_some();
+        if !open && !finding {
+            return;
+        }
+        if open && found && ids.len() > 1 {
+            self.shown_again(tr("All apps"), title, Rc::new(move |c| list(c).clear()));
+        }
+        // Each by itself would go through all apps.
+        let names: HashMap<&str, &str> = st.apps.iter().map(|a| (a.id.as_str(), a.name.as_str())).collect();
+        let mut rows: Vec<(String, &String)> = ids.iter().map(|id| (names.get(id.as_str()).map_or_else(|| st.app_name(id), |n| n.to_string()), id)).collect();
+        rows.sort_by_cached_key(|r| r.0.to_lowercase());
+        for (name, id) in rows {
+            if !open && found && !mentions(st.draft(Field::Find), &[&name]) {
+                continue;
+            }
+            let id = id.clone();
+            self.shown_again(&name, title, Rc::new(move |c| list(c).retain(|x| *x != id)));
+        }
+    }
+    fn shown_again(&mut self, name: &str, place: &str, f: Change) {
+        // Below the row that says so it need not be repeated, except for those who cannot see that.
+        let from = self.ui.out.spots.len();
+        self.button(name, if self.find.is_some() { place } else { "" }, tr("Show again"), Act::Set(f));
+        if let Some(s) = self.ui.out.spots[from..].last_mut() {
+            s.detail = format!("{name}, {place}");
         }
     }
     fn field(&mut self, title: &str, sub: &str, f: Field, hint: &str) {
@@ -668,10 +716,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
             l.toggle(tr("Volume of each app"), tr("Scroll over an app on the bar for its own volume, Ctrl + click mutes it"), cfg.bar.app_volume, |c| c.bar.app_volume ^= true);
             l.toggle(tr("Reverse the wheel for volume"), tr("Scroll down on the bar for louder"), cfg.bar.wheel_reversed, |c| c.bar.wheel_reversed ^= true);
-            for id in &cfg.bar.hidden_apps {
-                let k = id.clone();
-                l.button(&st.app_name(id), tr("Hidden from the bar"), tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_apps.retain(|x| *x != k))));
-            }
+            l.hidden(tr("Hidden from the bar"), &cfg.bar.hidden_apps, Fold::HiddenBar, |c| &mut c.bar.hidden_apps);
         }
         Page::Home => {
             l.section(tr("What the pill opens"));
@@ -726,6 +771,7 @@ fn rows(l: &mut List, p: Page) {
             if cfg.search.all_apps {
                 l.toggle(tr("Letters in the list of apps"), tr("Click one beside the list to jump to it"), cfg.search.letters, |c| c.search.letters ^= true);
             }
+            l.hidden(tr("Hidden from Start"), &cfg.bar.start_hidden, Fold::HiddenStart, |c| &mut c.bar.start_hidden);
             l.section(tr("Shortcuts in Start"));
             l.toggle(tr("File Explorer"), "", cfg.search.explorer, |c| c.search.explorer ^= true);
             l.toggle(tr("Downloads"), "", cfg.search.downloads, |c| c.search.downloads ^= true);
@@ -903,4 +949,60 @@ fn accent(l: &mut List) {
 fn short_url(u: &str) -> String {
     let host = u.split("//").nth(1).unwrap_or(u).split('/').next().unwrap_or(u);
     format!("{host}/…")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::System::WinRT::*;
+    #[test]
+    fn hidden_apps_unfold_and_are_found_while_folded() {
+        // The compositor wants one on its thread.
+        let queue = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
+        let _queue = unsafe { CreateDispatcherQueueController(queue) }.unwrap();
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        st.apps = ["Notepad", "Calculator"].iter().map(|n| smooth_platform::apps::App { id: n.to_lowercase(), name: n.to_string(), ..Default::default() }).collect();
+        let gfx = smooth_compose::Gfx::new().unwrap();
+        // What the rows of hidden apps say, and how high the page is.
+        let shown = |st: &State, p: Page| {
+            let ctx = Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
+            let (mut spots, mut high) = (vec![], 0.0);
+            gfx.offscreen(W as u32, H as u32, 1.0, |painter| {
+                let mut ui = Ui::new(painter, st, ctx);
+                draw(&mut ui, p);
+                high = ui.out.body.map_or(0.0, |b| b.1);
+                painter.inner(rect(0.0, 0.0, 600.0, high.max(1.0)), |painter| {
+                    let mut ui = Ui::new(painter, st, ctx);
+                    body(&mut ui, p);
+                    spots = ui.out.spots;
+                });
+            })
+            .unwrap();
+            let rows = spots.iter().filter(|s| s.label == "Show again" || matches!(s.act, Act::Unfold(_)));
+            (rows.map(|s| (s.role, if s.label == "Show again" { s.detail.clone() } else { format!("{}, {}", s.label, s.detail) })).collect::<Vec<_>>(), high)
+        };
+        let button = |t: &str| (Role::Button, t.to_string());
+        let (none, low) = shown(&st, Page::Search);
+        assert!(none.is_empty(), "nothing is hidden, so there is no row");
+        st.cfg.bar.start_hidden = vec!["notepad".into(), "calculator".into()];
+        let (folded, one) = shown(&st, Page::Search);
+        assert_eq!(folded, [(Role::Toggle(false), "Hidden from Start, 2".to_string())]);
+        assert_eq!(one - low, 50.0);
+        st.unfolded = vec![Fold::HiddenStart];
+        let (all, high) = shown(&st, Page::Search);
+        assert_eq!(all, [(Role::Toggle(true), "Hidden from Start, 2".to_string()), button("All apps, Hidden from Start"), button("Calculator, Hidden from Start"), button("Notepad, Hidden from Start")]);
+        assert_eq!(high - one, 150.0);
+        // The list of the bar is another one, and with one app there is no row for all.
+        st.cfg.bar.hidden_apps = vec!["notepad".into()];
+        assert_eq!(shown(&st, Page::Bar).0, [(Role::Toggle(false), "Hidden from the bar, 1".to_string())]);
+        st.unfolded = vec![Fold::HiddenBar];
+        assert_eq!(shown(&st, Page::Bar).0, [(Role::Toggle(true), "Hidden from the bar, 1".to_string()), button("Notepad, Hidden from the bar")]);
+        // Looking for an app finds it in both, folded as they are. Looking for the list finds its row.
+        st.unfolded.clear();
+        st.drafts.insert(Field::Find, smooth_core::edit::TextBox::new("notep"));
+        assert_eq!(shown(&st, Page::General).0, [button("Notepad, Hidden from the bar"), button("Notepad, Hidden from Start")]);
+        st.drafts.insert(Field::Find, smooth_core::edit::TextBox::new("hidden from start"));
+        assert_eq!(shown(&st, Page::General).0, [(Role::Toggle(false), "Hidden from Start, 2".to_string())]);
+    }
 }

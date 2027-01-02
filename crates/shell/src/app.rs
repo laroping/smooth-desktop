@@ -2483,6 +2483,7 @@ impl App {
                 for (f, t) in [(Field::Name, &c.general.name), (Field::ClockFormat, &c.general.clock_format), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github), (Field::Engine, &c.search.engine_url)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
+                self.st.unfolded.clear();
                 self.st.autostart = crate::install::autostart();
                 self.st.own_zip = crate::parts::own_zip();
             }
@@ -3004,7 +3005,7 @@ impl App {
         if was.bar.pins != now.bar.pins || was.bar.hidden_apps != now.bar.hidden_apps {
             self.windows();
         }
-        if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins {
+        if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins || was.bar.start_hidden != now.bar.start_hidden {
             crate::search::pins_changed(&mut self.st);
         }
         if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {

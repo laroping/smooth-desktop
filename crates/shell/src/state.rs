@@ -160,6 +160,13 @@ pub enum Session {
     ShutDown,
 }
 
+/// A list in the settings that shows only how long it is, until it is clicked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fold {
+    HiddenBar,
+    HiddenStart,
+}
+
 /// A change to the settings.
 pub type Change = Rc<dyn Fn(&mut Config)>;
 
@@ -186,6 +193,8 @@ pub enum Act {
     MoveOut(u32, String),
     Uninstall(String),
     HideApp(String),
+    /// Leave an app out of Start, or show it there again.
+    StartHide(String, bool),
     ChooseIcon(String),
     /// Another task manager.
     ChooseTasks,
@@ -289,6 +298,8 @@ pub enum Act {
     Copy(String),
     Town(Town),
     Set(Change),
+    /// Show what such a row of the settings stands for, or only the row.
+    Unfold(Fold),
     Autostart(bool),
     /// Copy the program to the user's programs and go on from there, or remove that copy.
     Install(bool),
@@ -532,6 +543,8 @@ pub struct State {
     pub recording: Option<usize>,
     /// The default settings were asked for once. The second click does it.
     pub restoring: bool,
+    /// The lists of the open page of the settings that are shown in full.
+    pub unfolded: Vec<Fold>,
     pub autostart: bool,
     /// This is the copy that `--install` made.
     pub installed: bool,
@@ -671,6 +684,7 @@ impl State {
             places: vec![],
             recording: None,
             restoring: false,
+            unfolded: vec![],
             autostart: false,
             installed: false,
             permanent: Permanent::default(),
@@ -742,11 +756,12 @@ impl State {
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
     }
-    /// What is pinned in Start: the user's choice, or else the pins of the taskbar.
+    /// What is pinned in Start: the user's choice, or else the pins of the taskbar that are not hidden there.
     pub fn start_pins(&self) -> StartPins {
         self.cfg.bar.start_pins.clone().unwrap_or_else(|| {
             let mut pins = StartPins::from_bar(self.pins());
             pins.adopt(&self.cfg.bar.start_folders);
+            self.cfg.bar.start_hidden.iter().for_each(|id| pins.set_pin(id, false));
             pins
         })
     }

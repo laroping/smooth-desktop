@@ -6,6 +6,8 @@ use smooth_core::config::StartView;
 use smooth_core::i18n::tr;
 use smooth_core::start::{Target, Tile};
 use smooth_core::{rect, Rect};
+use smooth_platform::apps::App;
+use std::collections::HashSet;
 
 const PAD: f32 = 18.0;
 const COLS: usize = 6;
@@ -76,9 +78,9 @@ impl Tiles {
 /// The heading of a letter.
 const LETTER: f32 = 26.0;
 /// The listed apps by their first letter. What begins with something else comes first, under one sign.
-fn letters(st: &State) -> Vec<(char, Vec<&smooth_platform::apps::App>)> {
+fn letters<'a>(listed: &[&'a App]) -> Vec<(char, Vec<&'a App>)> {
     let mut v: std::collections::BTreeMap<char, Vec<_>> = Default::default();
-    for a in listed(st) {
+    for &a in listed {
         // An Ł is found under the L.
         let first = a.name.trim_start().chars().next().map(smooth_core::search::fold).and_then(|c| c.to_uppercase().next());
         v.entry(first.filter(|c| c.is_alphabetic()).unwrap_or('#')).or_default().push(a);
@@ -86,30 +88,43 @@ fn letters(st: &State) -> Vec<(char, Vec<&smooth_platform::apps::App>)> {
     v.into_iter().collect()
 }
 /// How high the list of all apps is, without its heading.
-fn list_h(st: &State) -> f32 {
+fn list_h(st: &State, listed: &[&App]) -> f32 {
     let t = Tiles::of(st, false);
-    if st.cfg.search.letters { letters(st).iter().map(|l| LETTER + t.height(l.1.len())).sum() } else { t.height(listed(st).len()) }
+    if st.cfg.search.letters { letters(listed).iter().map(|l| LETTER + t.height(l.1.len())).sum() } else { t.height(listed.len()) }
 }
 /// Where in the scrolled part the apps with that letter begin.
 pub fn letter_at(st: &State, c: char) -> Option<f32> {
     let t = Tiles::of(st, false);
     let above = 30.0 + pins_h(st) + groups_h(st) + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 } + 34.0;
-    let all = letters(st);
+    let all = letters(&listed(st));
     let n = all.iter().position(|l| l.0 == c)?;
     Some(above + all[..n].iter().map(|l| LETTER + t.height(l.1.len())).sum::<f32>())
 }
-/// The groups somebody has made, with their headings.
+/// What is hidden from Start, to be looked up quickly.
+fn hidden(st: &State) -> HashSet<&str> {
+    st.cfg.bar.start_hidden.iter().map(String::as_str).collect()
+}
+/// The groups somebody has made, without what is hidden. One of which nothing is left is not shown either.
+fn groups(st: &State) -> Vec<(&str, Vec<&str>)> {
+    let hidden = hidden(st);
+    let all = st.cfg.bar.start_groups.iter().filter_map(|g| {
+        let left: Vec<&str> = g.apps.iter().map(String::as_str).filter(|a| !hidden.contains(a)).collect();
+        (g.apps.is_empty() || !left.is_empty()).then_some((g.name.as_str(), left))
+    });
+    all.collect()
+}
+/// How high they are, with their headings.
 fn groups_h(st: &State) -> f32 {
-    st.cfg.bar.start_groups.iter().map(|g| 34.0 + Tiles::of(st, false).height(g.apps.len())).sum()
+    groups(st).iter().map(|g| 34.0 + Tiles::of(st, false).height(g.1.len())).sum()
 }
 
 /// The apps listed below the pins.
-fn listed(st: &State) -> &[smooth_platform::apps::App] {
-    if st.cfg.search.all_apps {
-        &st.apps
-    } else {
-        &[]
+fn listed(st: &State) -> Vec<&App> {
+    if !st.cfg.search.all_apps {
+        return vec![];
     }
+    let hidden = hidden(st);
+    st.apps.iter().filter(|a| !hidden.contains(a.id.as_str())).collect()
 }
 fn searching(st: &State) -> bool {
     !st.draft(Field::Search).trim().is_empty()
@@ -142,15 +157,16 @@ pub fn draw(ui: &mut Ui) {
     }
     let mut foot = a.cut_bottom(40.0);
     a.cut_bottom(10.0);
+    let listed = listed(st);
     let list = 30.0
         + pins_h(st)
         + groups_h(st)
         + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 }
-        + if listed(st).is_empty() { 0.0 } else { 34.0 + list_h(st) };
-    if st.cfg.search.letters && !listed(st).is_empty() {
+        + if listed.is_empty() { 0.0 } else { 34.0 + list_h(st, &listed) };
+    if st.cfg.search.letters && !listed.is_empty() {
         // All letters there are, one above the other. The list gives them a narrow strip.
         let strip = a.cut_right(20.0);
-        let all = letters(st);
+        let all = letters(&listed);
         let each = (strip.h / all.len() as f32).min(19.0);
         let mut y = strip.cy() - each * all.len() as f32 / 2.0;
         for (c, _) in all {
@@ -395,12 +411,12 @@ pub fn body(ui: &mut Ui) {
     let mut a = ui.p.area();
     ui.text(tr("Pinned"), a.cut_top(30.0).inset(6.0, 0.0), 13.0, 600, c.dim);
     grid(ui, &mut a, None);
-    for g in &st.cfg.bar.start_groups {
-        ui.text(&g.name, a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
-        if g.apps.is_empty() {
+    for (name, apps) in groups(st) {
+        ui.text(name, a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+        if apps.is_empty() {
             ui.text(tr("Right-click an app to add it"), a.cut_top(Tiles::of(st, false).height(0)).inset(6.0, 0.0), 13.0, 400, c.faint);
         }
-        row_of(ui, &mut a, g.apps.iter().map(String::as_str));
+        row_of(ui, &mut a, apps.into_iter());
     }
     if recent(st) > 0 {
         let tiles = Tiles::of(st, false);
@@ -421,16 +437,17 @@ pub fn body(ui: &mut Ui) {
         }
     }
     // The list takes a moment after the start.
-    if !listed(st).is_empty() {
+    let listed = listed(st);
+    if !listed.is_empty() {
         ui.text(tr("All apps"), a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
     }
     if st.cfg.search.letters {
-        for (c, apps) in letters(st) {
+        for (c, apps) in letters(&listed) {
             ui.text(&c.to_string(), a.cut_top(LETTER).inset(6.0, 0.0), 12.5, 600, ui.c.accent);
             row_of(ui, &mut a, apps.iter().map(|a| a.id.as_str()));
         }
     } else {
-        row_of(ui, &mut a, listed(st).iter().map(|a| a.id.as_str()));
+        row_of(ui, &mut a, listed.iter().map(|a| a.id.as_str()));
     }
 }
 
@@ -536,6 +553,34 @@ mod tests {
         }
         // The third and the fourth do not move those before them.
         assert_eq!([0, 1, 2].map(|i| miniature(r, 3, i)), [0, 1, 2].map(|i| miniature(r, 4, i)));
+    }
+    #[test]
+    fn what_is_hidden_is_nowhere_in_start() {
+        use smooth_core::config::StartGroup;
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        st.apps = ["Calculator", "Notepad", "Notion"].iter().map(|n| App { id: n.to_lowercase(), name: n.to_string(), ..Default::default() }).collect();
+        st.taskbar_pins = vec!["calculator".into(), "notepad".into()];
+        let group = |name: &str, apps: &[&str]| StartGroup { name: name.into(), apps: apps.iter().map(|a| a.to_string()).collect() };
+        st.cfg.bar.start_groups = vec![group("Work", &["notion", "calculator"]), group("Sums", &["calculator"]), group("New", &[])];
+        st.cfg.search.letters = true;
+        let (before, all) = (list_h(&st, &listed(&st)), groups_h(&st));
+        assert!(letter_at(&st, 'C').is_some());
+        st.cfg.bar.start_hidden = vec!["calculator".into(), "gone".into()];
+        let ids = |v: Vec<&App>| v.iter().map(|a| a.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(listed(&st)), ["notepad", "notion"]);
+        // A letter without apps has no heading and takes no place.
+        assert_eq!(letters(&listed(&st)).iter().map(|l| (l.0, l.1.len())).collect::<Vec<_>>(), [('N', 2)]);
+        assert!(letter_at(&st, 'C').is_none() && list_h(&st, &listed(&st)) < before);
+        // Nor does a group of which nothing is left. One that is still empty says how to fill it.
+        assert_eq!(groups(&st), [("Work", vec!["notion"]), ("New", vec![])]);
+        assert!(groups_h(&st) < all);
+        // The pins of the bar are not chosen for Start. Those that are stay, until hiding takes them off.
+        assert!(!st.start_pins().contains("calculator") && st.start_pins().contains("notepad") && st.pins().len() == 2);
+        st.cfg.search.all_apps = false;
+        assert!(listed(&st).is_empty());
+        (st.cfg.search.all_apps, st.cfg.bar.start_hidden) = (true, vec![]);
+        assert!(listed(&st).len() == 3 && groups(&st).len() == 3 && st.start_pins().contains("calculator"));
     }
     #[test]
     fn icons_and_names_stay_in_their_tiles_in_every_layout() {
