@@ -1,10 +1,10 @@
 //! Drawing: the tabs and the grid of characters, into one picture that is copied to the window at once.
 use crate::moves::What;
 use crate::{App, Hot};
-use std::ptr::{null, null_mut};
+use std::ptr::null;
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::Graphics::Gdi::*;
-use windows_sys::Win32::Graphics::GdiPlus::*;
+use winrust_common::signs::{fill, label, round, strokes, CROSS, PLUS};
 use winrust_common::style::{mix, pal, rgb, style};
 
 /// The sixteen colours programs name, on dark and on light ground.
@@ -39,84 +39,6 @@ pub fn ground() -> u32 {
     let p = pal();
     if style().light() { p.bg } else { mix(p.bg, 0, 0.45) }
 }
-
-unsafe fn fill(dc: HDC, r: RECT, c: u32) {
-    unsafe {
-        SetBkColor(dc, c);
-        ExtTextOutW(dc, 0, 0, ETO_OPAQUE, &r, null(), 0, null());
-    }
-}
-
-/// A smooth rounded rectangle.
-unsafe fn round(dc: HDC, r: RECT, c: u32, radius: i32) {
-    unsafe {
-        let mut g: *mut GpGraphics = null_mut();
-        if GdipCreateFromHDC(dc, &mut g) != 0 || g.is_null() {
-            return fill(dc, r, c);
-        }
-        GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
-        // From edge to edge of its pixels: otherwise it lies half a pixel beside the sign in it.
-        GdipSetPixelOffsetMode(g, PixelOffsetModeHalf);
-        let mut path: *mut GpPath = null_mut();
-        GdipCreatePath(FillModeAlternate, &mut path);
-        let (wide, tall) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
-        let d = (winrust_common::home::rounded(wide, tall, radius as f32, GetDeviceCaps(dc, LOGPIXELSY as i32) as f32 / 96.0) * 2.0).min(wide).min(tall);
-        if d < 1.0 {
-            GdipDeletePath(path);
-            GdipDeleteGraphics(g);
-            return fill(dc, r, c);
-        }
-        let (x, y, w, h) = (r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32);
-        GdipAddPathArc(path, x, y, d, d, 180.0, 90.0);
-        GdipAddPathArc(path, x + w - d, y, d, d, 270.0, 90.0);
-        GdipAddPathArc(path, x + w - d, y + h - d, d, d, 0.0, 90.0);
-        GdipAddPathArc(path, x, y + h - d, d, d, 90.0, 90.0);
-        GdipClosePathFigure(path);
-        let mut brush: *mut GpSolidFill = null_mut();
-        let argb = 0xFF00_0000 | (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16 & 0xFF);
-        GdipCreateSolidFill(argb, &mut brush);
-        GdipFillPath(g, brush as *mut GpBrush, path);
-        GdipDeleteBrush(brush as *mut GpBrush);
-        GdipDeletePath(path);
-        GdipDeleteGraphics(g);
-    }
-}
-
-unsafe fn label(dc: HDC, s: &str, mut r: RECT, font: HFONT, c: u32, how: u32) {
-    unsafe {
-        let text: Vec<u16> = s.encode_utf16().collect();
-        SelectObject(dc, font);
-        SetTextColor(dc, c);
-        SetBkMode(dc, TRANSPARENT as i32);
-        DrawTextW(dc, text.as_ptr(), text.len() as i32, &mut r, how | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
-    }
-}
-
-/// Lines through `points`, with round ends, around the middle of `r`. Signs drawn like this are in the middle to the pixel, which
-/// those of a font are not.
-unsafe fn strokes(dc: HDC, r: RECT, scale: f32, points: &[[(f32, f32); 2]], c: u32) {
-    unsafe {
-        let mut g: *mut GpGraphics = null_mut();
-        if GdipCreateFromHDC(dc, &mut g) != 0 || g.is_null() {
-            return;
-        }
-        GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
-        GdipSetPixelOffsetMode(g, PixelOffsetModeHalf);
-        let argb = 0xFF00_0000 | (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16 & 0xFF);
-        let mut pen: *mut GpPen = null_mut();
-        GdipCreatePen1(argb, 1.25 * scale, UnitPixel, &mut pen);
-        GdipSetPenStartCap(pen, LineCapRound);
-        GdipSetPenEndCap(pen, LineCapRound);
-        let (x, y) = ((r.left + r.right) as f32 / 2.0, (r.top + r.bottom) as f32 / 2.0);
-        for [a, b] in points {
-            GdipDrawLine(g, pen, x + a.0 * scale, y + a.1 * scale, x + b.0 * scale, y + b.1 * scale);
-        }
-        GdipDeletePen(pen);
-        GdipDeleteGraphics(g);
-    }
-}
-const CROSS: [[(f32, f32); 2]; 2] = [[(-3.5, -3.5), (3.5, 3.5)], [(-3.5, 3.5), (3.5, -3.5)]];
-const PLUS: [[(f32, f32); 2]; 2] = [[(-5.0, 0.0), (5.0, 0.0)], [(0.0, -5.0), (0.0, 5.0)]];
 
 /// Everything below the title bar; `dc` has its origin there. Says whether something is still moving.
 pub unsafe fn draw(app: &mut App, h: HWND, dc: HDC, width: i32, height: i32) -> bool {

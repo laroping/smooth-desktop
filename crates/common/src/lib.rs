@@ -68,6 +68,7 @@ pub mod search;
 pub mod settings;
 pub mod shell_block;
 pub mod shortcuts;
+pub mod signs;
 pub mod startmenu;
 pub mod log;
 pub mod startup;

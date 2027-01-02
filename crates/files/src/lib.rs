@@ -37,6 +37,7 @@ mod shellwin; // registers the window as a shell window: "Show in folder" from o
 mod classic; // the desktop hands Explorer's own folder windows (explorer.exe /select) over to us (#342)
 pub use menu::shared as shared_menu;
 mod menu; // the folder's own menu, painted in our colours
+pub mod lend; // the questions, the tips and the first picture of a window, for the other windows of the program
 mod look; // the space bar: a card with the file's picture, or its music or video playing
 mod preview; // the file lists and the preview of the space bar
 mod copy_conflicts;

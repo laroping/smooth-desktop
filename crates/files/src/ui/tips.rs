@@ -127,6 +127,10 @@ pub(crate) unsafe fn show_tip(hwnd: HWND, k: i32) {
     GetClientRect(hwnd, &mut cr);
     let l = layout(cr.right, ST.with(|c| c.try_borrow().map_or(1, |s| s.tabs.len())));
     let Some(r) = key_rect(&l, k) else { return };
+    tip_at(hwnd, text, r);
+}
+/// A tooltip under `r`, a box in the client area of `hwnd`.
+pub(crate) unsafe fn tip_at(hwnd: HWND, text: String, r: RECT) {
     let tw = tip_window(hwnd);
     if tw.is_null() { return; }
     let (t_w, t_h) = tip_size(tw, &text);

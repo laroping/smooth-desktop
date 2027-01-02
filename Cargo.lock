@@ -659,6 +659,19 @@ name = "smooth-motion"
 version = "1.0.15"
 
 [[package]]
+name = "smooth-notepad"
+version = "1.0.15"
+dependencies = [
+ "rust-explorer",
+ "smooth-core",
+ "smooth-motion",
+ "windows",
+ "windows-core",
+ "windows-sys 0.61.2",
+ "winrust-common",
+]
+
+[[package]]
 name = "smooth-platform"
 version = "1.0.15"
 dependencies = [
