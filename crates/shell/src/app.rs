@@ -1515,7 +1515,11 @@ impl App {
             }
             Msg::Release(a) => self.answered(a),
             Msg::Fetched(done) => {
+                let failed = done.is_err();
                 st.update = done.map_or_else(Stage::Failed, Stage::Ready);
+                if failed && st.cfg.general.updates {
+                    self.later(Tick::Update, 30 * 60_000);
+                }
                 self.dirty |= topic::VIEW;
                 if matches!(self.st.update, Stage::Ready(_)) && crate::update::by_hand() {
                     self.say(&self.st.update.text(false), tr("Install it in the settings, under About. Windows will ask for permission."));

@@ -119,11 +119,27 @@ fn put(exe: &Path, apart: &Path, r: &Release) -> Result<(), String> {
     if waiting(exe, apart, r).is_some() {
         return Ok(());
     }
-    let b = web::fetch(&r.url, LARGEST as usize, |_| {}).map_err(|e| e.message())?;
-    if !right(&b, r) {
-        return Err(tr("What arrived is not what was published").into());
-    }
+    let pauses = [2, 6, 15].map(Duration::from_secs);
+    let b = again(&pauses, || match web::fetch_large(&r.url, LARGEST as usize, |_| {}) {
+        Ok(b) if right(&b, r) => Ok(b),
+        Ok(_) => Err(tr("What arrived is not what was published").into()),
+        Err(e) => Err(unsaid(&e.message())),
+    })?;
     place(exe, apart, &b, r)
+}
+/// A connection may break: then once more after each of these pauses, before it is given up.
+fn again<T>(pauses: &[Duration], mut go: impl FnMut() -> Result<T, String>) -> Result<T, String> {
+    for p in pauses {
+        if let Ok(t) = go() {
+            return Ok(t);
+        }
+        std::thread::sleep(*p);
+    }
+    go()
+}
+/// Windows has no words for most of what goes wrong with a connection.
+fn unsaid(e: &str) -> String {
+    if e.trim().is_empty() { tr("GitHub does not answer").into() } else { e.trim().into() }
 }
 /// The new version, where it lies and is what was published.
 fn waiting(exe: &Path, apart: &Path, r: &Release) -> Option<PathBuf> {
@@ -289,6 +305,16 @@ mod tests {
     }
     fn release(b: &[u8]) -> Release {
         Release { version: Version(9, 9, 9), url: String::new(), size: b.len() as u64, sum: sha256(b) }
+    }
+    #[test]
+    fn a_connection_that_breaks_is_tried_again_and_never_passed_over_in_silence() {
+        let mut n = 0;
+        assert_eq!(again(&[Duration::ZERO; 3], || { n += 1; if n == 3 { Ok(n) } else { Err("x".into()) } }), Ok(3));
+        n = 0;
+        assert_eq!((again::<()>(&[Duration::ZERO; 3], || { n += 1; Err(unsaid("")) }), n), (Err(tr("GitHub does not answer").into()), 4));
+        // The error of a connection that took too long.
+        let e = windows::core::Error::from_hresult(windows::core::HRESULT::from_win32(12002));
+        assert!(!Stage::Failed(unsaid(&e.message())).text(true).is_empty());
     }
     #[test]
     fn names_of_the_files() {

@@ -22,6 +22,7 @@
 - Scrolling through the settings no longer moves the slider of the tint when the pointer comes across it. That made the bar darker, or clearer, without anybody meaning to.
 - What you drag out of 7-Zip, FileZilla and WinSCP into our file manager arrives. They take their temporary files away as soon as you let go, before these were copied.
 - A screenshot shows in the pill even if another program is busy with the clipboard at that moment, or the window of the Snipping Tool is still open.
+- An update that breaks off on the way is fetched again, with more patience for slow networks, and the settings say what is wrong if it still does not arrive (#135).
 - Portable devices have the icon of Windows at the side of the file manager, like everything else there.
 - No more box that says "Machine Type Mismatch" when a folder is opened (#88).
 - A bar that hides by itself shows in its live glass what is behind it now when it comes back, and no longer a window that has been minimised since.
