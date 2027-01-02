@@ -54,6 +54,14 @@ impl App {
         (p.on, p.busy, p.later) = (crate::permanent::chosen(), false, false);
         self.st.autostart = crate::install::autostart();
         self.dirty |= topic::VIEW;
+        if done == crate::permanent::Outcome::Done && self.st.permanent.on {
+            // All that is ours comes with it. Each can be switched off again afterwards.
+            self.set(|c| {
+                let g = &mut c.general;
+                (g.replace_terminal, g.replace_notepad, g.own_run, g.choose_files, g.smooth_snip, g.touchpad_gestures) = (None, None, None, None, None, None);
+                (g.own_files, g.own_tasks) = (true, true);
+            });
+        }
         if done != crate::permanent::Outcome::Done {
             self.say(tr("Permanent mode"), done.text());
         }

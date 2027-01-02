@@ -119,7 +119,7 @@ impl App {
         let (w, h) = (c.right, c.bottom);
         // Heights and buttons have an odd number of pixels: the lines of a sign have a middle one.
         let (gap, side, close, edge) = (px(6), px(30) | 1, px(20) | 1, px(12));
-        let high = px(32) | 1;
+        let high = px(28) | 1;
         let top = (title - high) / 2;
         let (bottom, inset) = (top + high, (high - close) / 2);
         let (size, first) = (px(18), px(42));
@@ -431,7 +431,7 @@ unsafe fn tabs(app: &mut App, dc: HDC, l: &Places) {
             }
             if cross > 0.01 {
                 round(dc, close, mix(back, p.text, 0.15 * cross), app.px(8));
-                ice(dc, close, app.px(8), FAINT * cross, scale);
+                ice(dc, close, app.px(8), ice::CROSS * cross, scale);
             }
             let ink = mix(mix(ground, p.dim, 0.75), p.text, cross.max(0.6 * on));
             if dirty && !hot {
@@ -447,8 +447,19 @@ unsafe fn tabs(app: &mut App, dc: HDC, l: &Places) {
         let x = app.moves.to(What::Add, l.add.left as f32, l.add.left as f32).round() as i32;
         let add = RECT { left: x, right: x + l.add.right - l.add.left, ..l.add };
         let add = square(add);
-        let lit = button(app, dc, Hot::Add, add, false);
-        strokes(dc, add, scale, &PLUS, lit);
+        if ice::on() {
+            // round, and always there, as in the file manager
+            let lit = app.moves.to(What::Lit(Hot::Add), 0.0, (app.hot == Hot::Add) as u8 as f32);
+            let side = app.px(24) | 1;
+            let (left, top) = ((add.left + add.right - side) / 2, (add.top + add.bottom - side) / 2);
+            let add = RECT { left, top, right: left + side, bottom: top + side };
+            round(dc, add, mix(ground, p.hover, 0.55 + 0.45 * lit), side);
+            ice(dc, add, side, 0.5 + 0.2 * lit, scale);
+            strokes(dc, add, scale, &PLUS, mix(mix(ground, p.text, 0.75), p.text, lit));
+        } else {
+            let lit = button(app, dc, Hot::Add, add, false);
+            strokes(dc, add, scale, &PLUS, lit);
+        }
     }
 }
 

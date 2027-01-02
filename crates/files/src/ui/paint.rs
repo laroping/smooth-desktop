@@ -119,9 +119,20 @@ pub(crate) fn error_red() -> u32 { mix(winrust_common::style::rgb(224, 48, 48), 
 pub(crate) unsafe fn glow(dc: HDC, key: i32, r: RECT, base: u32, to: u32, rad: i32, on: bool) {
     let (t, p) = (hv(key, on), press_t(key));
     if t > 0.01 || p > 0.0 {
-        fill(dc, r, mix(mix(base, to, t), pal().accent, 0.45 * p), rad);
+        fill(dc, r, pressed(mix(base, to, t), 0.45 * p, p), rad);
         ice(dc, r, rad, FAINT * t.max(p));
     }
+}
+
+/// What is clicked lights up: in white where it is of ice, and else in the accent.
+fn pressed(c: u32, accent: f32, much: f32) -> u32 {
+    if winrust_common::ice::on() { mix(c, pal().text, winrust_common::ice::PRESSED * much) } else { mix(c, pal().accent, accent) }
+}
+
+/// A part of the path under the pointer: smaller than a button, and on a ground that is a tile itself.
+unsafe fn crumb_glow(dc: HDC, key: i32, r: RECT, on: bool) {
+    glow(dc, key, r, pill(), pal().hover, sc(8), on);
+    if winrust_common::ice::on() { ice(dc, r, sc(8), 0.5 * hv(key, on)); }
 }
 
 /// Draws nothing outside of `r`.
@@ -173,7 +184,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
         let on = i == active;
         let (th, ta) = (hv(TAB + i as i32, hot == TAB + i as i32 || hot == CLOSE + i as i32), hv(TAB_ACTIVE + i as i32, on));
         let p = press_t(TAB + i as i32);
-        let base = mix(mix(mix(pal().bg, pal().hover, th), lit(), ta), pal().accent, 0.35 * p);
+        let base = pressed(mix(mix(pal().bg, pal().hover, th), lit(), ta), 0.35 * p, p);
         let (picked, pulled) = drag.map_or((false, false), |d| (d.from == i, d.from == i && d.outside && (l.tabs.len() > 1 || !d.target.is_null())));
         // the dragged tab is dimmed in its old place (or lit while it is being pulled out into a new window)
         fill(dc, *t, if pulled { mix(base, pal().accent, 0.45) } else if picked { mix(base, pal().bg, 0.55) } else { base }, pill_r);
@@ -192,6 +203,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
             let c = glyph::fit(dc, "\u{E711}", c);
             // lit in a shade of the accent, as the tab is
             glow(dc, CLOSE + i as i32, c, mix(pal().bg, lit(), ta), mix(mix(pal().bg, lit(), ta.max(0.7)), pal().text, 0.18), sc(6), hot == CLOSE + i as i32);
+            ice(dc, c, sc(6), winrust_common::ice::CROSS * hv(CLOSE + i as i32, hot == CLOSE + i as i32));
             text(dc, "\u{E711}", c, mix(pal().dim, pal().text, if hot == CLOSE + i as i32 { 1.0 } else { 0.4 }), DT_CENTER);
         }
     }
@@ -245,13 +257,20 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
         let side_on = crate::details::enabled();
         // of ice, as everything else that is open, or in the accent where there is none
         let iced = winrust_common::ice::on();
-        let side_base = if !side_on { pal().bg } else if iced { lit() } else { mix(pal().bg, pal().accent, 0.16) };
         let side = glyph::fit(dc, "\u{E946}", l.side);
-        if side_on {
-            fill(dc, side, side_base, sc(8));
-            ice(dc, side, sc(8), 1.0);
+        if iced {
+            // One tile for all it can be: lit while the pane is there, brighter under the pointer, and it goes from one to the other.
+            let (open, over, p) = (hv(SIDE_OPEN, side_on), hv(SIDE, hot == SIDE), press_t(SIDE));
+            if open.max(over).max(p) > 0.01 {
+                let rest = mix(mix(pal().bg, pal().hover, over), lit(), open);
+                fill(dc, side, pressed(mix(rest, pal().text, 0.05 * over * open), 0.0, p), sc(8));
+                ice(dc, side, sc(8), open.max(FAINT * over.max(p)));
+            }
+        } else {
+            let side_base = if side_on { mix(pal().bg, pal().accent, 0.16) } else { pal().bg };
+            if side_on { fill(dc, side, side_base, sc(8)); }
+            glow(dc, SIDE, side, side_base, pal().hover, sc(8), hot == SIDE);
         }
-        glow(dc, SIDE, side, side_base, pal().hover, sc(8), hot == SIDE);
         text(dc, "\u{E946}", side, if side_on && !iced { pal().accent } else { pal().text }, DT_CENTER);
     }
 
@@ -322,7 +341,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
             let last = shown.len().saturating_sub(1);
             for (i, (label, path, wd)) in shown.into_iter().enumerate() {
                 let r = rc(x, t, (x + wd).min(x1), b);
-                glow(dc, CRUMB + i as i32, r, pill(), pal().hover, sc(8), hot == CRUMB + i as i32);
+                crumb_glow(dc, CRUMB + i as i32, r, hot == CRUMB + i as i32);
                 SelectObject(dc, f_txt);
                 let a = bearings(dc, &label.encode_utf16().collect::<Vec<_>>()).0;
                 let to = if x + wd > x1 { r.right - sc(8) } else { r.right };

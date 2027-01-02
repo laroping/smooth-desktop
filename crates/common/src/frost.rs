@@ -79,7 +79,8 @@ pub fn blur(h: HWND, state: u32) -> bool {
     unsafe {
         let Some(f) = windows_sys::Win32::System::LibraryLoader::GetProcAddress(windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(windows_sys::core::w!("user32.dll")), c"SetWindowCompositionAttribute".as_ptr() as *const u8) else { return false };
         let set: Set = std::mem::transmute(f);
-        let mut a = Accent { state, flags: 0, colour: 0, animation: 0 };
+        // 0x10: only in the region of the window, if it has one. 2: in this colour, which is none, and not in the one of Windows.
+        let mut a = Accent { state, flags: 0x10 | if state == 2 { 2 } else { 0 }, colour: 0, animation: 0 };
         set(h, &mut Data { attribute: 19, data: &mut a, size: size_of::<Accent>() }) != 0
     }
 }
@@ -203,6 +204,22 @@ pub fn clear(h: HWND, r: RECT) {
     }
 }
 
+/// Such a layer makes all that is on it see-through, its text and its pictures too, and they look faded. So what is not its ground
+/// is laid beneath it once more: both together are solid, and only the ground lets the glass through. `r` is in the client area of `child`.
+pub fn beneath(child: HWND, r: RECT, through: &[u32]) {
+    unsafe {
+        let up = GetParent(child);
+        if up.is_null() || r.right <= r.left || r.bottom <= r.top || !on(child) { return; }
+        let mut at = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
+        MapWindowPoints(child, up, &mut at, 1);
+        let (from, to) = (GetDCEx(child, null_mut(), DCX_CACHE), GetDCEx(up, null_mut(), DCX_CACHE));
+        SetViewportOrgEx(to, at.x, at.y, null_mut());
+        put(to, from, r, through, 0);
+        ReleaseDC(up, to);
+        ReleaseDC(child, from);
+    }
+}
+
 const KEPT_MARK: [u16; 11] = [b'S' as u16, b'm' as u16, b'o' as u16, b'o' as u16, b't' as u16, b'h' as u16, b'K' as u16, b'e' as u16, b'p' as u16, b't' as u16, 0];
 
 /// How much of its background colours `h` keeps over the blur, of 255.
@@ -236,12 +253,15 @@ pub fn alpha(pixels: &mut [u32], through: &[u32], kept: u32) {
         let mixed = |s: u32| part(rgb, s).saturating_sub(part(near, s) * open / 255).min(a) << s;
         a << 24 | mixed(16) | mixed(8) | mixed(0)
     };
-    // whole areas have one colour
-    let mut last = (0, one(0));
-    for p in pixels {
-        let rgb = *p & 0x00FF_FFFF;
-        if rgb != last.0 { last = (rgb, one(rgb)); }
-        *p = last.1;
+    // Whole areas have one colour: those are passed in steps of eight.
+    let (mut at, n) = (0, pixels.len());
+    while at < n {
+        let was = pixels[at];
+        let mut to = at + 1;
+        while to + 8 <= n && pixels[to..to + 8] == [was; 8] { to += 8; }
+        while to < n && pixels[to] == was { to += 1; }
+        pixels[at..to].fill(one(was & 0x00FF_FFFF));
+        at = to;
     }
 }
 
@@ -328,6 +348,14 @@ mod tests {
         assert!(tint > 176 && tint < 255, "a tint lies on the glass: {tint}");
         // premultiplied: no channel is above the alpha
         for v in p { assert!([16, 8, 0].iter().all(|s| (v >> s & 255) <= v >> 24), "{v:x}"); }
+    }
+    #[test]
+    fn areas_and_single_pixels_come_out_the_same() {
+        let mut p: Vec<u32> = (0..400u32).map(|i| if i % 37 < 20 { 0x0020_2020 } else { i * 0x0001_0203 & 0x00FF_FFFF }).collect();
+        let mut each = p.clone();
+        alpha(&mut p, &[0x0020_2020, 0x0010_1010], 120);
+        each.iter_mut().for_each(|p| alpha(std::slice::from_mut(p), &[0x0020_2020, 0x0010_1010], 120));
+        assert_eq!(p, each);
     }
     #[test]
     fn the_tint_makes_it_clearer_or_darker() {

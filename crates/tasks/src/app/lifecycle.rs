@@ -126,6 +126,7 @@ impl App {
             unsafe { InvalidateRect(h, null(), 1) };
             sys::sheer(h, th.panel);
         }
+        sys::cue(&self.search, self.search_cue.get());
     }
 
     /// Частота обновления из параметров — в таймер окна; «Приостановлено» просто останавливает его.

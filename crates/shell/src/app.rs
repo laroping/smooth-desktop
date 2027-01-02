@@ -301,6 +301,8 @@ pub struct App {
     light_bubble: smooth_core::bubble::Bubble,
     /// When a screenshot was last being taken.
     shot_at: Option<Instant>,
+    /// Since then nothing is in full screen any more, while a window of Windows still has the keyboard.
+    bare_at: Option<Instant>,
     /// What stands in the Run window when it opens again, after a file was looked for.
     run_text: Option<String>,
     /// What a key asks of the player, and how that was then.
@@ -446,6 +448,7 @@ impl App {
             asked_player: None,
             run_text: None,
             shot_at: None,
+            bare_at: None,
             sketch: None,
             taking: None,
             snipping: false,
@@ -2104,7 +2107,7 @@ impl App {
             }
             // What is in front on that screen decides, not only what has the keyboard.
             let top = self.st.wins.iter().find(|w| w.monitor == s.m.id && !w.minimized).map(|w| w.hwnd);
-            if [Some(front), top, below].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id)) {
+            if [Some(front), top, below].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id) && !wins::under_desktop(h)) {
                 covered.push(s.m.id);
             }
         }
@@ -2136,7 +2139,15 @@ impl App {
             wins::fullscreen(front).is_some() && known || wins::game_running()
         };
         // With the game minimised, a window of Windows that is not to be seen may be what has the keyboard (#94).
-        let front_is_shell_overlay = (self.game && !front_is_game && wins::shell_overlay(front) && (!covered.is_empty() || wins::seen(front))) || wins::screenshot_in_progress();
+        // Nor does one that stays there after a gesture hold the bar back for ever: with nothing in full screen any more, for a moment.
+        if !self.game || !covered.is_empty() {
+            self.bare_at = None;
+        }
+        let brief = covered.is_empty() && self.game && self.bare_at.get_or_insert_with(Instant::now).elapsed() < BARE;
+        if brief {
+            self.after(Tick::Look, BARE.as_millis() as u64 + 50);
+        }
+        let front_is_shell_overlay = (self.game && !front_is_game && wins::shell_overlay(front) && (!covered.is_empty() || brief && wins::seen(front))) || wins::screenshot_in_progress();
         let game = if wins::screenshot_in_progress() {
             self.game
         } else {
@@ -2967,7 +2978,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            ((g.own_files, g.own_tasks, (g.terminal, g.replace_terminal), (g.run_window, g.choose_files), g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord, g.snip_chord, g.home_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, (c.bar.hide, c.bar.hide_apart, c.bar.hides.clone()))
+            ((g.own_files, g.own_tasks, (g.terminal, g.replace_terminal), (g.run_window, g.own_run, g.choose_files), g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord, g.snip_chord, g.home_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, (c.bar.hide, c.bar.hide_apart, c.bar.hides.clone()))
         };
         if g(&was) != g(&now) {
             self.take_over();
@@ -3097,6 +3108,8 @@ impl App {
 
 /// Until the window below has the keyboard again.
 const AFTER_SHOT: Duration = Duration::from_millis(600);
+/// So long a game that is out of sight still counts as one.
+const BARE: Duration = Duration::from_millis(1500);
 
 /// Whether Smooth should step aside for a game.
 /// While already stepped aside, keep hands off as long as a native Windows shell overlay (Start

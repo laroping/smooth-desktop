@@ -312,6 +312,8 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
             WM_CLOSE if desk() => { power::ask(); 0 }
             WM_CLOSE if !desk() && split::leaving(h) => 0,
             WM_CLOSE if !desk() && { split::let_go(); defer_job_close(h) } => 0,
+            // not only when it closes: the next folder that is opened beside it has this size, too
+            WM_EXITSIZEMOVE if !desk() && !split::is_half() => { save_place(h); DefWindowProcW(h, m, wp, lp) }
             WM_DESTROY => { split::let_go(); fences::trace("chrome WM_DESTROY (main window destroyed -> quit)"); wm::NETWORK_NAV.bump(); wm::LISTING.bump(); cancel_dir_sizes(); listing::pictures::clear_inbox(); thumbicons::clear_cache(); if !desk() && !split::is_half() && GetWindowLongW(h, GWL_STYLE) as u32 & WS_OVERLAPPEDWINDOW != 0 { save_place(h); } clipcue::leave(h); shellwin::revoke(); PostQuitMessage(0); 0 }
             _ => DefWindowProcW(h, m, wp, lp),
         }

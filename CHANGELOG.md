@@ -14,7 +14,13 @@
 - Start with Windows holds: besides its task it has an entry among the startup apps of Windows now, and what another program takes away of that comes back the next time Smooth Desktop runs. Switched off in the Task Manager it stays off.
 - Smooth Notepad: text files in tabs, laid out like the Notepad of Windows, on glass. With finding and replacing, buttons for Markdown, every usual encoding and line ending, and files of many megabytes. It can take the place of the one of Windows, in Start, the bar, Win+R and folders. Off until you switch it on, and on in Permanent mode (Settings, General).
 - Our terminal can take the place of the ones of Windows: from Start, the bar, the search, Win+R, the menu of the Start button and folders. On in Permanent mode (Settings, General; #112).
-- The task manager is of glass, too, with the same tiles of ice. Its tips, and those of the file manager and the Notepad, are glass as well.
+- The task manager is of glass, too. Its tips, and those of the file manager and the Notepad, are glass as well.
+- Names and icons in the file manager are as bright as they should be on glass: only what is behind them is see-through.
+- The pane with the details of a file slides in as smoothly as your screen can show it.
+- A folder opens in the size you left the last one in. The window for choosing files had the same memory, and changed it (#121).
+- Saving a file can no longer leave the browser waiting for a window nobody sees (#118, #122).
+- The bar comes back when a game without a frame is put away with Win+D or a gesture (#126).
+- Permanent mode brings all that is ours with it: the file manager, the task manager, the terminal, the Notepad and the Run window. Each can still be switched off.
 - Win+R opens only the Run window where the bar is hidden. The bar no longer comes out with it (#124).
 - A button in the settings that has been scrolled out of view can no longer be pressed (#125).
 - The red behind the × of a window reaches the very edge: there was a thin line left above it.

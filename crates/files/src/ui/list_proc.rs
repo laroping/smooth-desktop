@@ -56,7 +56,29 @@ pub(crate) unsafe fn ground(h: HWND) {
     ReleaseDC(h, dc);
     RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_FRAME | RDW_INVALIDATE | RDW_ERASENOW);
 }
-pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {
+/// Where the list stands, as far as its picture is concerned: what it moves on the screen by itself is not painted anew.
+type Stand = (isize, isize, i32, i32, i32, i32);
+thread_local!(static STAND: Cell<Stand> = const { Cell::new((0, 0, 0, 0, 0, 0)) });
+/// What is on the list is laid beneath it, so that only its ground is see-through. `r`: what has just been painted, or all of it if
+/// it has moved.
+pub(crate) unsafe fn firm(h: HWND, r: Option<RECT>) {
+    if !winrust_common::frost::on(h) || GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED == 0 || IsWindowVisible(h) == 0 || crate::details::covered() { return; }
+    let (mut all, mut at): (RECT, POINT) = std::mem::zeroed();
+    GetClientRect(h, &mut all);
+    SendMessageW(h, LVM_GETORIGIN, 0, &mut at as *mut _ as isize);
+    let now = (h as isize, SendMessageW(h, LVM_GETTOPINDEX, 0, 0), at.x, at.y, all.right, all.bottom);
+    let moved = STAND.replace(now) != now;
+    winrust_common::frost::beneath(h, r.filter(|_| !moved).unwrap_or(all), &[listbg(), headbg()]);
+}
+pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, id: usize, data: usize) -> LRESULT {
+    if m != WM_PAINT || !winrust_common::frost::on(h) { return list_step(h, m, wp, lp, id, data); }
+    let mut r: RECT = std::mem::zeroed();
+    GetUpdateRect(h, &mut r, 0);
+    let done = list_step(h, m, wp, lp, id, data);
+    firm(h, Some(r));
+    done
+}
+unsafe fn list_step(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {
     if m == WM_PAINT && viewmode::compact_icon() { crate::listing::small_columns(h); } // a new size reset them some messages ago
     if matches!(m, LVM_SETITEMCOUNT | WM_NCHITTEST) && ST.with(|c| c.try_borrow().is_ok_and(|s| s.main_list == h || s.glist == h)) {
         if m == LVM_SETITEMCOUNT {

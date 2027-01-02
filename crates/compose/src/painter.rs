@@ -402,6 +402,18 @@ impl<'a> Painter<'a> {
             unsafe { self.dc.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b, width, None) }
         }
     }
+    /// The light on a tile of ice, as `winrust_common::ice` has it for the other windows: a white gloss along the edge, the strongest
+    /// where it looks up and to the left, and a little of it on all of the upper part.
+    pub fn ice(&self, a: Rect, radius: f32, much: f32) {
+        let white = |x: f32| Color::WHITE.alpha((x * much).clamp(0.0, 1.0));
+        self.fill_gradient(a, radius, &[(0.0, white(0.05)), (1.0, white(0.0))], false);
+        // A tile is much wider than high: the light goes across its corner, and not from one end to the other.
+        let (deep, w) = (a.h * 1.6, 1.0);
+        let Some(b) = self.gradient(&[(0.0, white(0.62)), (0.35, white(0.34)), (0.7, white(0.14)), (1.0, white(0.2))], (a.x, a.y), (a.x + deep * 0.35, a.y + a.h)) else { return };
+        let q = a.inset(w / 2.0, w / 2.0);
+        let round = (rounded(a, radius) - w / 2.0).max(0.0).min(q.w / 2.0).min(q.h / 2.0);
+        unsafe { self.dc.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(q), radiusX: round, radiusY: round }, &b, w, None) };
+    }
     pub fn circle(&self, x: f32, y: f32, radius: f32, col: Color) {
         if let Some(b) = self.brush(col) {
             unsafe { self.dc.FillEllipse(&D2D1_ELLIPSE { point: v2(x, y), radiusX: radius, radiusY: radius }, &b) }

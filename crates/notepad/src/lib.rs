@@ -381,6 +381,8 @@ unsafe fn shown(h: HWND) {
         SetWindowPos(e.0, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
         RedrawWindow(e.0, null(), null_mut(), RDW_INVALIDATE | RDW_UPDATENOW);
         GdiFlush();
+        // What was painted is only there with the next picture of the screen. Seen any sooner it would be a white area.
+        if glass { windows_sys::Win32::Graphics::Dwm::DwmFlush(); }
     } else {
         arrange(h);
     }

@@ -2,6 +2,7 @@
 //! look for the file.
 use crate::state::*;
 use crate::ui::*;
+use smooth_core::Rect;
 use smooth_core::i18n::tr;
 
 const W: f32 = 400.0;
@@ -18,6 +19,27 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     (W.min(ctx.w - 24.0), PAD + HEAD + FIELD + list + 12.0 + BUTTON + PAD)
 }
 
+/// A tile of ice as in the other windows, where there is glass. False: there is none.
+fn tile(ui: &Ui, r: Rect, radius: f32, fill: f32, much: f32) -> bool {
+    let l = &ui.st.cfg.look;
+    if l.old_files || l.glass == smooth_core::config::Glass::Solid {
+        return false;
+    }
+    ui.p.fill(r, radius, ui.c.text.alpha(fill));
+    ui.p.ice(r, radius, much * 2.0 * l.gloss * if ui.st.pal.dark { 1.0 } else { 0.8 });
+    true
+}
+fn button(ui: &mut Ui, r: Rect, label: &str, kind: Kind, act: Act) {
+    let (fill, much) = if kind == Kind::Primary { (0.17, 1.0) } else { (0.07, 0.55) };
+    let q = r.h / 2.0;
+    if tile(ui, r, q, fill, much) {
+        ui.center(label, r.inset(8.0, 0.0), 13.0, 600, ui.c.text);
+        ui.spot(r, label, q, act);
+    } else {
+        ui.button(r, None, label, kind, act);
+    }
+}
+
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
@@ -26,6 +48,7 @@ pub fn draw(ui: &mut Ui) {
     let mut line = field;
     let more = if st.ran.is_empty() { None } else { Some(line.cut_right(FIELD + 2.0)) };
     ui.field(line, Field::Run, tr("Program, folder, file or address"), Some(g::PROMPT), 13.5);
+    tile(ui, line, 14.0, 0.0, 0.4);
     if let Some(r) = more {
         let r = r.center(34.0, 34.0);
         let label = tr("Recent");
@@ -53,10 +76,10 @@ pub fn draw(ui: &mut Ui) {
     let mut foot = a.cut_top(BUTTON);
     let typed = st.draft(Field::Run).trim().to_string();
     let w = ui.p.measure(tr("Open"), 13.0, 600) + 40.0;
-    ui.button(foot.cut_right(w), None, tr("Open"), Kind::Primary, Act::RunLine(typed.clone(), false));
+    button(ui, foot.cut_right(w), tr("Open"), Kind::Primary, Act::RunLine(typed.clone(), false));
     foot.cut_right(8.0);
     let w = ui.p.measure(tr("Browse…"), 13.0, 600) + 36.0;
-    ui.button(foot.cut_right(w), None, tr("Browse…"), Kind::Normal, Act::RunBrowse);
+    button(ui, foot.cut_right(w), tr("Browse…"), Kind::Normal, Act::RunBrowse);
     let label = tr("Run as administrator");
     ui.icon_button(foot.cut_left(BUTTON), g::SHIELD, label, Act::RunLine(typed, true)).tip = Some(label.into());
 }

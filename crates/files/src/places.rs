@@ -87,9 +87,10 @@ pub(super) fn follow_wallpaper(h: HWND) {
 }
 
 /// Where the file manager window was when it last closed: %APPDATA%\rust-explorer\window.txt, `max|normal left top right bottom`
-/// (the restored rectangle, so un-maximizing goes back to the size it had).
+/// (the restored rectangle, so un-maximizing goes back to the size it had). A window for choosing a file has a place of its own:
+/// else every folder would open in the size of that one (#121).
 pub(super) fn place_file() -> PathBuf {
-    PathBuf::from(winrust_common::home::roaming().unwrap_or_default()).join(r"rust-explorer\window.txt")
+    PathBuf::from(winrust_common::home::roaming().unwrap_or_default()).join(r"rust-explorer").join(if chooser::on() { "picker.txt" } else { "window.txt" })
 }
 
 pub(super) fn parse_place(s: &str) -> Option<(bool, RECT)> {

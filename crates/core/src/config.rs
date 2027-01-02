@@ -283,6 +283,8 @@ pub struct General {
     pub replace_notepad: Option<bool>,
     /// Win+R opens the Run window in here.
     pub run_window: bool,
+    /// The same, chosen since it comes by itself in Permanent mode. Not chosen: there, and where it was on before.
+    pub own_run: Option<bool>,
     /// What lets somebody choose a file, in any program, is the file manager in here. Not chosen: where it replaces
     /// that of Windows anyway.
     pub choose_files: Option<bool>,
@@ -681,6 +683,7 @@ impl Default for General {
             notepad: false,
             replace_notepad: None,
             run_window: false,
+            own_run: None,
             choose_files: None,
             same_share: false,
             tasks_exe: String::new(),

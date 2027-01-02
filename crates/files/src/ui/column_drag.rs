@@ -82,6 +82,7 @@ unsafe fn paint(h: HWND) -> bool {
         PICTURE.with(|p| p.show(wdc, &cr));
     }
     EndPaint(h, &ps);
+    if !dc.is_null() { super::list_proc::firm(GetParent(h), Some(cr)); }
     if dc.is_null() { InvalidateRect(h, ptr::null(), 0); } // no memory: the header paints itself
     !dc.is_null()
 }

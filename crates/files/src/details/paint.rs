@@ -167,6 +167,7 @@ pub(super) unsafe fn paint(h: HWND) {
     FRAME.with(|f| f.show(wdc, &cr));
     ui::frame_end(h);
     EndPaint(h, &ps);
+    firm();
 }
 
 /// The width (DIP) a drag of the left edge to cursor `cur_x` asks for: it starts from the pane width `start_w` at the

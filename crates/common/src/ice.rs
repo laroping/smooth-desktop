@@ -16,7 +16,11 @@ pub fn open(ground: u32) -> u32 {
     if on() { crate::style::mix(ground, p.text, 0.12) } else { p.active }
 }
 /// What is only pointed at has this much of the light: a tile, but hardly a frame.
-pub const FAINT: f32 = 0.12;
+pub const FAINT: f32 = 0.55;
+/// The same of the small cross on a tile.
+pub const CROSS: f32 = 0.7;
+/// How much brighter a tile is while it is pressed.
+pub const PRESSED: f32 = 0.16;
 
 /// How much white lies on an edge that looks into the direction `x`, `y` (of length 1).
 fn gloss(x: f32, y: f32) -> f32 {
@@ -64,21 +68,29 @@ pub unsafe fn shine(dc: HDC, r: RECT, across: i32, much: f32, scale: f32) {
     if !on() || much < 0.02 || w < 6 || h < 6 || w > 8000 || h > 2000 {
         return;
     }
-    let much = much * 2.0 * crate::home::look().map_or(0.5, |l| l.gloss).clamp(0.0, 1.0);
+    let strong = 2.0 * crate::home::look().map_or(0.5, |l| l.gloss).clamp(0.0, 1.0);
     let light = crate::style::style().light();
     let (size, round) = ((w as f32, h as f32), (across as f32 / 2.0).min(w.min(h) as f32 / 2.0).max(0.0));
-    unsafe {
-        let mut info: BITMAPINFO = std::mem::zeroed();
-        info.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
-        let mut bits = null_mut();
-        let mem = CreateCompatibleDC(dc);
-        let bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
-        if !bmp.is_null() && !bits.is_null() {
-            let old = SelectObject(mem, bmp as HGDIOBJ);
+    PICTURES.with_borrow_mut(|all| unsafe {
+        // The same tiles are painted in every frame of whatever moves, and to work out their light takes far longer than to lay it on.
+        let key = (w, h, across, scale.to_bits(), strong.to_bits(), light);
+        if !all.kept.iter().any(|p| p.0 == key) {
+            if all.dc.is_null() {
+                all.dc = CreateCompatibleDC(dc);
+                all.own = GetCurrentObject(all.dc, OBJ_BITMAP as _);
+            }
+            if all.kept.len() >= 48 || all.points + w * h > 400_000 {
+                all.forget();
+            }
+            let mut info: BITMAPINFO = std::mem::zeroed();
+            info.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
+            let mut bits = null_mut();
+            let bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+            if bmp.is_null() || bits.is_null() { return; }
             let px = std::slice::from_raw_parts_mut(bits as *mut u32, (w * h) as usize);
             let pixel = |x: i32, y: i32| {
                 let (white, black) = light_at(x as f32 + 0.5, y as f32 + 0.5, size, round, scale, light);
-                let (white, black) = ((white * much).min(1.0), (black * much).min(1.0));
+                let (white, black) = ((white * strong).min(1.0), (black * strong).min(1.0));
                 let (a, c) = (1.0 - (1.0 - white) * (1.0 - black), white);
                 let (a, c) = ((a * 255.0).round() as u32, (c * 255.0).round() as u32);
                 a << 24 | c.min(a) * 0x0001_0101
@@ -92,13 +104,40 @@ pub unsafe fn shine(dc: HDC, r: RECT, across: i32, much: f32, scale: f32) {
                     *p = if (same.0..same.1).contains(&(x as i32)) { middle } else { pixel(x as i32, y as i32) };
                 }
             }
-            GdiAlphaBlend(dc, r.left, r.top, w, h, mem, 0, 0, w, h, BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 });
-            SelectObject(mem, old);
+            all.points += w * h;
+            all.kept.push((key, bmp as HGDIOBJ));
         }
-        if !bmp.is_null() {
-            DeleteObject(bmp as HGDIOBJ);
+        let Some(p) = all.kept.iter().find(|p| p.0 == key) else { return };
+        SelectObject(all.dc, p.1);
+        let much = (much.min(1.0) * 255.0).round() as u8;
+        GdiAlphaBlend(dc, r.left, r.top, w, h, all.dc, 0, 0, w, h, BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: much, AlphaFormat: AC_SRC_ALPHA as u8 });
+    });
+}
+
+/// Width, height, corners, scale, strength, and whether it is for a light ground.
+type Kind = (i32, i32, i32, u32, u32, bool);
+struct Pictures {
+    dc: HDC,
+    own: HGDIOBJ,
+    kept: Vec<(Kind, HGDIOBJ)>,
+    points: i32,
+}
+thread_local!(static PICTURES: std::cell::RefCell<Pictures> = const { std::cell::RefCell::new(Pictures { dc: null_mut(), own: null_mut(), kept: vec![], points: 0 }) });
+impl Pictures {
+    fn forget(&mut self) {
+        unsafe { SelectObject(self.dc, self.own) }; // one that is selected is not deleted
+        for (_, p) in self.kept.drain(..) {
+            unsafe { DeleteObject(p) };
         }
-        DeleteDC(mem);
+        self.points = 0;
+    }
+}
+impl Drop for Pictures {
+    fn drop(&mut self) {
+        if !self.dc.is_null() {
+            self.forget();
+            unsafe { DeleteDC(self.dc) };
+        }
     }
 }
 

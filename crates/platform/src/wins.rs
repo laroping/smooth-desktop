@@ -662,6 +662,23 @@ pub fn fullscreen(h: isize) -> Option<isize> {
         is_fullscreen_window(&class(w), style, IsZoomed(w).as_bool(), r, i.rcMonitor).then_some(m.0 as isize)
     }
 }
+/// Does the desktop lie above this window? That is how Windows shows the desktop where a window cannot be minimised, such as a
+/// game without a frame: it is still there, as large as the screen, but nobody sees it.
+pub fn under_desktop(h: isize) -> bool {
+    let (mut w, m) = (hwnd(h), unsafe { MonitorFromWindow(hwnd(h), MONITOR_DEFAULTTONEAREST) });
+    for _ in 0..2000 {
+        let Ok(up) = (unsafe { GetWindow(w, GW_HWNDPREV) }) else { return false };
+        w = up;
+        if matches!(class(w).as_str(), "WorkerW" | "Progman") && seen(w.0 as isize) {
+            let (mut r, mut i) = (RECT::default(), MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() });
+            let all = unsafe { GetWindowRect(w, &mut r).is_ok() && GetMonitorInfoW(m, &mut i).as_bool() };
+            if all && r.left <= i.rcMonitor.left && r.top <= i.rcMonitor.top && r.right >= i.rcMonitor.right && r.bottom >= i.rcMonitor.bottom {
+                return true;
+            }
+        }
+    }
+    false
+}
 /// Does what is visible of a window reach into this part of a monitor (`left, top, right, bottom`)?
 pub fn reaches(h: isize, monitor: isize, part: (i32, i32, i32, i32)) -> bool {
     reach(h, monitor, part).is_some()

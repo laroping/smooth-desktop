@@ -137,6 +137,7 @@ pub(crate) const PLUS: i32 = 7;
 pub(crate) const MORE: i32 = 8; // the folder menu
 pub(crate) const NEW: i32 = 9; // the New button with its drop-down
 pub(crate) const SIDE: i32 = 16; // the details pane on / off
+const SIDE_OPEN: i32 = 2001; // how far its button is lit for that
 pub(crate) const TABS_PREV: i32 = 17; // scroll overflowing tabs left
 pub(crate) const TABS_NEXT: i32 = 18; // scroll overflowing tabs right
 pub(crate) const SCOPE: i32 = 20; // search scope chip inside the address pill

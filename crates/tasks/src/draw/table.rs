@@ -72,6 +72,11 @@ impl App {
         if ui.page_has_search() {
             g.soft(lay.search, g.px(12.0), th.panel);
             g.ice(lay.search, g.px(12.0), 0.2);
+            // Said by the field itself it would be on a layer of its own, where its letters get a seam.
+            if winrust_common::ice::on() && ui.search.is_empty() && !ui.run {
+                let r = R::new(lay.search.l + g.px(10.0), lay.search.t, lay.search.r - g.px(34.0), lay.search.b);
+                g.text(r, lay.search_cue, Font::Ui, th.dim.lerp(th.text, 0.15));
+            }
             g.glyph(R::new(lay.search.r - g.px(32.0), lay.search.t, lay.search.r - g.px(4.0), lay.search.b), '\u{E721}', th.dim, true);
         }
         for (r, btn, label, glyph) in &lay.buttons {
@@ -80,9 +85,11 @@ impl App {
             let caption = !label.is_empty() && r.w() > g.px(ICON_BTN_W);
             let r = &g.around(*r, *glyph, true);
             let lit = motion::glow(("button", *btn as usize), hov, *r);
-            if lit > 0.0 {
-                g.soft(*r, g.px(12.0), th.bg.lerp(th.sel, lit));
-                g.ice(*r, g.px(12.0), FAINT * lit);
+            // the one for a new task is a tile of ice at all times
+            let rest = if *btn == Btn::RunTask && winrust_common::ice::on() { 0.5 } else { 0.0 };
+            if lit.max(rest) > 0.0 {
+                g.soft(*r, g.px(12.0), th.bg.lerp(th.sel, lit.max(rest)));
+                g.ice(*r, g.px(12.0), (FAINT * lit).max(rest + 0.2 * lit * rest));
             }
             let c = if enabled { th.text } else { th.dim.lerp(th.bg, 0.35) };
             // Centre the visible glyph and caption together at each DPI.
@@ -124,20 +131,16 @@ impl App {
                 _ if hov || sort.0 == n => if th.dark { th.heat1.lerp(th.bg, 0.45).lerp(fill.unwrap_or(th.bg), 0.5) } else { th.hover },
                 _ => th.bg,
             };
-            // On glass the numbers at the top are tiles of ice, each for itself.
-            let tile = (c.metric.is_some() && page == Page::Processes && winrust_common::ice::on()).then(|| R::new(cell.l + g.px(2.0), cell.t + g.px(3.0), cell.r - g.px(1.0), cell.b - g.px(4.0)));
-            g.fill(cell, if tile.is_some() { th.bg } else { back });
-            if let Some(t) = tile {
-                g.soft(t, g.px(10.0), back);
-                g.ice(t, g.px(10.0), if sort.0 == n { 1.0 } else { 0.45 });
-            }
+            g.fill(cell, back);
             let dim = th.dim.readable_on(back, th.text);
             let inner = cell.inset(g.px(8.0));
             if let Some(m) = c.metric {
                 let val = agg_text(d, m);
                 if page == Page::Processes {
                     let top = R::new(inner.l, cell.t + g.px(8.0), inner.r, cell.t + g.px(32.0));
-                    g.text_right(top, &val, Font::Big, th.text);
+                    // A number that is too wide for the column is smaller, and not cut off.
+                    let big = if g.text_w(&val, Font::Big) <= top.w() { Font::Big } else { Font::Semibold };
+                    g.text_right(top, &val, big, th.text);
                     g.text_right(R::new(inner.l, cell.t + g.px(32.0), inner.r, cell.b - g.px(4.0)), c.title, Font::Small, dim);
                 } else {
                     g.text_right(inner, c.title, Font::Semibold, th.text);
@@ -157,7 +160,7 @@ impl App {
                     g.glyph(R::new(cell.r - g.px(24.0), cell.t, cell.r - g.px(4.0), cell.t + g.px(14.0)), ch, dim, true);
                 }
             }
-            if i > 0 && tile.is_none() {
+            if i > 0 {
                 g.vline(cell.l, lay.header.t, lay.header.b, th.border);
             }
         }

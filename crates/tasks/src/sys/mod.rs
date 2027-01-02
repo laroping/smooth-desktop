@@ -146,6 +146,10 @@ pub fn set_titlebar(h: winapi::shared::windef::HWND, th: crate::ui::Theme) {
     winrust_common::frost::frame(h.cast());
     winrust_common::caption::dress(h.cast(), th.bg.c(), th.text.c());
 }
+/// What the empty field for the search says. On glass the page paints that.
+pub fn cue(edit: &native_windows_gui::TextInput, says: &str) {
+    edit.set_placeholder_text(Some(if winrust_common::ice::on() { "" } else { says }));
+}
 /// On glass a field for text is a layer: what has the colour of its ground is not there, and the one that is painted for it is seen.
 pub fn sheer(edit: winapi::shared::windef::HWND, ground: crate::ui::Rgb) {
     unsafe {

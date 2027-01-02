@@ -219,6 +219,14 @@ fn clamp_pane_px(want_px: i32, avail_px: i32, min_px: i32, max_px: i32, list_min
 pub(super) fn enabled() -> bool { ENABLED.with(|e| e.get()) }
 /// The pane's window (null in the desktop process and unit tests).
 pub(super) fn window() -> HWND { WND.with(|w| w.get() as HWND) }
+/// Only the ground of the pane is see-through, see `ui::firm`.
+pub(super) unsafe fn firm() {
+    let h = window();
+    if h.is_null() || IsWindowVisible(h) == 0 || covered() || GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED == 0 { return; }
+    let mut r: RECT = std::mem::zeroed();
+    GetClientRect(h, &mut r);
+    winrust_common::frost::beneath(h, r, &[ui::pal().bg]);
+}
 
 /// `avail` pixels for the file list and the pane: the pane's width, or 0 while there is no room for both.
 fn fit_width(avail: i32, want: i32, min: i32, list_min: i32) -> i32 {

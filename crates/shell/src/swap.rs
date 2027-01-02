@@ -106,6 +106,13 @@ mod tests {
     fn by_itself_only_in_permanent_mode() {
         let mut g = General::default();
         assert_eq!((wanted(&g, false), wanted(&g, true)), (false, true));
+        let mut st = crate::state::State::new(Default::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        assert!(!st.general().run_window);
+        st.permanent.active = true;
+        let all = st.general();
+        assert!(all.run_window && all.terminal && all.notepad && all.own_files && all.own_tasks);
+        st.cfg.general.own_run = Some(false);
+        assert!(!st.general().run_window);
         g.replace_terminal = Some(false);
         assert!(!wanted(&g, true));
         g.replace_terminal = Some(true);

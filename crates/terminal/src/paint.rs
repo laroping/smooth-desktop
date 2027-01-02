@@ -84,7 +84,7 @@ unsafe fn tabs(app: &mut App, dc: HDC, width: i32, ground: u32) {
             }
             if cross > 0.01 {
                 round(dc, close, mix(back, p.text, 0.15 * cross), app.px(8));
-                ice(dc, close, app.px(8), FAINT * cross, scale);
+                ice(dc, close, app.px(8), winrust_common::ice::CROSS * cross, scale);
             }
             strokes(dc, close, scale, &CROSS, mix(mix(ground, p.dim, 0.75), p.text, cross.max(0.6 * on)));
             end = end.max(x + w + app.px(6) as f32);

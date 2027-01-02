@@ -495,7 +495,8 @@ fn rows(l: &mut List, p: Page) {
             let swap = crate::swap::notepad_wanted(&cfg.general, st.permanent.active);
             l.toggle(tr("Replace the Notepad of Windows"), tr("Ours opens from Start, the bar, Win+R and folders. Other programs may still open that of Windows"), swap,
                 if swap { |c| c.general.replace_notepad = Some(false) } else { |c| c.general.replace_notepad = Some(true) });
-            l.toggle(tr("Run window"), tr("Win+R opens ours instead of the one of Windows"), cfg.general.run_window, |c| c.general.run_window ^= true);
+            l.toggle(tr("Run window"), tr("Win+R opens ours instead of the one of Windows"), st.general().run_window,
+                if st.general().run_window { |c| c.general.own_run = Some(false) } else { |c| c.general.own_run = Some(true) });
             let snip = cfg.general.smooth_snip.unwrap_or(st.permanent.active);
             l.toggle(tr("Smooth screenshots"), tr("Win+Shift+S without the Windows notification"), snip,
                 if snip { |c| c.general.smooth_snip = Some(false) } else { |c| c.general.smooth_snip = Some(true) });

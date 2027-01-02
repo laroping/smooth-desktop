@@ -278,10 +278,47 @@ unsafe extern "system" fn hook(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32, chi
     let what = (unsafe { GetDlgCtrlID(h) }, class(h));
     if what == (NAMES, "ComboBoxEx32".to_string()) || what == (FOLDER, "Edit".to_string()) || what.0 == SAVED && to_save(h) {
         let root = unsafe { GetAncestor(h, GA_ROOT) };
-        if class(root) == "#32770" && !unsafe { IsWindowVisible(root) }.as_bool() && !kept() {
-            hide(root, true);
+        if class(root) == "#32770" && !unsafe { IsWindowVisible(root) }.as_bool() && !kept() && !HIDDEN.lock().unwrap().contains(&(root.0 as isize)) && hide(root, true) {
+            HIDDEN.lock().unwrap().push(root.0 as isize);
+            // Whatever goes wrong: a window that nobody has taken over is seen again. Its program waits for an answer to it.
+            let h = root.0 as isize;
+            util::thread("unhide", move || {
+                std::thread::sleep(PATIENCE + Duration::from_secs(1));
+                back(h);
+            });
         }
     }
+}
+/// Those that are out of sight and not yet taken over.
+static HIDDEN: Mutex<Vec<isize>> = Mutex::new(vec![]);
+/// So long what is in a window may take to come, on a PC that is busy.
+const PATIENCE: Duration = Duration::from_secs(4);
+/// It is taken off the list. True: it was on it.
+fn taken(h: isize) -> bool {
+    let mut all = HIDDEN.lock().unwrap();
+    let n = all.len();
+    all.retain(|x| *x != h);
+    all.len() != n
+}
+/// Seen again, if it was us who hid it and ours has not come in its place.
+fn back(h: isize) {
+    if taken(h) {
+        hide(hwnd(h), false);
+    }
+}
+/// If the bar ended while ours was open, the window of Windows is still there, unseen, and its program waits for ever.
+fn orphans() {
+    unsafe extern "system" fn look(h: HWND, _: LPARAM) -> BOOL {
+        let (bits, mut alpha, mut how) = ((WS_EX_LAYERED | WS_EX_TRANSPARENT).0, 255u8, LAYERED_WINDOW_ATTRIBUTES_FLAGS(0));
+        unsafe {
+            if IsWindowVisible(h).as_bool() && GetWindowLongW(h, GWL_EXSTYLE) as u32 & bits == bits && class(h) == "#32770"
+                && GetLayeredWindowAttributes(h, None, Some(&mut alpha), Some(&mut how)).is_ok() && how.contains(LWA_ALPHA) && alpha == 0 && read(h).is_some() {
+                hide(h, false);
+            }
+        }
+        true.into()
+    }
+    let _ = unsafe { EnumWindows(Some(look), LPARAM(0)) };
 }
 /// With Shift held the one of Windows is wanted.
 fn kept() -> bool {
@@ -300,6 +337,7 @@ pub fn watch(on: bool) {
     }
     let (say, hear) = std::sync::mpsc::channel();
     util::thread("dialogs", move || unsafe {
+        orphans();
         let hooks = [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW].map(|e| SetWinEventHook(e, e, None, Some(hook), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS));
         let _ = say.send(GetCurrentThreadId());
         let mut m = MSG::default();
@@ -328,20 +366,20 @@ fn instead(h: HWND) {
         let since = Instant::now();
         let d = loop {
             if shift {
-                return;
+                return back(h);
             }
             if let Some(d) = read(hwnd(h)) {
                 break d;
             }
-            if since.elapsed() > Duration::from_millis(600) {
-                // Something else with such a field: back with it.
-                if unsafe { GetWindowLongW(hwnd(h), GWL_EXSTYLE) } as u32 & (WS_EX_LAYERED | WS_EX_TRANSPARENT).0 == (WS_EX_LAYERED | WS_EX_TRANSPARENT).0 && unsafe { GetDlgItem(Some(hwnd(h)), NAMES).is_ok() || GetDlgItem(Some(hwnd(h)), FOLDER).is_ok() } {
-                    hide(hwnd(h), false);
-                }
-                return;
+            // One that is seen is something else if it does not say by now what it is. One that we have hidden has such a field.
+            let hidden = HIDDEN.lock().unwrap().contains(&h);
+            if since.elapsed() > if hidden { PATIENCE } else { Duration::from_millis(600) } || !unsafe { IsWindow(Some(hwnd(h))) }.as_bool() {
+                return back(h);
             }
             std::thread::sleep(Duration::from_millis(10));
         };
+        // From here on it is up to what is chosen.
+        taken(h);
         if !d.hide(true) {
             return;
         }

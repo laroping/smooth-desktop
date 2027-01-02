@@ -202,6 +202,9 @@ impl<'a> G<'a> {
 
     /// The light on a tile that is there already, where there is glass: see `winrust_common::ice`.
     pub fn ice(&self, r: R, radius: i32, much: f32) {
+        if !self.shown(r) {
+            return;
+        }
         let across = self.rounded(r, radius) * 2;
         let at = windows_sys::Win32::Foundation::RECT { left: r.l, top: r.t, right: r.r, bottom: r.b };
         unsafe { winrust_common::ice::shine(self.dc as _, at, across, much, self.s as f32) };

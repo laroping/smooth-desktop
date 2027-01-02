@@ -593,6 +593,7 @@ impl State {
         // What takes the place of another one is there itself, with its keys.
         g.terminal |= crate::swap::wanted(&g, self.permanent.active);
         g.notepad |= crate::swap::notepad_wanted(&g, self.permanent.active);
+        g.run_window = g.own_run.unwrap_or(g.run_window || self.permanent.active);
         if self.permanent.active { smooth_core::config::General { replace_taskbar: true, own_files: true, own_tasks: true, own_desktop: false, ..g } } else { g }
     }
     /// Which of the two graphics cards an island is for.

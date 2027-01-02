@@ -96,6 +96,11 @@ pub(crate) unsafe fn layout_nav_and_list(cw: i32, ch: i32) {
     // A height change or a pane can add/remove the scrollbar. Refit to
     // the actual client, even if the predicted width did not change.
     if !main_list.is_null() { fit_browser_columns(main_list); }
+    // That place was cleared above, and what is not painted anew is not laid there again by itself.
+    if !live && winrust_common::frost::on(nav) {
+        super::list_proc::firm(active_list, None);
+        crate::details::firm();
+    }
     if live {
         if !active_list.is_null() {
             SendMessageW(active_list, WM_SETREDRAW, 1, 0);

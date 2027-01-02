@@ -14,7 +14,27 @@ const WAY: Spring = Spring::new(19.0, 1.0);
 type Ends = [i32; 5];
 
 /// `wide` is the list without the pane, `narrow` the one beside it, `ends` where their columns end, if this view has some.
-struct Cover { win: HWND, size: (i32, i32), wide: Option<Picture>, narrow: Option<Picture>, pane: Option<Picture>, ends: Option<(Ends, Ends)>, at: Animated, frame: Picture }
+struct Cover { win: HWND, size: (i32, i32), wide: Option<Picture>, narrow: Option<Picture>, pane: Option<Picture>, ends: Option<(Ends, Ends)>, at: Animated, frame: Picture, glass: Option<Picture>, clear: Option<Clear> }
+/// The same with an alpha for each pixel, as it goes onto glass: text and pictures are solid, and only the ground is see-through.
+/// Of what only moves this is made once, as that takes longer than a frame has.
+struct Clear { wide: Picture, narrow: Picture, pane: Picture }
+unsafe fn clear_of(p: &Picture, to: &Picture) {
+    winrust_common::frost::put(to.dc, p.dc, rc(0, 0, p.w, p.h), &[ui::listbg(), ui::headbg(), ui::pal().bg], winrust_common::frost::list().into());
+}
+unsafe fn clear(wide: &Picture, narrow: &Picture, pane: &Picture) -> Option<Clear> {
+    let one = |p: &Picture| {
+        let to = Picture::new(p.dc, 0, p.w, p.h)?;
+        clear_of(p, &to);
+        Some(to)
+    };
+    Some(Clear { wide: one(wide)?, narrow: one(narrow)?, pane: one(pane)? })
+}
+/// Shows a picture with alpha in the window, `much` of 255 of it.
+unsafe fn onto(win: HWND, p: &Picture, much: u8) {
+    let (size, at) = (SIZE { cx: p.w, cy: p.h }, POINT { x: 0, y: 0 });
+    let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: much, AlphaFormat: windows_sys::Win32::Graphics::Gdi::AC_SRC_ALPHA as u8 };
+    UpdateLayeredWindow(win, ptr::null_mut(), ptr::null(), &size, p.dc, &at, 0, &blend, ULW_ALPHA);
+}
 thread_local! { static COVER: RefCell<Option<Cover>> = const { RefCell::new(None) }; }
 
 /// The list and the pane are not to be seen now.
@@ -58,6 +78,8 @@ unsafe fn end() {
     let Some(c) = COVER.take() else { return };
     see(true);
     DestroyWindow(c.win);
+    ui::firm(list(), None);
+    firm();
 }
 
 /// Does `act`, which opens the pane or shuts it, and lets that be seen as one movement.
@@ -82,18 +104,21 @@ pub(super) unsafe fn around(h: HWND, opens: bool, act: impl FnOnce()) {
         return act();
     };
     // First what is seen already, then the change beneath it.
-    SetLayeredWindowAttributes(win, 0, 0, LWA_ALPHA);
+    let glass = if winrust_common::frost::on(h) { Picture::new(frame.dc, 0, size.0, size.1) } else { None };
+    if glass.is_none() { SetLayeredWindowAttributes(win, 0, 0, LWA_ALPHA); }
     BitBlt(frame.dc, 0, 0, was.w, was.h, was.dc, 0, 0, SRCCOPY);
     if let Some(p) = &was_pane { BitBlt(frame.dc, shown.left - area.left, 0, p.w, p.h, p.dc, 0, 0, SRCCOPY); }
     let start = if opens { 0.0 } else { 1.0 };
     let (wide, narrow) = if opens { (Some(was), None) } else { (None, Some(was)) };
-    COVER.set(Some(Cover { win, size, wide, narrow, pane: was_pane, ends: None, at: Animated::new(start), frame }));
+    COVER.set(Some(Cover { win, size, wide, narrow, pane: was_pane, ends: None, at: Animated::new(start), frame, glass, clear: None }));
     SetWindowPos(win, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-    show(win);
+    show(win, 0);
     // Its picture is only there with the next frame. Shown any sooner, for that frame there would be nothing at all.
     windows_sys::Win32::Graphics::Dwm::DwmFlush();
-    SetLayeredWindowAttributes(win, 0, if winrust_common::frost::on(h) { winrust_common::frost::list() } else { 255 }, LWA_ALPHA);
+    show(win, 255);
     see(false);
+    // and what lay beneath them
+    if winrust_common::frost::on(h) { winrust_common::frost::clear(h, area); }
     act();
     let after = place(l);
     let (is, is_pane, is_ends) = (picture(l), if opens { picture(p) } else { None }, ends(l));
@@ -104,23 +129,41 @@ pub(super) unsafe fn around(h: HWND, opens: bool, act: impl FnOnce()) {
         // The pane on the left gave way too, or there was no room for this one.
         if after.left != before.left || wide.w != c.size.0 || narrow.w + pane.w != wide.w { return false; }
         c.ends = if opens { was_ends.zip(is_ends) } else { is_ends.zip(was_ends) };
+        if c.ends.is_some() && c.glass.is_some() { c.clear = clear(wide, narrow, pane); }
         c.at.go(Instant::now(), f32::from(u8::from(opens)), Some(WAY));
         true
     });
     if fine { winrust_common::frames::next(win, 1); } else { end(); }
 }
 
-/// Puts the finished picture on the screen.
-unsafe fn show(win: HWND) {
+/// Puts the finished picture on the screen. `much`: 0 for not yet, or 255.
+unsafe fn show(win: HWND, much: u8) {
     COVER.with_borrow(|c| {
         let Some(c) = c.as_ref().filter(|c| c.win == win) else { return };
+        if let Some(g) = &c.glass {
+            if c.clear.is_none() { clear_of(&c.frame, g); }
+            return onto(win, g, much);
+        }
         let dc = GetDC(win);
         BitBlt(dc, 0, 0, c.size.0, c.size.1, c.frame.dc, 0, 0, SRCCOPY);
         ReleaseDC(win, dc);
+        if much > 0 { SetLayeredWindowAttributes(win, 0, much, LWA_ALPHA); }
     });
 }
 /// Between its place in the wide list and the one in the narrow list, when the pane is open by `t`.
 fn way(wide: i32, narrow: i32, t: f32) -> i32 { (wide as f32 + (narrow - wide) as f32 * t.clamp(0.0, 1.0)).round() as i32 }
+
+/// Each column between its places, when the pane is open by `t`.
+unsafe fn columns(to: HDC, wide: HDC, narrow: HDC, (w, n): &(Ends, Ends), t: f32, h: i32) {
+    let (mut left, mut from) = (0, (0, 0));
+    for (w, n) in w.iter().zip(n) {
+        let right = way(*w, *n, t);
+        // from where it has more room: a column that goes is cut off more and more
+        let (dc, src) = if w - from.0 > n - from.1 { (wide, from.0) } else { (narrow, from.1) };
+        BitBlt(to, left, 0, right - left, h, dc, src, 0, SRCCOPY);
+        (left, from) = (right, (*w, *n));
+    }
+}
 
 unsafe fn step(win: HWND) {
     KillTimer(win, 1);
@@ -131,15 +174,13 @@ unsafe fn step(win: HWND) {
         if c.at.left(now, 0.002).is_zero() { return false; }
         let t = c.at.value(now).clamp(0.0, 1.0);
         let (x, h, to) = (way(wide.w, narrow.w, t), c.size.1, c.frame.dc);
-        if let Some((w, n)) = &c.ends {
-            let (mut left, mut from) = (0, (0, 0));
-            for (w, n) in w.iter().zip(n) {
-                let right = way(*w, *n, t);
-                // from where it has more room: a column that goes is cut off more and more
-                let (dc, src) = if w - from.0 > n - from.1 { (wide.dc, from.0) } else { (narrow.dc, from.1) };
-                BitBlt(to, left, 0, right - left, h, dc, src, 0, SRCCOPY);
-                (left, from) = (right, (*w, *n));
-            }
+        if let (Some(ends), Some(g), Some(u)) = (&c.ends, &c.glass, &c.clear) {
+            columns(g.dc, u.wide.dc, u.narrow.dc, ends, t, h);
+            BitBlt(g.dc, x, 0, pane.w, h, u.pane.dc, 0, 0, SRCCOPY);
+            return true;
+        }
+        if let Some(ends) = &c.ends {
+            columns(to, wide.dc, narrow.dc, ends, t, h);
         } else {
             // Pictures in rows stand elsewhere in a narrower list: one fades into the other.
             BitBlt(to, 0, 0, x, h, wide.dc, 0, 0, SRCCOPY);
@@ -151,7 +192,7 @@ unsafe fn step(win: HWND) {
         true
     });
     if !more { return end(); }
-    show(win);
+    show(win, 255);
     winrust_common::frames::next(win, 1);
 }
 
@@ -159,7 +200,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
     match m {
         WM_TIMER => { step(h); 0 }
         WM_ERASEBKGND => 1,
-        WM_PAINT => { ValidateRect(h, ptr::null()); show(h); 0 }
+        WM_PAINT => { ValidateRect(h, ptr::null()); show(h, 255); 0 }
         WM_NCHITTEST => HTTRANSPARENT as LRESULT,
         _ => DefWindowProcW(h, m, wp, lp),
     }
