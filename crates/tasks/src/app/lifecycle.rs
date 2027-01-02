@@ -167,6 +167,7 @@ impl App {
         if let Some((p, s)) = place.filter(|(p, s)| p.0 > -10000 && s.0 > 100) {
             d.cfg.pos = p;
             d.cfg.size = s;
+            d.cfg.max = self.win.handle.hwnd().is_some_and(sys::maximized);
         }
         store::save(&d.cfg);
     }

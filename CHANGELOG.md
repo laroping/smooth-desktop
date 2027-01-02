@@ -15,9 +15,11 @@
 - Smooth Notepad: text files in tabs, laid out like the Notepad of Windows, on glass. With finding and replacing, buttons for Markdown, every usual encoding and line ending, and files of many megabytes. It can take the place of the one of Windows, in Start, the bar, Win+R and folders. Off until you switch it on, and on in Permanent mode (Settings, General).
 - Our terminal can take the place of the ones of Windows: from Start, the bar, the search, Win+R, the menu of the Start button and folders. On in Permanent mode (Settings, General; #112).
 - The task manager is of glass, too. Its tips, and those of the file manager and the Notepad, are glass as well.
+- The task manager opens as large as it was the last time, and fills the screen again if it did; it used to grow a little each time. The first time it is smaller, with narrower columns.
+- The round corners of the menus are smooth.
 - Menus, questions such as "Delete this file?" and the buttons in all of these windows are of the same glass and ice. Settings, Appearance switches the tiles off. Whoever had chosen the old file manager sees the new look once, and can go back.
 - What you type on glass has clean letters, and the caret glides in the Notepad, too.
-- In the genie a window of glass is dark and clean, and its glass clears once it stands.
+- In the genie a window of glass is as bright as where it stands, and has no stripes: the task manager as well, also when Windows starts it with the rights of an administrator.
 - A window that the bar starts no longer has an empty place where the details of a file belong, and a question no longer stands there in black.
 - The live glass of the bar no longer stays a plain colour after signing in to Windows, when the bar was there before Explorer.
 - A short song no longer leaves wider gaps beside the pill when the islands are locked.

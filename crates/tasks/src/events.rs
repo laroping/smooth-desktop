@@ -49,7 +49,11 @@ pub(crate) fn run_loop(app: Rc<App>, show: bool) {
     let _raw = nwg::bind_raw_event_handler(&app.win.handle, 0x10000, move |hwnd, msg, w, l| -> Option<isize> {
         match msg {
             WM_PAINT => {
+                let bar = winrust_common::caption::waits(hwnd.cast());
                 a.paint(hwnd);
+                if bar {
+                    winrust_common::caption::painted(hwnd.cast());
+                }
                 winrust_common::frost::fields(hwnd.cast());
                 Some(0)
             }
@@ -93,6 +97,11 @@ pub(crate) fn run_loop(app: Rc<App>, show: bool) {
                     a.on_restored();
                 }
                 a.invalidate();
+                None
+            }
+            // written down at once: not every end of a program is one that asks it first
+            WM_EXITSIZEMOVE => {
+                a.save_settings();
                 None
             }
             WM_MOUSEMOVE => {
@@ -299,6 +308,9 @@ pub(crate) fn run_loop(app: Rc<App>, show: bool) {
     app.first_look();
     if show {
         // Show only after theme and paint/GATHERED handlers are bound so the first frame paints immediately (#2298).
+        if app.data.borrow().cfg.max {
+            unsafe { ShowWindow(hwnd, SW_SHOWMAXIMIZED) };
+        }
         app.win.set_visible(true);
         single::ensure_on_screen(hwnd);
         // started by a hotkey or another process: Windows may keep it behind the app in front (#272)

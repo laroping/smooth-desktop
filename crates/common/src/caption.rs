@@ -63,6 +63,7 @@ pub fn dress(h: HWND, bg: u32, text: u32) {
         if GetWindowSubclass(h, Some(proc), ID, &mut data) == 0 {
             LOOKS.with_borrow_mut(|l| l.insert(h as isize, Look { active: GetForegroundWindow() == h, ..Default::default() }));
             SetWindowSubclass(h, Some(proc), ID, 0);
+            crate::veil::ready(h);
             SetWindowPos(h, null_mut(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
         }
     }
@@ -128,6 +129,15 @@ unsafe fn icon(h: HWND) -> HICON {
     }
 }
 
+/// Is a part of the title bar to be painted? Ask before the rest of the window is.
+pub fn waits(h: HWND) -> bool {
+    unsafe {
+        let mut r: RECT = std::mem::zeroed();
+        GetUpdateRect(h, &mut r, 0) != 0 && r.top < height(h)
+    }
+}
+/// For a window that does not hand on that it is painted: now, after the rest of it.
+pub fn painted(h: HWND) { unsafe { paint(h) } }
 unsafe fn paint(h: HWND) {
     unsafe {
         if !ours(h) || IsWindowVisible(h) == 0 {
@@ -340,8 +350,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize, 
                 done
             }
             WM_PAINT => {
-                let mut r: RECT = std::mem::zeroed();
-                let bar = GetUpdateRect(h, &mut r, 0) != 0 && r.top < height(h);
+                let bar = waits(h);
                 let done = DefSubclassProc(h, m, w, l);
                 if bar {
                     paint(h);

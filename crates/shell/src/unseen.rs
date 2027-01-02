@@ -4,14 +4,15 @@
 //! To make a window one that can be transparent, its program has to answer, and one that is busy does so when it has the time.
 //! Thus a thread of its own asks. To show it again nobody is waited for.
 use smooth_platform::util::{hwnd, id, thread};
+use winrust_common::veil;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 use windows::core::*;
-use windows::Win32::Foundation::{COLORREF, HANDLE, HWND, LPARAM};
+use windows::Win32::Foundation::{COLORREF, HANDLE, HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Marks a window of which we changed something, with what that was. If we end meanwhile, it is found by that.
-const MARK: PCWSTR = w!("SmoothUnseen");
+const MARK: PCWSTR = PCWSTR(veil::MARK);
 /// Whatever happens to us meanwhile, a window that should be there is not hidden for longer than this.
 const LONGEST: Duration = Duration::from_secs(2);
 /// As good as nothing. At nothing at all Windows leaves the window out, and one that was never seen has no glass in its picture.
@@ -48,7 +49,20 @@ fn marked(h: HWND) -> Option<(u8, bool)> {
     (v & MARKED != 0).then_some((v as u8, v & LAYER != 0))
 }
 fn alpha(h: HWND, v: u8) -> bool {
-    unsafe { SetLayeredWindowAttributes(h, COLORREF(0), v, LWA_ALPHA) }.is_ok()
+    unsafe {
+        SetLayeredWindowAttributes(h, COLORREF(0), v, LWA_ALPHA).is_ok()
+            // One of ours that runs as administrator: it does that itself.
+            || does(h) && PostMessageW(Some(h), veil::message(), WPARAM(veil::HIDE | usize::from(v)), LPARAM(0)).is_ok()
+    }
+}
+/// A window of ours, which hides itself when it is told to.
+fn does(h: HWND) -> bool {
+    !unsafe { GetPropW(h, PCWSTR(veil::DOES)) }.is_invalid()
+}
+/// Tells it, and waits until it is done.
+fn tell(h: HWND, what: usize) -> bool {
+    let mut done = 0;
+    unsafe { SendMessageTimeoutW(h, veil::message(), WPARAM(what), LPARAM(0), SMTO_ABORTIFHUNG, 1000, Some(&mut done)) }.0 != 0 && done != 0
 }
 fn layer(h: HWND, on: bool) -> bool {
     unsafe {
@@ -80,6 +94,9 @@ fn old(h: HWND) -> Option<(u8, bool)> {
 fn put_back(h: HWND) {
     if let Some((a, layered)) = marked(h) {
         alpha(h, a);
+        if !layered && does(h) && tell(h, 0) {
+            return;
+        }
         if !layered {
             layer(h, false);
         }
@@ -97,7 +114,11 @@ impl Unseen {
         let mine = me.clone();
         thread("unseen", move || {
             let h = hwnd(mine.window);
-            let ok = unsafe { SetPropW(h, MARK, Some(HANDLE(mark(was.0, was.1) as usize as _))) }.is_ok() && layer(h, true);
+            let ok = if does(h) && !was.1 {
+                tell(h, veil::HIDE | usize::from(was.0))
+            } else {
+                unsafe { SetPropW(h, MARK, Some(HANDLE(mark(was.0, was.1) as usize as _))) }.is_ok() && layer(h, true)
+            };
             let mut now = mine.now();
             *now = if ok && *now == Now::Asked && alpha(h, HID) { Now::Hidden } else { Now::Over };
             mine.told.notify_all();

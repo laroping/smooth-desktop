@@ -356,6 +356,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             STRIP if w.0 == 1 => push(Ev::Strip),
             STRIP => push(Ev::Shell(4, 0)),
             _ if m == shell && shell != 0 && w.0 == crate::goals::ASKED => return LRESULT(crate::goals::answer(l) as isize),
+            _ if m == winrust_common::veil::message() && m != 0 => {
+                crate::goals::poised(l.0);
+                return LRESULT(1);
+            }
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
             _ if m == call && call != 0 => push(Ev::Call(if w.0 == Call::Quit as usize { Call::Quit } else { Call::Show })),
@@ -371,7 +375,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
 }
 
 pub const CLASS: PCWSTR = w!("SmoothShell");
-const HOST: PCWSTR = w!("SmoothShellHost");
+const HOST: PCWSTR = PCWSTR(winrust_common::veil::BAR);
 
 const FROST: PCWSTR = w!("SmoothPanelFrost");
 /// `x, y, w, h`

@@ -58,6 +58,13 @@ fn light_at(x: f32, y: f32, (w, h): (f32, f32), r: f32, scale: f32, light: bool)
     ((edge + soft).min(1.0) * covered, (shade + line) * covered)
 }
 
+/// White and black on the pixel `x`, `y` of such a tile, for what is put together pixel by pixel.
+pub fn at(x: i32, y: i32, (w, h): (i32, i32), r: f32, scale: f32, much: f32) -> (f32, f32) {
+    if !on() { return (0.0, 0.0); }
+    let strong = 2.0 * crate::home::look().map_or(0.5, |l| l.gloss).clamp(0.0, 1.0);
+    let (white, black) = light_at(x as f32 + 0.5, y as f32 + 0.5, (w as f32, h as f32), r, scale, crate::style::style().light());
+    ((white * strong).min(1.0) * much, (black * strong).min(1.0) * much)
+}
 /// The light on a tile that is filled already. `across`: how wide the circle of its corners is. `much`: 1 for what is open, less for
 /// what is only pointed at.
 ///

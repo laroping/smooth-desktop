@@ -104,6 +104,9 @@ pub(super) unsafe fn glaze(hwnd: HWND) {
 }
 /// How much of its ground a menu of glass keeps, of 255.
 pub(super) fn kept() -> u32 { if grainy() { 0 } else { winrust_common::frost::tinted(DENSE).into() } }
+/// The same, 0 to 1, whichever glass it is.
+pub(super) fn dense() -> f32 { f32::from(winrust_common::frost::tinted(DENSE)) / 255.0 }
+pub(super) const GLOSS: f32 = 0.8;
 /// The light along the edge of the whole menu, as far as it lies in the row that is painted.
 pub(super) unsafe fn gloss(m: HMENU, wide: i32, dc: HDC) {
     let h = draw::window_of(m);
@@ -112,7 +115,7 @@ pub(super) unsafe fn gloss(m: HMENU, wide: i32, dc: HDC) {
     GetClientRect(h, &mut all);
     let (x, y) = CUT.get();
     let r = RECT { left: x, top: y, right: wide - x, bottom: all.bottom - y };
-    winrust_common::ice::shine(dc, r, 2 * radius(), 0.8, crate::ui::SCALE.get());
+    winrust_common::ice::shine(dc, r, 2 * radius(), GLOSS, crate::ui::SCALE.get());
 }
 #[cfg(test)]
 mod tests {

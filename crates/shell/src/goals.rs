@@ -7,7 +7,7 @@ use smooth_compose::genie::Genie;
 use smooth_core::rect;
 use smooth_platform::util::{hwnd, id};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -375,7 +375,26 @@ pub fn leave(h: isize, closing: bool) {
 }
 /// We are about to minimise this window ourselves.
 pub fn send(h: isize) {
-    go(h, false, true);
+    // One of ours with glass says itself when it is ready for that.
+    if !SAYS.with_borrow(|s| s.contains(&h)) {
+        go(h, false, true);
+    }
+}
+thread_local! {
+    /// Windows that have said so before.
+    static SAYS: RefCell<HashSet<isize>> = RefCell::default();
+}
+/// A window of ours is about to be minimised, and looks as it is to look on its way.
+pub fn poised(h: isize) {
+    if GOALS.with_borrow(|g| g.genie && g.windows.contains_key(&h)) {
+        SAYS.with_borrow_mut(|s| {
+            s.retain(|h| unsafe { IsWindow(Some(hwnd(*h))) }.as_bool());
+            s.insert(h);
+        });
+        // With a picture from before it would have the wrong glass.
+        FLIGHTS.with_borrow_mut(|f| f.retain(|f| f.window != h || f.comes || f.left.is_some()));
+        go(h, false, true);
+    }
 }
 fn go(h: isize, closing: bool, ours: bool) {
     let cover = STILL.with_borrow_mut(|s| s.take_if(|s| s.shown.is_some())).filter(|s| s.window == h);

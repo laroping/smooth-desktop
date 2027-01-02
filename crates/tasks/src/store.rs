@@ -55,6 +55,7 @@ pub struct Settings {
     pub desc: bool,
     pub pos: (i32, i32),
     pub size: (u32, u32),
+    pub max: bool, // maximized when it was closed
     pub to_tray: bool,
     pub tray_asked: bool, // the first close asked "tray or quit?"; until then closing quits, like the stock one
     pub theme: u8, // 0 светлая, 1 тёмная, 2 как в системе
@@ -81,7 +82,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { view: 0, sort: 2, desc: true, pos: (150, 60), size: (1000, 740), to_tray: false, tray_asked: true, theme: 2, etw: true, gpu_temp_always: false, ask_end: true, cpu_graph: 0, kernel_times: false, summary: false, speed: 1, colw: HashMap::new(), cols: HashMap::new(), hide_gpu: vec![], hide_virtual_gpu: false, rules: vec![] }
+        Self { view: 0, sort: 2, desc: true, pos: (150, 60), size: (859, 734), max: false, to_tray: false, tray_asked: true, theme: 2, etw: true, gpu_temp_always: false, ask_end: true, cpu_graph: 0, kernel_times: false, summary: false, speed: 1, colw: HashMap::new(), cols: HashMap::new(), hide_gpu: vec![], hide_virtual_gpu: false, rules: vec![] }
     }
 }
 
@@ -92,8 +93,8 @@ pub fn dir() -> PathBuf {
 
 pub fn render(s: &Settings) -> String {
     let mut t = format!(
-        "view={}\npsort={}\ndesc={}\nx={}\ny={}\nw={}\nh={}\nto_tray={}\ntray_asked={}\ntheme={}\nnetproc={}\ngputemp={}\naskend={}\ncpugraph={}\nkerneltimes={}\nsummary={}\nspeed={}\nhide_virtual_gpu={}\n",
-        s.view, s.sort, s.desc as u8, s.pos.0, s.pos.1, s.size.0, s.size.1, s.to_tray as u8, s.tray_asked as u8, s.theme, s.etw as u8, s.gpu_temp_always as u8, s.ask_end as u8, s.cpu_graph, s.kernel_times as u8, s.summary as u8, s.speed, s.hide_virtual_gpu as u8
+        "view={}\npsort={}\ndesc={}\nx={}\ny={}\nw={}\nh={}\nmax={}\nto_tray={}\ntray_asked={}\ntheme={}\nnetproc={}\ngputemp={}\naskend={}\ncpugraph={}\nkerneltimes={}\nsummary={}\nspeed={}\nhide_virtual_gpu={}\n",
+        s.view, s.sort, s.desc as u8, s.pos.0, s.pos.1, s.size.0, s.size.1, s.max as u8, s.to_tray as u8, s.tray_asked as u8, s.theme, s.etw as u8, s.gpu_temp_always as u8, s.ask_end as u8, s.cpu_graph, s.kernel_times as u8, s.summary as u8, s.speed, s.hide_virtual_gpu as u8
     );
     for name in &s.hide_gpu {
         let clean = name.trim().replace(['\r', '\n'], "");
@@ -138,6 +139,7 @@ pub fn parse(text: &str) -> Settings {
             "y" => s.pos.1 = v.parse().unwrap_or(s.pos.1),
             "w" => s.size.0 = v.parse().unwrap_or(s.size.0),
             "h" => s.size.1 = v.parse().unwrap_or(s.size.1),
+            "max" => s.max = v == "1",
             "to_tray" => s.to_tray = v == "1",
             "tray_asked" => s.tray_asked = v == "1",
             "theme" => s.theme = v.parse().unwrap_or(2).min(2),
@@ -365,6 +367,7 @@ mod tests {
         s.ask_end = false;
         s.desc = false;
         s.to_tray = true;
+        s.max = true;
         s.tray_asked = true;
         s.rules.push(Rule { proc: "chrome.exe".into(), cpu: 50.0, secs: 60, act: RuleAct::Lower, hits: 2, enabled: true });
         s.colw.insert(0, vec![300.0, 120.0, 0.0]);

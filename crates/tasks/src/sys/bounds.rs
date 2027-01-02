@@ -17,18 +17,37 @@ fn physical(v: i32, scale: f64) -> i32 {
     unsafe { MulDiv(v, dpi(scale), USER_DEFAULT_SCREEN_DPI) }
 }
 
-/// The corner of a top-level window on the screen and the size of its client area.
+/// The corner of a top-level window on the screen and the size of its client area, as a new window has to be told. One that is
+/// maximised or small: where it goes back to.
 pub fn bounds(h: HWND, scale: f64) -> ((i32, i32), (u32, u32)) {
     unsafe {
-        let (mut outer, mut client): (RECT, RECT) = std::mem::zeroed();
+        let mut outer: RECT = std::mem::zeroed();
         GetWindowRect(h, &mut outer);
-        GetClientRect(h, &mut client);
-        if winrust_common::caption::height(h.cast()) > 0 {
-            // our title bar is in the client area; a new window is measured with that of Windows
-            client.bottom -= GetSystemMetrics(SM_CYCAPTION) + GetSystemMetrics(SM_CYFRAME) + GetSystemMetrics(92 /* SM_CXPADDEDBORDER */);
+        if IsIconic(h) != 0 || IsZoomed(h) != 0 {
+            let mut p: WINDOWPLACEMENT = std::mem::zeroed();
+            p.length = size_of::<WINDOWPLACEMENT>() as u32;
+            let mut m: MONITORINFO = std::mem::zeroed();
+            m.cbSize = size_of::<MONITORINFO>() as u32;
+            if GetWindowPlacement(h, &mut p) != 0 && GetMonitorInfoW(MonitorFromRect(&p.rcNormalPosition, MONITOR_DEFAULTTONEAREST), &mut m) != 0 {
+                outer = p.rcNormalPosition; // counted from the corner of the work area
+                OffsetRect(&mut outer, m.rcWork.left - m.rcMonitor.left, m.rcWork.top - m.rcMonitor.top);
+            }
         }
+        // With our title bar and with glass the client area reaches further than that of a window of Windows. Counted like that, the
+        // window would be larger each time it is opened.
+        let mut frame: RECT = std::mem::zeroed();
+        AdjustWindowRectEx(&mut frame, GetWindowLongW(h, GWL_STYLE) as u32, 0, GetWindowLongW(h, GWL_EXSTYLE) as u32);
         let l = |v| logical(v, scale);
-        ((l(outer.left), l(outer.top)), (l(client.right) as u32, l(client.bottom) as u32))
+        ((l(outer.left), l(outer.top)), (l(outer.right - outer.left - (frame.right - frame.left)).max(0) as u32, l(outer.bottom - outer.top - (frame.bottom - frame.top)).max(0) as u32))
+    }
+}
+
+/// Does it fill its screen, or will it when it is back from the taskbar?
+pub fn maximized(h: HWND) -> bool {
+    unsafe {
+        let mut p: WINDOWPLACEMENT = std::mem::zeroed();
+        p.length = size_of::<WINDOWPLACEMENT>() as u32;
+        IsZoomed(h) != 0 || IsIconic(h) != 0 && GetWindowPlacement(h, &mut p) != 0 && p.flags & WPF_RESTORETOMAXIMIZED != 0
     }
 }
 
@@ -88,6 +107,21 @@ mod tests {
             let after = objects();
             assert!(after < before + 10, "{before} -> {after}");
         });
+    }
+
+    #[test]
+    fn a_window_is_as_large_as_the_last_time_however_often_it_is_opened() {
+        unsafe {
+            let style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
+            let mut r = RECT { left: 0, top: 0, right: 859, bottom: 734 };
+            AdjustWindowRectEx(&mut r, style, 0, 0);
+            let h = CreateWindowExW(0, super::super::wide("STATIC").as_ptr(), null(), style, 150, 60, r.right - r.left, r.bottom - r.top, null_mut(), null_mut(), null_mut(), null_mut());
+            assert_eq!(bounds(h, 1.0), ((150, 60), (859, 734)));
+            // our title bar is in the client area, and that is not to be counted
+            winrust_common::caption::dress(h.cast(), 0, 0x00FF_FFFF);
+            assert_eq!((bounds(h, 1.0), maximized(h)), (((150, 60), (859, 734)), false));
+            DestroyWindow(h);
+        }
     }
 
     #[test]
