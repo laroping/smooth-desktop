@@ -22,6 +22,8 @@ pub struct Sources {
     pub(super) prev: Instant,
     pub(super) cpu: CpuReader,
     pub(super) slow: Slow,
+    /// Only the processes are wanted this time, as there is no time for more.
+    pub quick: bool,
 }
 
 /// Что дал опрос, кроме того, что осталось в `Sources`.
@@ -54,8 +56,10 @@ pub fn gather(src: &Mutex<Sources>) -> Gathered {
     let first = s.usage.is_empty();
     s.read_processes(usage);
     // Publish processes and RAM before probing devices, users and network adapters.
-    if first {
-        return Gathered { dt, real, cpu, sample: Default::default(), slow: Default::default() };
+    if first || std::mem::take(&mut s.quick) {
+        // Those with a window stand first from the beginning: they would go there later, while one watches.
+        let slow = SlowSample { titles: first.then(sys::window_titles), ..Default::default() };
+        return Gathered { dt, real, cpu, sample: Default::default(), slow };
     }
     let sample = s.perf.as_mut().map(|p| p.sample()).unwrap_or_default();
     s.read_nets(sample.net.is_none());

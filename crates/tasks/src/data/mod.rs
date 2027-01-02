@@ -238,6 +238,7 @@ impl Data {
                 prev: Instant::now(),
                 cpu: Default::default(),
                 slow: Default::default(),
+                quick: false,
             })),
             mem_used: 0,
             mem_total: 0,

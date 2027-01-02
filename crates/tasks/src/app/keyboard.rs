@@ -236,6 +236,14 @@ impl App {
             self.arrived(g);
             self.rebuild(); // asks for the names and icons
             self.data.borrow().res.wait(Duration::from_millis(80));
+            // What is used can only be told from two readings: so the rows have their order before anybody sees them, and do not change
+            // places while the window is on its way.
+            std::thread::sleep(Duration::from_millis(70).saturating_sub(self.last_tick.get().elapsed()));
+            self.data.borrow().src().quick = true;
+            self.tick();
+            if let Ok(g) = self.gathered.1.recv_timeout(Duration::from_millis(150)) {
+                self.arrived(g);
+            }
             self.rebuild();
         }
         let hwnd = self.win.handle.hwnd().map_or(0, |h| h as usize);
@@ -243,8 +251,8 @@ impl App {
             PostMessageW(hwnd as _, what, 0, 0);
         };
         self.data.borrow_mut().warm_up(move || tell(COUNTING), move || tell(ARRIVED));
-        // what is used can only be told from two readings
-        self.soon(300);
+        // not while the window flies out of the bar
+        self.soon(if winrust_common::home::look().is_some_and(|l| l.flies) { 700 } else { 300 });
     }
 
     /// Reads again after so many milliseconds.
