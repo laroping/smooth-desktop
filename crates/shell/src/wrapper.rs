@@ -278,6 +278,33 @@ fn store_apps() -> Option<Process> {
     Process::start(&exe, &[])
 }
 
+/// All of our programs but this one.
+fn end_ours() {
+    for p in winrust_common::proc::list().into_iter().filter(|(p, n)| *p != std::process::id() && (n.to_lowercase().starts_with("smooth-desktop") || n.eq_ignore_ascii_case("ShellAppRuntime.exe"))) {
+        winrust_common::proc::kill(p.0);
+    }
+}
+/// For whoever removes us, once Windows has been told of Explorer again: if we are the desktop now, we end, and Explorer comes. The one that
+/// watches over the others goes first, or it would start them anew. False: we are not.
+pub fn leave() -> bool {
+    let all: Vec<u32> = winrust_common::proc::list().into_iter().filter(|(_, n)| n.eq_ignore_ascii_case("smooth-shell.exe")).map(|p| p.0).collect();
+    if DRY || all.is_empty() || permanent::taken() {
+        return false;
+    }
+    all.into_iter().for_each(|p| drop(winrust_common::proc::kill(p)));
+    end_ours();
+    if winrust_common::proc::start_shell_explorer().is_err() {
+        intercept::real("");
+    }
+    for _ in 0..100 {
+        if guard::shell_is_there() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    true
+}
+
 /// Undo everything, in the order that counts, and have Explorer take over.
 fn back(why: Why) {
     if DRY || why == Why::Over {
@@ -285,9 +312,7 @@ fn back(why: Why) {
     }
     let clean = permanent::back();
     note(if clean { "undone" } else { "undone for this user; the rest needs an administrator" });
-    for p in winrust_common::proc::list().into_iter().filter(|(p, n)| *p != std::process::id() && (n.to_lowercase().starts_with("smooth-desktop") || n.eq_ignore_ascii_case("ShellAppRuntime.exe"))) {
-        winrust_common::proc::kill(p.0);
-    }
+    end_ours();
     shell::release();
     // Only now.
     if !(clean && winrust_common::proc::start_shell_explorer().is_ok()) {

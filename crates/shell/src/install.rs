@@ -280,6 +280,47 @@ pub fn updated() {
     }
 }
 
+/// The part of it that needs an administrator.
+pub const RIGHTS: &str = "--uninstall-rights";
+/// Only an administrator can change what is in this folder.
+fn closed(dir: &Path) -> bool {
+    let probe = dir.join(format!("smooth-{}.tmp", std::process::id()));
+    let no = std::fs::File::create(&probe).is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied);
+    let _ = std::fs::remove_file(probe);
+    no
+}
+/// With these rights: Windows starts Explorer again, and the tasks and the files go that this user cannot take away. True: Windows
+/// knows nothing of us any more.
+pub fn uninstall_rights() -> bool {
+    if !winrust_common::proc::elevated() {
+        return false;
+    }
+    if crate::permanent::taken() && crate::permanent::turn_off() != crate::permanent::Outcome::Done {
+        return false;
+    }
+    // To end Permanent mode brings the start with Windows back.
+    let _ = set_autostart(false);
+    let _ = keys_remove();
+    let _ = task::remove(KEYS);
+    let (folder, mut files) = (protected(""), ["smooth-shell.exe", "smooth-shell.old.exe", "smooth-keys.exe", "rollback.bat", "permanent-install.log"].map(protected).to_vec());
+    let mut folders = vec![folder];
+    let me = exe();
+    if let Some(dir) = me.parent().filter(|d| d.starts_with(std::env::var_os("ProgramFiles").unwrap_or_default())) {
+        files.push(me.clone());
+        folders.push(dir.to_path_buf());
+    }
+    let _ = Command::new("cmd.exe").raw_arg(later(&files, &folders)).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW.0).spawn();
+    true
+}
+/// A line for a console that deletes files as soon as no program runs from them, for some minutes, and then the folders, if they are empty.
+fn later(files: &[PathBuf], folders: &[PathBuf]) -> String {
+    let each = |all: &[PathBuf], f: &dyn Fn(String) -> String| all.iter().map(|p| f(p.display().to_string().trim_end_matches('\\').to_string())).collect::<String>();
+    let del = each(files, &|p| format!("del /f /q \"{p}\" >nul 2>&1 & "));
+    let gone = each(files, &|p| format!("if not exist \"{p}\" "));
+    let dirs = each(folders, &|p| format!("rmdir \"{p}\" >nul 2>&1 & "));
+    format!("/D /C for /L %i in (1,1,150) do @({del}{gone}({dirs}exit)) & ping -n 3 127.0.0.1 >nul")
+}
+
 /// Undo all of it. Settings and lists are deleted only when the user says so.
 pub fn uninstall() -> Done {
     let ask = |text: &str, kind| unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) };
@@ -288,18 +329,31 @@ pub fn uninstall() -> Done {
     }
     let place = home();
     let to = place.join(FILE);
-    call(Call::Quit);
-    std::thread::sleep(Duration::from_millis(1500));
+    // First what only an administrator may take away, all of it with one question. If the answer is no, everything stays as it is.
+    let (was, high) = (autostart(), crate::permanent::taken() || keys_file().exists() || closed(&place));
+    if high || set_autostart(false).is_err() {
+        let refused = crate::permanent::elevated(&exe(), RIGHTS).is_err();
+        if refused && was {
+            let _ = start_with_windows(&to.to_string_lossy());
+        }
+        if refused {
+            return Err(wrong(crate::permanent::Outcome::Refused.text()));
+        }
+        // Whoever gave the permission may be somebody else, and what belongs to this user is still there.
+        if crate::permanent::taken() && !crate::permanent::back() {
+            // Without our file there would be no desktop at the next sign-in.
+            return Err(wrong(tr("That did not work")));
+        }
+    }
+    if !crate::wrapper::leave() {
+        call(Call::Quit);
+        std::thread::sleep(Duration::from_millis(1500));
+    }
     crate::parts::give_folders();
     taskbar::restore();
-    set_autostart(false)?;
-    if crate::permanent::taken() {
-        crate::permanent::ask(false);
-    }
-    if keys_file().exists() {
-        util::run(&exe().to_string_lossy(), "--keys-remove", true);
-        // Our own file may be about to go.
-        std::thread::sleep(Duration::from_secs(2));
+    let _ = set_autostart(false);
+    if autostart() {
+        end_autostart_as_admin();
     }
     let _ = std::fs::remove_file(shortcut());
     util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);
@@ -344,6 +398,28 @@ mod startup {
         assert_eq!(mend(true, true, true, false), Mend::Nothing);
         assert_eq!(mend(true, true, true, true), Mend::End);
         assert_eq!(mend(false, false, false, false), Mend::Nothing, "never wanted");
+    }
+    #[test]
+    fn what_still_runs_is_deleted_as_soon_as_it_ends() {
+        let d = std::env::temp_dir().join(format!("smooth (later) {}", std::process::id()));
+        let (one, two) = (d.join("one dir"), d.join("two"));
+        for f in [&one, &two] { std::fs::create_dir_all(f).unwrap(); }
+        for f in [one.join("a.exe"), one.join("b.bat"), two.join("me.exe"), two.join("of somebody")] { std::fs::write(f, "x").unwrap(); }
+        // Like a program that runs: nobody may delete it.
+        let held = std::os::windows::fs::OpenOptionsExt::share_mode(std::fs::OpenOptions::new().read(true), 1).open(two.join("me.exe")).unwrap();
+        let line = later(&[one.join("a.exe"), one.join("b.bat"), one.join("none"), two.join("me.exe")], &[one.join(""), two.clone()]);
+        let mut c = Command::new("cmd.exe").raw_arg(&line).creation_flags(CREATE_NO_WINDOW.0).spawn().unwrap();
+        std::thread::sleep(Duration::from_millis(900));
+        assert!(two.join("me.exe").exists() && !one.join("a.exe").exists() && c.try_wait().unwrap().is_none(), "{line}");
+        drop(held);
+        for _ in 0..60 {
+            if c.try_wait().unwrap().is_some() { break; }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(c.try_wait().unwrap().is_some(), "it ends by itself");
+        assert!(!one.exists() && !two.join("me.exe").exists() && two.join("of somebody").exists(), "a folder with something else in it stays");
+        assert!(!closed(&d) && closed(&PathBuf::from(std::env::var_os("SystemRoot").unwrap())) == !winrust_common::proc::elevated());
+        std::fs::remove_dir_all(d).unwrap();
     }
     #[test]
     fn the_file_of_an_entry() {

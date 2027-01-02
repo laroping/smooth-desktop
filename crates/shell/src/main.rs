@@ -127,6 +127,7 @@ fn main() {
         "--keys-remove" => end(install::keys_remove()),
         "--install" => end(install::install()),
         "--uninstall" => end(install::uninstall()),
+        install::RIGHTS => std::process::exit(!install::uninstall_rights() as i32),
         "--version" => println!("{} {}", smooth_core::APP, env!("CARGO_PKG_VERSION")),
         "--help" | "-h" | "/?" => println!("{HELP}"),
         other => {
