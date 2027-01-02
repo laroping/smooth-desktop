@@ -188,12 +188,14 @@ pub(super) fn open_with(h: HWND, file: &Path) {
             let bitmap = icon.as_ref().map_or(ptr::null_mut(), |(f, index)| icon_bitmap(f, *index));
             if bitmap.is_null() { menu::item(m, i + 1, "\u{E7AC}", name, false); } else { menu::item_icon(m, i + 1, name, bitmap); bitmaps.push(bitmap); }
         }
+        if notepad::offered(file) { menu::item(m, MENU_NOTEPAD as usize, "\u{E70B}", notepad::NAME, false); }
         if !found.is_empty() { menu::sep(m); }
         menu::item(m, MENU_OTHER as usize, "\u{E712}", t!("Выбрать другое приложение на этом компьютере…", "Choose another app on this PC…", ar: "اختيار تطبيق آخر على هذا الكمبيوتر…", ja: "この PC で別のアプリを選択…", pt: "Escolher outro aplicativo neste PC…", zh: "在这台电脑上选择其他应用…", es: "Elegir otra aplicación en este equipo…", de: "Andere App auf diesem PC auswählen …", fr: "Choisir une autre application sur ce PC…", tr: "Bu bilgisayarda başka bir uygulama seç…", tw: "在此電腦上選擇其他應用程式…", uk: "Обрати іншу програму на цьому комп'ютері…", pl: "Wybierz inną aplikację na tym komputerze…"), false);
         let id = menu::track_at(h, m, None);
         for b in bitmaps { DeleteObject(b as _); }
         match id {
             MENU_OTHER => appchooser::choose(h, file),
+            i if i == MENU_NOTEPAD as i32 => if !notepad::open(file) { cant_start(h, notepad::NAME) },
             i if i >= 1 && (i as usize) <= found.len() => {
                 if let Err(e) = run_handler(&found[i as usize - 1].2, file) { warn(h, &e.message()); }
             }

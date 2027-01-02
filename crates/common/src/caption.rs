@@ -22,6 +22,21 @@ struct Look {
     active: bool,
     hot: u32,
     pressed: u32,
+    room: Option<Room>,
+}
+/// A window that has something of its own in its title bar, such as tabs, in the place of its name.
+#[derive(Clone, Copy)]
+pub struct Room {
+    /// How high the bar is, at 100 %.
+    pub height: i32,
+    /// Draws into the picture of the bar. False: not now, and all of it waits.
+    pub draw: unsafe fn(HWND, HDC) -> bool,
+    /// Is a point (in the client area) for the window? Otherwise it moves the window, as everywhere in a title bar.
+    pub takes: unsafe fn(HWND, i32, i32) -> bool,
+}
+/// Call it after `dress`.
+pub fn give_room(h: HWND, room: Room) {
+    LOOKS.with_borrow_mut(|l| l.entry(h as isize).or_default().room = Some(room));
 }
 thread_local! { static LOOKS: RefCell<HashMap<isize, Look>> = RefCell::new(HashMap::new()); }
 
@@ -71,7 +86,7 @@ pub fn height(h: HWND) -> i32 {
         if GetWindowSubclass(h, Some(proc), ID, &mut data) == 0 || !ours(h) {
             return 0;
         }
-        px(h, BUTTON.1) + if IsZoomed(h) != 0 { 0 } else { px(h, LINE) }
+        px(h, look(h).room.map_or(BUTTON.1, |r| r.height)) + if IsZoomed(h) != 0 { 0 } else { px(h, LINE) }
     }
 }
 /// Not in full screen, where the window has no title bar, and not as an icon.
@@ -81,7 +96,7 @@ unsafe fn ours(h: HWND) -> bool {
 /// The buttons in the client area, from the left.
 unsafe fn buttons(h: HWND, width: i32) -> [(u32, RECT); 3] {
     unsafe {
-        let (bottom, w, tall, right) = (height(h), px(h, BUTTON.0), px(h, BUTTON.1), width);
+        let (bottom, w, tall, right) = (height(h), px(h, BUTTON.0), px(h, look(h).room.map_or(BUTTON.1, |r| r.height)), width);
         [HTMINBUTTON, HTMAXBUTTON, HTCLOSE].map(|hit| {
             let i = match hit { HTMINBUTTON => 3, HTMAXBUTTON => 2, _ => 1 };
             (hit, RECT { left: right - i * w, top: bottom - tall, right: right - (i - 1) * w, bottom })
@@ -169,6 +184,16 @@ unsafe fn paint(h: HWND) {
             }
             SelectObject(mem, before);
             DeleteObject(f as HGDIOBJ);
+            if let Some(room) = l.room {
+                if !(room.draw)(h, mem) {
+                    SelectObject(mem, old);
+                    DeleteObject(bmp as HGDIOBJ);
+                    DeleteDC(mem);
+                    ReleaseDC(h, dc);
+                    InvalidateRect(h, &RECT { left: 0, top: 0, right: w, bottom: tall }, 0);
+                    return;
+                }
+            } else {
             let size = px(h, 16);
             let mid = tall - px(h, BUTTON.1) / 2;
             let (ic, mut x) = (icon(h), px(h, 9));
@@ -185,6 +210,7 @@ unsafe fn paint(h: HWND) {
             DrawTextW(mem, text.as_ptr(), n, &mut r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
             SelectObject(mem, before);
             DeleteObject(f as HGDIOBJ);
+            }
             if crate::frost::on(h) {
                 GdiFlush();
                 crate::frost::alpha(std::slice::from_raw_parts_mut(bits as *mut u32, (w * tall) as usize), &[l.bg], crate::frost::kept(h));
@@ -217,6 +243,7 @@ unsafe fn hit(h: HWND, l: LPARAM, given: LRESULT) -> LRESULT {
         }
         match on {
             Some(b) => b as LRESULT,
+            None if look(h).room.is_some_and(|r| (r.takes)(h, p.x, p.y)) => HTCLIENT as LRESULT,
             None if p.x < px(h, 28) => HTSYSMENU as LRESULT,
             None => HTCAPTION as LRESULT,
         }

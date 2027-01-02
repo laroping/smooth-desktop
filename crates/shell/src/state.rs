@@ -290,6 +290,7 @@ pub enum Act {
     Files,
     Tasks,
     Terminal,
+    Notepad,
     /// What was typed into Run, and whether as administrator.
     RunLine(String, bool),
     /// Show what was typed before, or not.
@@ -588,6 +589,7 @@ impl State {
         let mut g = self.cfg.general.clone();
         // What takes the place of another one is there itself, with its keys.
         g.terminal |= crate::swap::wanted(&g, self.permanent.active);
+        g.notepad |= crate::swap::notepad_wanted(&g, self.permanent.active);
         if self.permanent.active { smooth_core::config::General { replace_taskbar: true, own_files: true, own_tasks: true, own_desktop: false, ..g } } else { g }
     }
     /// What to call the user: the name from the settings, else the one Windows knows.

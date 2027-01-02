@@ -485,6 +485,10 @@ fn rows(l: &mut List, p: Page) {
             let swap = crate::swap::wanted(&cfg.general, st.permanent.active);
             l.toggle(tr("Replace the terminals of Windows"), tr("Ours opens for Terminal, PowerShell and the Command Prompt, also with Win+R and in folders"), swap,
                 if swap { |c| c.general.replace_terminal = Some(false) } else { |c| c.general.replace_terminal = Some(true) });
+            l.toggle(crate::parts::NOTEPAD_NAME, tr("Text files in tabs, among the apps and in the file manager. The Notepad of Windows stays as it is"), cfg.general.notepad, |c| c.general.notepad ^= true);
+            let swap = crate::swap::notepad_wanted(&cfg.general, st.permanent.active);
+            l.toggle(tr("Replace the Notepad of Windows"), tr("Ours opens from Start, the bar, Win+R and folders. Other programs may still open that of Windows"), swap,
+                if swap { |c| c.general.replace_notepad = Some(false) } else { |c| c.general.replace_notepad = Some(true) });
             l.toggle(tr("Run window"), tr("Win+R opens ours instead of the one of Windows"), cfg.general.run_window, |c| c.general.run_window ^= true);
             let snip = cfg.general.smooth_snip.unwrap_or(st.permanent.active);
             l.toggle(tr("Smooth screenshots"), tr("Win+Shift+S without the Windows notification"), snip,

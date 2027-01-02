@@ -274,6 +274,10 @@ pub struct General {
     pub terminal: bool,
     /// It opens where Windows Terminal, PowerShell or the Command Prompt were meant. Not chosen: only in Permanent mode.
     pub replace_terminal: Option<bool>,
+    /// The notepad in here: among the apps, in the menus, and for text files in our file manager.
+    pub notepad: bool,
+    /// It opens where the Notepad of Windows was meant. Not chosen: only in Permanent mode.
+    pub replace_notepad: Option<bool>,
     /// Win+R opens the Run window in here.
     pub run_window: bool,
     /// What lets somebody choose a file, in any program, is the file manager in here. Not chosen: where it replaces
@@ -669,6 +673,8 @@ impl Default for General {
             own_tasks: true,
             terminal: false,
             replace_terminal: None,
+            notepad: false,
+            replace_notepad: None,
             run_window: false,
             choose_files: None,
             same_share: false,

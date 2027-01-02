@@ -99,8 +99,8 @@ pub fn run(line: &str, admin: bool) -> bool {
 
 /// Ours opens in the place of a terminal of Windows, where that was chosen.
 fn swapped(name: &str, args: &str, admin: bool) -> bool {
-    let Some(ours) = crate::swap::of_line(name, args).filter(|_| !admin && crate::swap::on()) else { return false };
-    crate::swap::open(ours);
+    let Some(ours) = crate::swap::of_line(name, args).filter(|o| !admin && crate::swap::on(*o)) else { return false };
+    crate::swap::open(ours, args);
     true
 }
 

@@ -164,6 +164,9 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             if st.general().terminal {
                 v.push(i(g::PROMPT, crate::parts::TERMINAL_NAME, Act::Terminal));
             }
+            if st.general().notepad {
+                v.push(i(g::NOTE, crate::parts::NOTEPAD_NAME, Act::Notepad));
+            }
             if !st.permanent.active {
                 v.push(i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer));
             }

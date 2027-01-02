@@ -76,6 +76,7 @@ pub mod g {
     pub const DEVICES: char = '\u{E772}';
     pub const TOOLS: char = '\u{EC7A}';
     pub const PROMPT: char = '\u{E756}';
+    pub const NOTE: char = '\u{E70B}';
     pub const SPEED: char = '\u{EC4A}';
     pub const CODE: char = '\u{E943}';
     pub const HOME: char = '\u{E80F}';

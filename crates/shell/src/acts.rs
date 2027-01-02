@@ -542,6 +542,11 @@ impl App {
                 self.close(false);
                 util::thread("open", crate::parts::terminal);
             }
+            Act::Notepad => {
+                self.expect();
+                self.close(false);
+                util::thread("open", crate::parts::notepad);
+            }
             Act::RunLine(line, admin) => {
                 let line = line.trim().to_string();
                 if line.is_empty() {
@@ -840,11 +845,11 @@ impl App {
         self.starts(&id);
         self.expects(&id, from);
         let part = crate::parts::instead_of(&id, &self.st.apps).filter(|p| if *p == 0 { self.st.general().own_files } else { self.st.general().own_tasks });
-        let swap = crate::swap::of_app(&id).filter(|_| !admin && crate::swap::wanted(&self.st.cfg.general, self.st.permanent.active));
+        let swap = crate::swap::of_app(&id).filter(|o| !admin && crate::swap::meant(*o, &self.st.cfg.general, self.st.permanent.active));
         let link = self.link.clone();
         util::thread("launch", move || {
             if let Some(ours) = swap {
-                crate::swap::open(ours);
+                crate::swap::open(ours, "");
             } else if crate::parts::known(&id) {
                 crate::parts::launch(&id);
             } else if let Some(part) = part.filter(|_| !admin) {
