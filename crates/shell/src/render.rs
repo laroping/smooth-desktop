@@ -39,6 +39,11 @@ pub fn run(args: &[String]) -> Result<()> {
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
         st.cfg.general.show_seconds = has("seconds");
         st.cfg.general.uniform_clock_style = has("uniform-clock");
+        let part = |k: &str| val(k).and_then(|v| v.parse::<f32>().ok());
+        if let Some((g, f)) = part("gloss").zip(part("frost")) {
+            (st.cfg.look.island_gloss, st.cfg.look.island_frost) = (g, f);
+            st.pal = crate::surface::palette(st.pal.dark, st.accent, &st.cfg.look);
+        }
         if let Some(h) = val("high").and_then(|v| v.parse().ok()) {
             HIGH.store(h, std::sync::atomic::Ordering::Relaxed);
         }
