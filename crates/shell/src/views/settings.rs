@@ -383,7 +383,8 @@ fn percent(l: &mut List, name: &str, sub: &str, v: f32, slide: Slide) {
     valued(l, name, sub, v, &super::bar::percent(v), slide);
 }
 fn valued(l: &mut List, name: &str, sub: &str, v: f32, said: &str, slide: Slide) {
-    let wide = l.ui.p.measure(said, 12.5, 400).max(36.0) + 12.0;
+    // as wide for all of them as the widest needs, so that the sliders stand in line
+    let wide = [tr("Off"), tr("Smooth"), tr("Frosted")].iter().map(|s| l.ui.p.measure(s, 12.5, 400)).fold(36.0, f32::max) + 12.0;
     if let Some(mut q) = l.row(name, sub, 182.0 + wide) {
         let value = q.cut_right(wide);
         let r = rect(q.right() - 172.0, q.cy() - 15.0, 172.0, 30.0);
