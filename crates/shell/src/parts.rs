@@ -186,7 +186,7 @@ fn look() -> home::Look {
         // whatever the background of the bar is
         clear: !cfg.look.old_files && sys.transparency,
         glass: sys.transparency && (!cfg.look.old_files || cfg.look.glass != smooth_core::config::Glass::Solid),
-        tint: cfg.look.of_windows(),
+        tint: cfg.look.window_tint,
         blur: blur(cfg.look.blur),
         cover: cfg.look.cover,
         gloss: cfg.look.gloss,
@@ -215,7 +215,7 @@ pub fn share_accent(c: Color) {
 pub fn share_shape(look: &smooth_core::config::Look, written: bool) {
     use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
     static SAID: AtomicU32 = AtomicU32::new(0);
-    let now = [look.corners.to_bits(), look.cover.to_bits(), look.gloss.to_bits(), look.frost.to_bits(), look.blur as u32, u32::from(look.tiles)].into_iter().fold(look.of_windows().to_bits(), |a, b| a.rotate_left(7).wrapping_mul(31) ^ b) | 1;
+    let now = [look.corners.to_bits(), look.cover.to_bits(), look.gloss.to_bits(), look.frost.to_bits(), look.blur as u32, u32::from(look.tiles)].into_iter().fold(look.window_tint.to_bits(), |a, b| a.rotate_left(7).wrapping_mul(31) ^ b) | 1;
     if !written {
         // as it was when the program started
         let _ = SAID.compare_exchange(0, now, Relaxed, Relaxed);

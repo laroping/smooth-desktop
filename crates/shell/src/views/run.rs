@@ -26,7 +26,7 @@ fn tile(ui: &Ui, r: Rect, radius: f32, fill: f32, much: f32) -> bool {
         return false;
     }
     ui.p.fill(r, radius, ui.c.text.alpha(fill));
-    ui.p.ice(r, radius, much * 2.0 * l.gloss * if ui.st.pal.dark { 1.0 } else { 0.8 });
+    ui.p.ice(r, radius, much * winrust_common::ice::strength(l.gloss, 3.5) * if ui.st.pal.dark { 1.0 } else { 0.8 });
     true
 }
 fn button(ui: &mut Ui, r: Rect, label: &str, kind: Kind, act: Act) {

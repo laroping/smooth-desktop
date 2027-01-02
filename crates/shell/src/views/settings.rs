@@ -380,11 +380,15 @@ macro_rules! picks {
 
 /// A slider with what it says beside it.
 fn percent(l: &mut List, name: &str, sub: &str, v: f32, slide: Slide) {
-    if let Some(mut q) = l.row(name, sub, 230.0) {
-        let value = q.cut_right(48.0);
+    valued(l, name, sub, v, &super::bar::percent(v), slide);
+}
+fn valued(l: &mut List, name: &str, sub: &str, v: f32, said: &str, slide: Slide) {
+    let wide = l.ui.p.measure(said, 12.5, 400).max(36.0) + 12.0;
+    if let Some(mut q) = l.row(name, sub, 182.0 + wide) {
+        let value = q.cut_right(wide);
         let r = rect(q.right() - 172.0, q.cy() - 15.0, 172.0, 30.0);
         l.ui.slider(r, v, None, name, slide);
-        l.ui.right(&super::bar::percent(v), value, 12.5, 400, l.ui.c.text);
+        l.ui.right(said, value, 12.5, 400, l.ui.c.text);
     }
 }
 pub fn island_name(i: Island) -> &'static str {
@@ -545,8 +549,10 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Windows of Smooth Desktop"));
             l.toggle(tr("Glass"), tr("File manager, terminal, notepad, task manager and the Run window"), !cfg.look.old_files, |c| c.look.old_files ^= true);
             if st.look.transparency && !cfg.look.old_files {
-                percent(l, tr("Tint"), "", (cfg.look.of_windows() - 0.3) / 0.65, Slide::WindowTint);
-                l.pick(tr("Blur"), "", picks!(cfg.look.blur, look.blur; tr("Off") => Blur::Clear, tr("Smooth") => Blur::Smooth, tr("Frosted") => Blur::Frosted));
+                percent(l, tr("Tint"), "", (cfg.look.window_tint - 0.3) / 0.65, Slide::WindowTint);
+                // Windows knows these three, and nothing between them.
+                let (at, name) = match cfg.look.blur { Blur::Clear => (0.0, tr("Off")), Blur::Smooth => (0.5, tr("Smooth")), Blur::Frosted => (1.0, tr("Frosted")) };
+                valued(l, tr("Blur"), "", at, name, Slide::Blur);
                 percent(l, tr("Cover of files and text"), tr("Less lets more of what is behind the windows through"), cfg.look.cover, Slide::Cover);
                 percent(l, tr("Frost"), tr("More makes it whiter, like a window on a cold day"), cfg.look.frost, Slide::Frost);
                 l.toggle(tr("Tiles of ice"), tr("Tabs, buttons and what you point at, in all of these windows"), cfg.look.tiles, |c| c.look.tiles ^= true);

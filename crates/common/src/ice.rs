@@ -22,6 +22,12 @@ pub const CROSS: f32 = 0.7;
 /// How much brighter a tile is while it is pressed.
 pub const PRESSED: f32 = 0.24;
 
+/// How strong the gloss of the settings (0 to 1) is: in the middle it is as it was meant, and at the end `most` times that. Twice as much would
+/// hardly be seen.
+pub fn strength(gloss: f32, most: f32) -> f32 {
+    let g = gloss.clamp(0.0, 1.0) * 2.0;
+    if g <= 1.0 { g } else { 1.0 + (g - 1.0) * (most - 1.0) }
+}
 /// How much white lies on an edge that looks into the direction `x`, `y` (of length 1).
 fn gloss(x: f32, y: f32) -> f32 {
     let to = (-x - y) * std::f32::consts::FRAC_1_SQRT_2;
@@ -61,7 +67,7 @@ fn light_at(x: f32, y: f32, (w, h): (f32, f32), r: f32, scale: f32, light: bool)
 /// White and black on the pixel `x`, `y` of such a tile, for what is put together pixel by pixel.
 pub fn at(x: i32, y: i32, (w, h): (i32, i32), r: f32, scale: f32, much: f32) -> (f32, f32) {
     if !on() { return (0.0, 0.0); }
-    let strong = 2.0 * crate::home::look().map_or(0.5, |l| l.gloss).clamp(0.0, 1.0);
+    let strong = strength(crate::home::look().map_or(0.5, |l| l.gloss), 3.5);
     let (white, black) = light_at(x as f32 + 0.5, y as f32 + 0.5, (w as f32, h as f32), r, scale, crate::style::style().light());
     ((white * strong).min(1.0) * much, (black * strong).min(1.0) * much)
 }
@@ -75,7 +81,7 @@ pub unsafe fn shine(dc: HDC, r: RECT, across: i32, much: f32, scale: f32) {
     if !on() || much < 0.02 || w < 6 || h < 6 || w > 8000 || h > 2000 {
         return;
     }
-    let strong = 2.0 * crate::home::look().map_or(0.5, |l| l.gloss).clamp(0.0, 1.0);
+    let strong = strength(crate::home::look().map_or(0.5, |l| l.gloss), 3.5);
     let light = crate::style::style().light();
     let (size, round) = ((w as f32, h as f32), (across as f32 / 2.0).min(w.min(h) as f32 / 2.0).max(0.0));
     PICTURES.with_borrow_mut(|all| unsafe {
@@ -200,6 +206,10 @@ pub fn pane(under: &mut [u32], w: usize, h: usize, by: usize, ground: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_usual_gloss_is_in_the_middle() {
+        assert_eq!([0.0, 0.25, 0.5, 1.0].map(|g| strength(g, 5.0)), [0.0, 0.5, 1.0, 5.0]);
+    }
     #[test]
     fn the_light_comes_from_above_on_the_left() {
         let d = std::f32::consts::FRAC_1_SQRT_2;

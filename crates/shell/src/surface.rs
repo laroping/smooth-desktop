@@ -74,7 +74,7 @@ pub fn palette(dark: bool, accent: smooth_core::color::Color, look: &smooth_core
     let mut p = smooth_core::color::Palette::new(dark, accent, look.tint);
     let veiled = |c: smooth_core::color::Color| frosted(c, c.a, look.island_frost);
     p.tint = (veiled(p.tint.0), veiled(p.tint.1));
-    p.rim = p.rim.alpha((p.rim.a * 2.0 * look.island_gloss).min(1.0));
+    p.rim = p.rim.alpha((p.rim.a * winrust_common::ice::strength(look.island_gloss, 5.0)).min(1.0));
     p
 }
 /// `a` of a colour, with frost behind it: a white that covers up to half of what the colour leaves.
@@ -90,10 +90,10 @@ pub fn glass(st: &State, what: &What) -> smooth_core::color::Palette {
     let mut p = st.pal.clone();
     if *what == What::Run {
         let l = &st.cfg.look;
-        let own = smooth_core::color::Palette::new(p.dark, smooth_core::color::rgb(0x86909c), l.of_windows());
+        let own = smooth_core::color::Palette::new(p.dark, smooth_core::color::rgb(0x86909c), l.window_tint);
         let over = |c: smooth_core::color::Color| frosted(c, f32::from(winrust_common::frost::covered((c.a * 255.0).round() as u8, l.cover)) / 255.0, l.frost);
         p.tint = (over(own.tint.0), over(own.tint.1));
-        p.rim = own.rim.alpha((own.rim.a * 2.0 * l.gloss).min(1.0));
+        p.rim = own.rim.alpha((own.rim.a * winrust_common::ice::strength(l.gloss, 5.0)).min(1.0));
     }
     p
 }
