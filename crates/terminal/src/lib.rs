@@ -569,13 +569,16 @@ unsafe fn paint_window(h: HWND) {
     let window = BeginPaint(h, &mut ps);
     let (w, ht) = below_title(h);
     if w > 0 && ht > 0 {
-        let mut info: BITMAPINFO = std::mem::zeroed();
-        info.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -ht, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
-        let mut bits = null_mut();
-        let dc = CreateCompatibleDC(window);
-        let picture = CreateDIBSection(window, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
-        if !picture.is_null() {
-            let old = SelectObject(dc, picture as HGDIOBJ);
+        // Kept from one frame to the next: to get so much memory from Windows each time takes longer than much of what is drawn.
+        thread_local!(static SHEET: std::cell::RefCell<Option<Sheet>> = const { std::cell::RefCell::new(None) });
+        let made = SHEET.with_borrow_mut(|s| {
+            if s.as_ref().is_none_or(|s| s.size != (w, ht)) {
+                *s = None;
+                *s = Sheet::new(window, w, ht);
+            }
+            s.as_ref().map(|s| (s.dc, s.bits))
+        });
+        if let Some((dc, bits)) = made {
             let old_font = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
             let pixels = std::slice::from_raw_parts_mut(bits as *mut u32, (w * ht) as usize);
             with(|a| {
@@ -594,12 +597,38 @@ unsafe fn paint_window(h: HWND) {
             });
             BitBlt(window, 0, caption::height(h), w, ht, dc, 0, 0, SRCCOPY);
             SelectObject(dc, old_font);
-            SelectObject(dc, old);
-            DeleteObject(picture as HGDIOBJ);
         }
-        DeleteDC(dc);
     }
     EndPaint(h, &ps);
+}
+/// What a frame is drawn on.
+struct Sheet {
+    dc: HDC,
+    bmp: HGDIOBJ,
+    bits: *mut std::ffi::c_void,
+    size: (i32, i32),
+}
+impl Sheet {
+    unsafe fn new(like: HDC, w: i32, h: i32) -> Option<Sheet> {
+        let mut info: BITMAPINFO = std::mem::zeroed();
+        info.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
+        let mut bits = null_mut();
+        let bmp = CreateDIBSection(like, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0) as HGDIOBJ;
+        if bmp.is_null() {
+            return None;
+        }
+        let dc = CreateCompatibleDC(like);
+        SelectObject(dc, bmp);
+        Some(Sheet { dc, bmp, bits, size: (w, h) })
+    }
+}
+impl Drop for Sheet {
+    fn drop(&mut self) {
+        unsafe {
+            DeleteDC(self.dc); // first: a bitmap still selected is not deleted
+            DeleteObject(self.bmp);
+        }
+    }
 }
 
 /// The point of a mouse message, from the top of what lies below the title bar.

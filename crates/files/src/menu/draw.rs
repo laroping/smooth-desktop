@@ -90,6 +90,12 @@ unsafe extern "system" fn visit(hwnd: HWND, lp: LPARAM) -> i32 {
     1
 }
 
+/// The window that shows `m`, once it has its shape.
+pub(super) unsafe fn window_of(m: HMENU) -> HWND {
+    const MN_GETHMENU: u32 = 0x1E1;
+    SHAPED.get().iter().map(|s| s.hwnd as HWND).find(|h| !h.is_null() && IsWindow(*h) != 0 && SendMessageW(*h, MN_GETHMENU, 0, 0) == m as isize).unwrap_or(ptr::null_mut())
+}
+
 /// Trims the light native popup frame and rounds the corners through `menu::chrome` (custom dark-menu chrome).
 /// `DRAWITEMSTRUCT::hwndItem` holds the menu's `HMENU`, not a window, which is why the popups are looked up by class:
 /// every menu, submenus included, is a `#32768` window of this thread.
