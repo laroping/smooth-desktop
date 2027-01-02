@@ -27,6 +27,9 @@ unsafe fn free() -> bool {
 }
 
 pub(crate) unsafe fn command(h: HWND, c: usize) {
+    if ASKING.get() {
+        return;
+    }
     match c {
         NEW => {
             with(|a| a.add(h));

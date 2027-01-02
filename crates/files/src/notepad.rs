@@ -22,8 +22,9 @@ fn of_windows(exe: &str, app: &str, windows: &str) -> bool {
 fn ending(p: &Path) -> Option<String> { p.extension().map(|e| format!(".{}", e.to_string_lossy())) }
 
 /// Would this file open in the Notepad of Windows? Then it opens in ours.
-pub(crate) fn takes(p: &Path) -> bool {
-    on() && ending(p).is_some_and(|e| of_windows(&known(&e, ASSOCSTR_EXECUTABLE), &known(&e, ASSOCSTR_APPID), &winrust_common::launch::windows_dir()))
+pub(crate) fn takes(p: &Path) -> bool { on() && theirs(p) }
+fn theirs(p: &Path) -> bool {
+    ending(p).is_some_and(|e| of_windows(&known(&e, ASSOCSTR_EXECUTABLE), &known(&e, ASSOCSTR_APPID), &winrust_common::launch::windows_dir()))
 }
 /// Is ours offered for this file? For what is text, whatever opens it.
 pub(crate) fn offered(p: &Path) -> bool {
@@ -42,6 +43,12 @@ mod tests {
         let yes = [(r"C:\Windows\system32\NOTEPAD.EXE", ""), (r"C:\WINDOWS\notepad.exe", ""), (r"C:\Program Files\WindowsApps\Microsoft.WindowsNotepad_11.2410.21.0_x64__8wekyb3d8bbwe\Notepad\Notepad.exe", ""), ("", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App")];
         let no = [(r"C:\Tools\notepad.exe", ""), (r"C:\Program Files\Notepad++\notepad++.exe", ""), ("", ""), (r"C:\Windows2\notepad.exe", ""), (r"C:\Windows\regedit.exe", "")];
         assert!(yes.iter().all(|(e, a)| of_windows(e, a, r"C:\Windows")) && !no.iter().any(|(e, a)| of_windows(e, a, r"C:\Windows")));
+    }
+    /// It depends on what this computer opens texts with: `--ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn shows_what_the_notepad_of_windows_would_open() {
+        println!("{:?}", ["a.txt", "a.log", "a.md", "a.png", "a.exe", "a"].map(|f| (f, theirs(Path::new(f)))));
     }
     #[test]
     fn nothing_happens_while_it_is_switched_off() {

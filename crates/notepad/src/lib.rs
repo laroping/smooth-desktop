@@ -57,6 +57,9 @@ const WM_STAMP: u32 = WM_APP + 13;
 const NEXT: usize = 7;
 const MORE: usize = 8;
 const TIP: usize = 9;
+/// In a large text it is looked for what is typed only once the typing pauses.
+const PAUSE: usize = 10;
+const LARGE: usize = 4 << 20;
 
 const RED: u32 = 0x0030_30E0;
 /// Files up to here are read at once, so that the first picture has the text in it.
@@ -267,9 +270,11 @@ impl App {
     }
     /// Puts a file into its tab, as much at once as goes quickly.
     unsafe fn fill(&mut self, h: HWND, id: usize, t: Text, stamp: Option<file::Stamp>) {
+        let zoom = self.kept.zoom;
         let Some(p) = self.page(id) else { return };
         let n = part(&t.units, 0);
         p.edit.set(&t.units[..n]);
+        p.edit.zoom(zoom); // another text takes it away
         (p.encoding, p.ends, p.mixed, p.hidden, p.binary, p.stamp) = (t.encoding, t.ends, t.mixed, t.hidden, t.binary, stamp);
         (p.dirty, p.turned, p.news, p.anchors) = (false, false, false, Default::default());
         p.known = (t.units.len() <= KNOWN).then(|| t.units.clone());
@@ -426,6 +431,7 @@ unsafe fn dress(h: HWND) {
         let now = a.edit();
         for e in a.pages.all().iter().map(|p| p.edit).collect::<Vec<_>>() {
             e.dress(a.face, a.kept.size, paint::sheet(), paint::ink());
+            e.zoom(a.kept.zoom);
             frost::sheer(e.0, glass, if Some(e) == now { paint::kept() } else { 0 }, None);
         }
         let old = std::mem::replace(&mut a.brush, CreateSolidBrush(paint::field()));
@@ -703,6 +709,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             around(h, false, true);
             0
         }
+        WM_TIMER if wp == PAUSE => {
+            KillTimer(h, PAUSE);
+            acts::typed(h);
+            0
+        }
         WM_TIMER if wp == TIP => {
             tip(h);
             0
@@ -807,7 +818,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             0
         }
         WM_TYPED => {
-            acts::typed(h);
+            if with(|a| a.at.all > LARGE) == Some(true) {
+                SetTimer(h, PAUSE, 250, None);
+            } else {
+                acts::typed(h);
+            }
             0
         }
         WM_CAME => {

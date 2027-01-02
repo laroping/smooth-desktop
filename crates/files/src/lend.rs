@@ -11,7 +11,7 @@ pub fn list_ground() -> u32 { ui::listbg() }
 
 /// A question over `h`: which of the buttons it was, and `None` when it was closed. The first one has the accent colour.
 pub fn ask(h: HWND, title: &str, heading: &str, lines: &[String], buttons: &[&str]) -> Option<usize> {
-    ask_box::show(h, &ask_box::Ask { title, heading, lines, check: None, buttons, first: 0 }).0
+    ask_box::show_as(h, &ask_box::Ask { title, heading, lines, check: None, buttons, first: 0 }, true).0
 }
 
 /// A tip under `r`, a box in the client area of `h`. Without a text it goes.

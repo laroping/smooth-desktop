@@ -5,8 +5,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::CharLowerBuffW;
 pub fn folded(text: &[u16], case: bool) -> Vec<u16> {
     let mut t = text.to_vec();
     if !case {
-        for part in t.chunks_mut(1 << 20) {
-            unsafe { CharLowerBuffW(part.as_mut_ptr(), part.len() as u32) };
+        for part in t.chunks_mut(1 << 12) {
+            // Windows is asked only where there is more than English: a large log is done in a moment
+            if part.iter().all(|c| *c < 128) {
+                part.iter_mut().filter(|c| (65..=90).contains(*c)).for_each(|c| *c += 32);
+            } else {
+                unsafe { CharLowerBuffW(part.as_mut_ptr(), part.len() as u32) };
+            }
         }
     }
     t
