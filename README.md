@@ -43,12 +43,16 @@ It is one native program written in Rust, drawn by the compositor that Windows i
 <td width="50%" valign="top"><img src="docs/images/terminal.webp" alt="Smooth Terminal with a tab of PowerShell"><br><sub><b>Smooth Terminal</b> · tabs of PowerShell and Command Prompt, with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd></sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/tasks.webp" alt="The performance page of the task manager"><br><sub><b>Task Manager</b> · processes, performance, startup, services, rules</sub></td>
+<td width="50%" valign="top"><img src="docs/images/tasks.webp" alt="The performance page of the task manager, made of glass"><br><sub><b>Task Manager</b> · of glass, too: processes, performance, startup, services, rules</sub></td>
 <td width="50%" valign="top"><img src="docs/images/run.webp" alt="The Run window"><br><sub><b>Run</b> · <kbd>Win</kbd>+<kbd>R</kbd>, and it remembers what you typed before</sub></td>
 </tr>
 <tr>
+<td width="50%" valign="top"><img src="docs/images/notepad.webp" alt="Smooth Notepad with a Markdown file"><br><sub><b>Smooth Notepad</b> · text files in tabs, with buttons for Markdown, finding and replacing, and every usual encoding</sub></td>
+<td width="50%" valign="top"><img src="docs/images/lyrics.webp" alt="The home panel with the words of a song, and the calendar of the clock"><br><sub><b>Lyrics and calendar</b> · the words of what plays, and a month behind the clock, if you switch them on</sub></td>
+</tr>
+<tr>
 <td width="50%" valign="top"><img src="docs/images/clipboard.webp" alt="The clipboard list with a preview"><br><sub><b>What you copied</b> · <kbd>Win</kbd>+<kbd>V</kbd>, with pictures you can actually see</sub></td>
-<td width="50%" valign="top"><img src="docs/images/settings.webp" alt="The appearance page of the settings"><br><sub><b>Settings</b> · every change applies at once</sub></td>
+<td width="50%" valign="top"><img src="docs/images/settings.webp" alt="The glass page of the settings"><br><sub><b>Settings</b> · every change applies at once</sub></td>
 </tr>
 </table>
 

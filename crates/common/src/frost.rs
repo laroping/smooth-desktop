@@ -118,7 +118,7 @@ unsafe fn tell(h: HWND, wanted: bool) -> bool {
         let how = crate::home::look().map_or(1, |l| l.blur);
         let kind = if wanted && how >= 2 { 3i32 } else { 1 };
         // In this order: to end the plain blur would take the other one with it.
-        let plain = blur(h, if !wanted || how >= 2 { 0 } else if how == 1 { crate::depth::own() } else { 2 });
+        let plain = blur(h, if !wanted || how >= 2 { 0 } else if how == 1 && !crate::veil::flies(h) { crate::depth::own() } else { 2 });
         let done = DwmSetWindowAttribute(h, 38, &kind as *const _ as _, 4) >= 0 && plain;
         if wanted {
             SetPropW(h, MARK.as_ptr(), glass_kind() as _);
