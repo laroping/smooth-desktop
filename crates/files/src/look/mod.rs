@@ -285,8 +285,12 @@ fn sizes(a: RECT, path: &Path) -> (i32, i32) {
     if is_pic(path) || is_drawing(path) {
         return ((a.right - a.left).max(a.bottom - a.top).clamp(360, 4096), ui::sc(96));
     }
-    (ui::sc(360).min((a.bottom - a.top) * 6 / 10), ui::sc(96))
+    (side(ui::sc(360), a.bottom - a.top, larger()), ui::sc(96))
 }
+fn larger() -> f32 { winrust_common::home::look().map_or(1.0, |l| l.preview.clamp(1.0, 3.0)) }
+/// The longer side of a picture, on a screen that is so high.
+fn side(usual: i32, high: i32, larger: f32) -> i32 { ((usual as f32 * larger) as i32).min(high * if larger > 1.0 { 8 } else { 6 } / 10) }
+
 fn lay((iw, ih): (f32, f32), (name_h, lines): (f32, usize), plays: bool, open_w: f32, wide: f32) -> Lay {
     let words = name_h + 6.0 + LINE * lines as f32;
     let info = words + if plays { 50.0 } else { 0.0 };
@@ -373,7 +377,12 @@ impl Look {
     unsafe fn place(&mut self, first: bool) {
         let Some(f) = self.file.as_mut() else { return };
         let k = self.stage.scale;
-        let size = f.pic.as_ref().map_or((128.0, 128.0), |p| (p.w as f32 / k, p.h as f32 / k));
+        let mut size = f.pic.as_ref().map_or((128.0, 128.0), |p| (p.w as f32 / k, p.h as f32 / k));
+        // The picture that Windows has of a video can be smaller than the video is to be.
+        if f.media == Some(Media::Video) && f.own && larger() > 1.0 {
+            let by = (sizes(self.work, &f.path).0 as f32 / k / size.0.max(size.1)).max(1.0);
+            size = ((size.0 * by).round(), (size.1 * by).round());
+        }
         let wide = if f.own { INFO } else { self.stage.name_width(&f.name).clamp(INFO, WIDE) };
         let name_h = self.stage.name_height(&f.name, wide);
         let open_w = self.stage.width(&open_text(f.app.as_deref())) + 22.0;

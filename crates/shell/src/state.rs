@@ -8,6 +8,7 @@ use smooth_core::date::{minutes, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
+use smooth_core::lyrics::{self, Line};
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::Task;
@@ -75,6 +76,8 @@ pub enum Menu {
     /// The languages to choose from.
     Language,
     Power,
+    /// Win+X: what Windows has there, with our own programs.
+    System,
     Stash(u64),
     Todo(usize),
     /// A program that may have nothing but its icon in the notification area.
@@ -87,7 +90,11 @@ pub enum Menu {
 pub enum Page {
     General,
     Look,
+    Glass,
     Bar,
+    Islands,
+    /// The file manager and the other programs in here.
+    Tools,
     Home,
     Search,
     Alerts,
@@ -97,7 +104,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 10] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 13] = [Page::General, Page::Look, Page::Glass, Page::Bar, Page::Islands, Page::Tools, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Feeds, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -106,6 +113,7 @@ pub enum Tab {
     Stash,
     Todo,
     Notes,
+    Lyrics,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -165,6 +173,7 @@ pub enum Slide {
 pub enum Session {
     Lock,
     Sleep,
+    Hibernate,
     SignOut,
     Restart,
     ShutDown,
@@ -299,6 +308,10 @@ pub enum Act {
     Tasks,
     Terminal,
     Notepad,
+    TerminalAdmin,
+    /// All microphones, or those again that it has muted.
+    MuteMicrophones,
+    Seek(f64),
     /// What was typed into Run, and whether as administrator.
     RunLine(String, bool),
     /// Show what was typed before, or not.
@@ -321,6 +334,7 @@ pub enum Act {
     Permanent(bool),
     PermanentLater,
     Space(crate::parts::Space),
+    SideIcons(bool),
     /// Archives open in the built-in file manager, or in the program Windows has for them.
     OwnZip(bool),
     FullMenu(bool),
@@ -465,6 +479,8 @@ pub struct State {
     /// The program behind a player, as long as we run: it can be started again after its window was closed.
     pub player_files: HashMap<String, String>,
     pub track: Option<os::media::Track>,
+    /// The words of the song; `None` until it is known whether there are any.
+    pub lyrics: Option<Arc<[Line]>>,
     pub players: Vec<os::media::Player>,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
@@ -496,6 +512,8 @@ pub struct State {
 
     pub notes: Vec<os::notify::Note>,
     pub notes_denied: bool,
+    /// Windows can hibernate, and offers it.
+    pub hibernates: bool,
     pub toast: Option<Toast>,
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
@@ -643,6 +661,7 @@ impl State {
             icons: Default::default(),
             wanted: Default::default(),
             track: None,
+            lyrics: None,
             player_files: HashMap::new(),
             players: vec![],
             cover: None,
@@ -668,6 +687,7 @@ impl State {
             top: vec![],
             notes: vec![],
             notes_denied: false,
+            hibernates: false,
             toast: None,
             code: None,
             shot: None,
@@ -786,12 +806,16 @@ impl State {
     }
     /// What is pinned in Start: the user's choice, or else the pins of the taskbar that are not hidden there.
     pub fn start_pins(&self) -> StartPins {
-        self.cfg.bar.start_pins.clone().unwrap_or_else(|| {
+        self.cfg.bar.start_pins.clone().filter(|_| !self.cfg.bar.start_as_bar).unwrap_or_else(|| {
             let mut pins = StartPins::from_bar(self.pins());
             pins.adopt(&self.cfg.bar.start_folders);
             self.cfg.bar.start_hidden.iter().for_each(|id| pins.set_pin(id, false));
             pins
         })
+    }
+    /// The number of the line that is being sung.
+    pub fn line(&self) -> Option<usize> {
+        lyrics::line_at(self.lyrics.as_ref()?, self.track.as_ref()?.now())
     }
     pub fn start_folder(&self) -> Option<Folder> {
         self.start_pins().folder(self.start_folder?).cloned()

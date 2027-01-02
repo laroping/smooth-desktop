@@ -64,6 +64,11 @@ impl Tiles {
         }
         rect(spot.cx() - self.icon / 2.0, spot.y + self.top, self.icon, self.icon)
     }
+    /// Whether all of a name is to be seen there.
+    fn fits(&self, ui: &Ui, r: Rect, name: &str) -> bool {
+        let room = if self.line { r.right() - 24.0 - self.icon(r.inset(4.0, 3.0)).right() } else { r.w - 18.0 };
+        ui.p.measure(name, self.font, 400) <= room
+    }
     fn name(&self, ui: &Ui, r: Rect, name: &str) {
         let c = ui.c.text;
         if self.line {
@@ -388,8 +393,11 @@ fn grid(ui: &mut Ui, a: &mut Rect, folder: Option<u32>) {
 fn tile(ui: &mut Ui, r: Rect, id: &str) {
     let name = ui.st.app_name(id);
     let q = r.inset(4.0, 3.0);
-    ui.spot(q, &name, 16.0, Act::Launch(id.into())).alt = Act::Open(What::Menu(Menu::StartApp(id.into())));
     let tiles = Tiles::of(ui.st, false);
+    let cut = !tiles.fits(ui, r, &name);
+    let s = ui.spot(q, &name, 16.0, Act::Launch(id.into()));
+    s.alt = Act::Open(What::Menu(Menu::StartApp(id.into())));
+    s.tip = cut.then(|| name.to_string());
     app_icon(ui, tiles.icon(q), id);
     tiles.name(ui, r, &name);
 }

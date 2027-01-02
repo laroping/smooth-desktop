@@ -875,12 +875,15 @@ pub fn run() {
         APP.with(|a| *a.borrow_mut() = Some(app));
         dress(h);
         // as large as the last time, and beside another one
-        winrust_common::sizes::show(h, winrust_common::sizes::load("terminal"), if others { 28 * dpi / 96 } else { 0 });
         let (shell, dir) = asked(std::env::args().skip(1));
-        with(|a| {
-            let first = a.shells.iter().position(|s| Some(s.short) == shell.as_deref()).unwrap_or(0);
-            a.open(h, first, dir.as_deref());
-        });
+        // With its first tab and its glass from the first image on: it may be a picture that flies out of the bar.
+        winrust_common::painted::show(h, || {
+            winrust_common::sizes::show(h, winrust_common::sizes::load("terminal"), if others { 28 * dpi / 96 } else { 0 });
+            with(|a| {
+                let first = a.shells.iter().position(|s| Some(s.short) == shell.as_deref()).unwrap_or(0);
+                a.open(h, first, dir.as_deref());
+            });
+        }, || {});
         SetFocus(h);
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {

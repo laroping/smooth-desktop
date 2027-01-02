@@ -1,6 +1,6 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 use super::*;
-use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmFlush, DwmSetWindowAttribute};
+use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
 
 // ---------- window frame ----------
 
@@ -30,71 +30,26 @@ pub(crate) unsafe fn asked(h: HWND, dc: HDC, r: RECT) {
     if winrust_common::frost::on(h) { winrust_common::frost::retouch(dc, r, &[pal().bg], winrust_common::frost::ASKS); }
 }
 
-/// Shows a new window with `show`, but on screen only once it is painted: Windows puts a window up at once, and until its
-/// first WM_PAINT what it had at its first size is plain white (#2552). Painting right after `show` is still too late now and
-/// then; a cloaked window counts as visible, so it can paint before anyone sees it. Of its opening animation Windows then only
-/// shows how the window grows, so that it comes out of nothing is up to us.
+/// Shows a new window with `show`, but on screen only once it is painted.
 pub fn show_painted(h: HWND, show: impl FnOnce()) {
-    unsafe {
-        let cloak = |on: i32| { DwmSetWindowAttribute(h, DWMWA_CLOAK as u32, &on as *const _ as _, 4); };
-        cloak(1);
+    winrust_common::painted::show(h, || {
         show();
         super::list_draw::seen_from_now(); // painted as it begins, and not as far as it would be by now
-        RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    }, || {
+        // The pane at the side with the icons of its folders, which come from another thread.
+        let nav = NAVWND.get() as HWND;
+        if !nav.is_null() && super::nav_icons::on() {
+            super::nav_icons::settle();
+            unsafe { RedrawWindow(nav, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_UPDATENOW); }
+        }
         super::list_draw::seen_from_now();
         if winrust_common::frost::on(h) {
             let lists = ST.with(|c| c.try_borrow().map_or([ptr::null_mut(); 2], |s| [s.main_list, s.glist]));
-            for l in lists.into_iter().filter(|l| !l.is_null() && IsWindowVisible(*l) != 0) { super::list_proc::ground(l); }
+            for l in lists.into_iter().filter(|l| !l.is_null() && unsafe { IsWindowVisible(*l) } != 0) { unsafe { super::list_proc::ground(l); } }
         }
-        let fades = animates() && SetWindowLongW(h, GWL_EXSTYLE, GetWindowLongW(h, GWL_EXSTYLE) | WS_EX_LAYERED as i32) >= 0 && SetLayeredWindowAttributes(h, 0, 0, LWA_ALPHA) != 0;
-        // The layers in it have not painted anything that is still there, see `layers`. So they do that before anybody
-        // sees the window. One that the bar hides is not seen anyway.
-        let (mut c, mut a, mut how) = (0, 0u8, 0);
-        let again = !fades && winrust_common::frost::on(h) && GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED != 0;
-        let hides = again && GetPropW(h, winrust_common::veil::MARK).is_null() && GetLayeredWindowAttributes(h, &mut c, &mut a, &mut how) != 0 && (a, how) == (255, LWA_ALPHA);
-        if hides { SetLayeredWindowAttributes(h, 0, 0, LWA_ALPHA); }
-        cloak(0);
-        if again { layers(h); }
-        if hides {
-            DwmFlush();
-            SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA);
-        }
-        if fades { fade_in(h); } else if winrust_common::frost::on(h) { winrust_common::depth::soon(h); }
-    }
-}
-
-/// The layers in a window are painted. To paint the window and all that is in it does not reach them, and when it is shown, too, nobody asks
-/// them to: where they are there would be a hole.
-pub(crate) unsafe fn layers(h: HWND) { EnumChildWindows(h, Some(layer), 0); }
-unsafe extern "system" fn layer(c: HWND, _: LPARAM) -> i32 {
-    if GetWindowLongW(c, GWL_EXSTYLE) as u32 & WS_EX_LAYERED != 0 && IsWindowVisible(c) != 0 {
-        RedrawWindow(c, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
-    }
-    1
-}
-
-/// Are windows to open with the animation of Windows, and not out of the bar?
-unsafe fn animates() -> bool {
-    if winrust_common::home::look().is_some_and(|l| l.flies) { return false; }
-    let mut a = ANIMATIONINFO { cbSize: size_of::<ANIMATIONINFO>() as u32, iMinAnimate: 0 };
-    SystemParametersInfoW(SPI_GETANIMATION, a.cbSize, &mut a as *mut _ as _, 0) != 0 && a.iMinAnimate != 0
-}
-/// From nothing to all of it, a step for each picture of the screen, as long as Windows lets a window grow.
-fn fade_in(h: HWND) {
-    const FADES: f32 = 0.13;
-    let h = h as isize;
-    std::thread::spawn(move || unsafe {
-        let (h, since) = (h as HWND, std::time::Instant::now());
-        loop {
-            let t = (since.elapsed().as_secs_f32() / FADES).min(1.0);
-            SetLayeredWindowAttributes(h, 0, (255.0 * (1.0 - (1.0 - t) * (1.0 - t))) as u8, LWA_ALPHA);
-            if t >= 1.0 || DwmFlush() != 0 { break; }
-        }
-        SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA);
-        SetWindowLongW(h, GWL_EXSTYLE, GetWindowLongW(h, GWL_EXSTYLE) & !(WS_EX_LAYERED as i32));
-        winrust_common::frost::again(h);
     });
 }
+pub(crate) use winrust_common::painted::layers;
 
 /// Dark context menus / scrollbars for the whole process (uxtheme's unnamed exports 135 and 136). Missing = stays light.
 pub fn dark_mode() {

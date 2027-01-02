@@ -310,11 +310,14 @@ pub(crate) fn run_loop(app: Rc<App>, show: bool) {
     app.first_look();
     if show {
         // Show only after theme and paint/GATHERED handlers are bound so the first frame paints immediately (#2298).
-        if app.data.borrow().cfg.max {
-            unsafe { ShowWindow(hwnd, SW_SHOWMAXIMIZED) };
-        }
-        app.win.set_visible(true);
-        single::ensure_on_screen(hwnd);
+        // And it is painted before it is seen: it may be a picture that flies out of the bar, and its glass would come later.
+        winrust_common::painted::show(hwnd as _, || {
+            if app.data.borrow().cfg.max {
+                unsafe { ShowWindow(hwnd, SW_SHOWMAXIMIZED) };
+            }
+            app.win.set_visible(true);
+            single::ensure_on_screen(hwnd);
+        }, || winrust_common::frost::fields(hwnd as _));
         // started by a hotkey or another process: Windows may keep it behind the app in front (#272)
         winrust_common::fg::force(hwnd as _);
     }

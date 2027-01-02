@@ -28,7 +28,7 @@ pub(crate) fn relist(h: HWND) {
         rows.drain(..).chain(hidden.iter_mut().flat_map(std::mem::take)).filter(|r| !r.hdr).collect()
     });
     for r in &mut rows { (r.thumb, r.icon) = (-2, r.icon.max(-1)); } // what was asked for comes under the old numbers
-    sort_rows(&mut rows, SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed), group_by(&dir)); // the folded ones too
+    sort_rows_in(&mut rows, SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed), group_by(&dir), folders::mixed(&dir)); // the folded ones too
     load_rows(h, dir, SEEN_CHANGE.get(), rows, false);
 }
 
@@ -56,7 +56,7 @@ fn load_with(h: HWND, dir: PathBuf, ready: Option<Ready>) {
     let rows = match ready {
         Some((_, sort, mut rows)) => {
             let now = (SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed));
-            if now != sort { sort_rows(&mut rows, now.0, now.1, group_by(&dir)); } // a header was clicked meanwhile
+            if now != sort { sort_rows_in(&mut rows, now.0, now.1, group_by(&dir), folders::mixed(&dir)); } // a header was clicked meanwhile
             Some(rows)
         }
         None => rows_of(&dir),

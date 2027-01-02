@@ -169,7 +169,7 @@ impl App {
             Act::StartHide(id, true) => {
                 self.say(&format!("{}: {}", self.st.app_name(&id), tr("Hidden from Start")), &format!("{} → {}", tr("Settings"), tr("Start and search")));
                 // Pins that are those of the bar stay as they are there.
-                if self.st.cfg.bar.start_pins.as_ref().is_some_and(|p| p.contains(&id)) {
+                if !self.st.cfg.bar.start_as_bar && self.st.cfg.bar.start_pins.as_ref().is_some_and(|p| p.contains(&id)) {
                     self.arrange(|p| p.set_pin(&id, false));
                 }
                 self.set(|c| {
@@ -290,6 +290,13 @@ impl App {
                 self.dirty |= topic::TIMER;
             }
 
+            Act::Seek(to) => {
+                if let Some(t) = self.st.track.as_mut().filter(|t| t.can_seek) {
+                    (t.position, t.at) = (to, Instant::now());
+                    let _ = self.to.media.send(media::Cmd::Seek(to));
+                    self.dirty |= topic::MEDIA;
+                }
+            }
             Act::Tab(t) => {
                 self.set_field(None);
                 self.st.tab = t;
@@ -421,6 +428,7 @@ impl App {
                 match s {
                     Session::Lock => util::session::lock(),
                     Session::Sleep => util::session::sleep(),
+                    Session::Hibernate => util::session::hibernate(),
                     Session::SignOut => util::session::sign_out(),
                     Session::Restart => util::session::restart(),
                     Session::ShutDown => util::session::shut_down(),
@@ -472,6 +480,10 @@ impl App {
                 self.st.mixer ^= true;
                 let _ = self.to.audio.send(audio::Cmd::Watch(self.st.mixer));
                 self.dirty |= topic::SOUND;
+            }
+            // It is shown once it is true: somebody relies on not being heard.
+            Act::MuteMicrophones => {
+                let _ = self.to.audio.send(audio::Cmd::ToggleMicrophones);
             }
             Act::Mute => {
                 self.st.sound.muted ^= true;
@@ -549,6 +561,11 @@ impl App {
                 self.expect();
                 self.close(false);
                 util::thread("open", crate::parts::terminal);
+            }
+            Act::TerminalAdmin => {
+                self.expect();
+                self.close(false);
+                util::thread("open", crate::parts::terminal_admin);
             }
             Act::Notepad => {
                 self.expect();
@@ -669,6 +686,10 @@ impl App {
                 if let Err(e) = crate::install::begin(on) {
                     self.say(tr("That did not work"), &e.message());
                 }
+            }
+            Act::SideIcons(windows) => {
+                crate::parts::set_side_icons(windows);
+                self.dirty |= topic::VIEW;
             }
             Act::Space(to) => {
                 crate::parts::set_space(to);
@@ -950,6 +971,7 @@ impl App {
             // What is pinned was hidden once, and is wanted again.
             c.bar.start_hidden.retain(|h| !pins.contains(h));
             c.bar.start_pins = Some(pins);
+            c.bar.start_as_bar = false;
             c.bar.start_folders.clear();
         });
         self.dirty |= topic::SEARCH;

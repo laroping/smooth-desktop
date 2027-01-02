@@ -565,9 +565,18 @@ impl App {
         win::capture(Some(h));
         self.grab = match (&spot.act, button) {
             (Act::Slide(s), Button::Left) => {
-                let thick = spot.r.h > 26.0;
-                self.slide(s, r, thick, x);
-                Grab::Slide(s.clone(), r, thick)
+                let usual = crate::views::settings::usual(s);
+                let again = self.slide_click.replace((s.clone(), Instant::now())).is_some_and(|c| c.0 == *s && c.1.elapsed() < smooth_platform::tray::double_click_time());
+                if let Some(v) = usual.filter(|_| again) {
+                    self.slide_click = None;
+                    self.slide_to(s, v);
+                    Grab::None
+                } else {
+                    // Those with a knob that has a width.
+                    let thick = usual.is_some() || spot.r.h > 26.0;
+                    self.slide(s, r, thick, x);
+                    Grab::Slide(s.clone(), r, thick)
+                }
             }
             (Act::Field(f), Button::Left) => {
                 self.set_field(Some(*f));
@@ -1737,6 +1746,14 @@ impl App {
             Key::Find => toggle(self, What::Find, false),
             Key::Clips => toggle(self, What::Clips, false),
             Key::Run => toggle(self, What::Run, false),
+            Key::System if self.shown.menu.as_ref().is_some_and(|m| m.what == What::Menu(Menu::System)) => self.close_menu(),
+            Key::System => {
+                let here = self.here();
+                // Where Start begins, as in Windows.
+                let r = self.screens.iter().find(|s| s.m.id == here).and_then(|s| s.island(Island::Apps).or(s.island(Island::Pill))).unwrap_or_default();
+                self.close(false);
+                self.open_menu(What::Menu(Menu::System), here, r.x, r.y);
+            }
             Key::Terminal => self.act(Act::Terminal, self.keyboard()),
             Key::Sound => toggle(self, What::Quick(Quick::Sound), false),
             Key::Quick => toggle(self, What::Quick(Quick::Main), false),

@@ -67,9 +67,11 @@ pub(super) fn desk_sort_col(id: i32) -> Option<usize> {
 
 /// Folders first (unless "Folders first" is off in the folder's menu, #162); inside each group by the column (0 name, 1 modified, 2 type, 3 size), ties by name.
 /// With `by` the rows are then ordered by date bucket or by type, so each heading is followed by its files.
-pub(crate) fn sort_rows(rows: &mut [Row], col: usize, asc: bool, by: Option<Group>) {
+pub(crate) fn sort_rows(rows: &mut [Row], col: usize, asc: bool, by: Option<Group>) { sort_rows_in(rows, col, asc, by, !desk() && mixed_marker().exists()); }
+/// The same for a folder of which it is known whether folders lie between its files, see `folders::mixed`.
+pub(crate) fn sort_rows_in(rows: &mut [Row], col: usize, asc: bool, by: Option<Group>, mixed: bool) {
     fn key(r: &Row) -> &str { r.name.rsplit('\\').next().unwrap_or("") }
-    let mixed = !desk() && (mixed_marker().exists() || (col == 3 && winrust_common::reg::get_dword(r"HKCU\Software\WinRust\Enhancements", "MixedBySize").unwrap_or(0) != 0));
+    let mixed = !desk() && (mixed || (col == 3 && winrust_common::reg::get_dword(r"HKCU\Software\WinRust\Enhancements", "MixedBySize").unwrap_or(0) != 0));
     // by name first: each later sort keeps the order of the rows that are equal for it
     if col != 2 { sort_by(rows, asc || (1..=3).contains(&col), |r| name_key(key(r))); } // the type key has the name in it
     match col {

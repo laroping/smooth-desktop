@@ -233,8 +233,19 @@ fn runas_basic(arg: &str, dir: Option<&Path>) -> bool {
 
 /// Some builds of runas start nothing (error 87) unless told the program's architecture (#3360). Naming the wrong one fails
 /// too, and older builds may not know the option, so it is only tried after a failure: exit code 1, nothing was started.
+/// Only what this computer can run: for another one Windows shows a box that says "Machine Type Mismatch".
 fn any_machine(mut runas: impl FnMut(Option<&str>) -> Option<i32>) -> bool {
-    [None, Some("/machine:arm64"), Some("/machine:amd64"), Some("/machine:x86")].into_iter().any(|m| runas(m).is_some_and(|code| code != 1))
+    std::iter::once(None).chain(machines(arm()).iter().copied().map(Some)).any(|m| runas(m).is_some_and(|code| code != 1))
+}
+
+fn machines(arm: bool) -> &'static [&'static str] {
+    if arm { &["/machine:arm64", "/machine:amd64", "/machine:x86"] } else { &["/machine:amd64", "/machine:x86"] }
+}
+/// Whether the processor of this computer is an ARM one, whatever this program was built for.
+fn arm() -> bool {
+    use windows_sys::Win32::System::{SystemInformation::IMAGE_FILE_MACHINE_ARM64, Threading::{GetCurrentProcess, IsWow64Process2}};
+    let (mut own, mut native) = (0, 0);
+    unsafe { IsWow64Process2(GetCurrentProcess(), &mut own, &mut native) != 0 && native == IMAGE_FILE_MACHINE_ARM64 }
 }
 
 fn start_line(line: &str, exe: &str, params: &str, start_in: Option<&Path>) -> bool {

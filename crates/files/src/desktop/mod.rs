@@ -4,6 +4,7 @@
 use super::*;
 
 mod background;
+mod graphics;
 pub(super) use background::*;
 
 mod app_menu;

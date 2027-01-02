@@ -190,6 +190,15 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             (st.timer, st.timer_exact) = (None, true);
             What::Home
         }
+        "lyrics" => {
+            let words = ["Lamps along the harbour", "Swaying in the rain", "", "Somebody is humming", "Waiting for a train", "All the windows glowing", "Someone waves goodbye"];
+            st.lyrics = Some(words.iter().enumerate().map(|(i, w)| smooth_core::lyrics::Line { at: 70.0 + 6.0 * i as f64, text: w.to_string() }).collect());
+            (st.cfg.home.lyrics, st.tab) = (true, Tab::Lyrics);
+            if let Some(t) = &mut st.track {
+                t.position = 89.0;
+            }
+            What::Home
+        }
         "month" => {
             st.month = true;
             st.tab = Tab::Todo;
@@ -573,7 +582,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
                 p.fill(rect(r.x + i as f32 * 5.6, r.cy() - h / 2.0, 3.4, h), 1.7, c);
             }
         }
-        if let Some((r, t, s)) = &out.marquee {
+        for (r, t, s) in out.marquee.iter().chain(&out.verse) {
             p.text(t, *r, *s);
         }
         if let Some(r) = out.caret {
@@ -750,6 +759,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let dev = |id: &str, name: &str, h| os::audio::Device { id: id.into(), name: name.into(), headphones: h };
     let ses = |exe: &str, volume, muted| os::audio::Session { exe: exe.into(), volume, muted, playing: true };
     st.sound = os::audio::Sound {
+        quiet: Some(false),
         volume: 0.62,
         muted: false,
         device: "a".into(),

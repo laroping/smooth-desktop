@@ -14,6 +14,7 @@ use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Agents, Config, DiskShows, Glass, Hide, Island, MotionSpeed, MotionStyle, Theme};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
+use smooth_core::lyrics::{self, Song};
 use smooth_core::release::{Memory, Release, Version};
 use smooth_core::stash::StashKind;
 use smooth_core::store;
@@ -60,6 +61,10 @@ pub enum Tick {
     /// A to-do that was moved has arrived.
     TodoDrop,
     Minute,
+    /// The next line of the song.
+    Line,
+    /// Its words are still to be asked for.
+    Lyrics,
     BarClock,
     /// The brightness in the pill is on its way.
     Glide,
@@ -228,6 +233,8 @@ pub struct App {
     pub tapped: Option<Instant>,
     /// The last click into a text field: where, when, and which of a row it was.
     pub text_click: Option<(Field, Instant, f32, u8)>,
+    /// The slider that was pressed last.
+    pub slide_click: Option<(Slide, Instant)>,
     timers: Vec<(Tick, Instant)>,
     pub unsaved: Unsaved,
     lister: wins::Lister,
@@ -276,6 +283,13 @@ pub struct App {
     visible: bool,
     /// The player whose sound moves the bars.
     listening: Option<String>,
+    /// The microphones are being looked at, for the button that mutes them.
+    microphones: bool,
+    /// The words that are known, by song; `None` while they are asked for.
+    songs: HashMap<String, Option<Vec<Song>>>,
+    /// The song whose words are wanted next.
+    wish: String,
+    sings: bool,
     heard: Heard,
     used: (String, i64),
     /// The last notification shown, and when.
@@ -404,6 +418,7 @@ impl App {
             filed: None,
             tapped: None,
             text_click: None,
+            slide_click: None,
             timers: vec![],
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
@@ -435,6 +450,10 @@ impl App {
             game: false,
             visible: true,
             listening: None,
+            microphones: false,
+            songs: HashMap::new(),
+            wish: String::new(),
+            sings: false,
             heard: Heard::default(),
             used: (String::new(), util::now()),
             said: (String::new(), Instant::now()),
@@ -616,7 +635,7 @@ impl App {
         use smooth_core::bar_clock::{pattern, shows_seconds};
         let g = &self.st.cfg.general;
         let bar = self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here);
-        let preview = self.visible && self.panel() == Some(&What::Settings(Page::General));
+        let preview = self.visible && self.panel() == Some(&What::Settings(Page::Islands));
         let needed = bar && shows_seconds(&g.clock_format, g.show_seconds)
             || preview && shows_seconds(pattern(self.st.draft(Field::ClockFormat)), g.show_seconds);
         if !needed {
@@ -704,6 +723,19 @@ impl App {
         } else if !stats {
             self.cancel(Tick::Stats);
         }
+        let microphones = self.st.cfg.bar.microphone && !self.run.hands_off;
+        if std::mem::replace(&mut self.microphones, microphones) != microphones {
+            let _ = self.to.audio.send(audio::Cmd::WatchMicrophones(microphones));
+        }
+        let sings = self.sings();
+        if sings && !self.sings {
+            self.later(Tick::Line, 0);
+        } else if let Some(ms) = self.next_line().filter(|_| sings) {
+            self.later(Tick::Line, ms);
+        } else {
+            self.cancel(Tick::Line);
+        }
+        self.sings = sings;
         // The second hand: a running timer, or a song that is being looked at.
         let home = self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home);
         let playing = self.st.track.as_ref().is_some_and(|t| t.playing);
@@ -747,6 +779,8 @@ impl App {
                 self.screen_time();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
+            Tick::Line => self.dirty |= topic::MEDIA,
+            Tick::Lyrics => self.ask_lyrics(),
             Tick::BarClock => self.dirty |= topic::BAR_CLOCK,
             Tick::Glide => {
                 let Some(to) = self.st.brightness_hint else { return };
@@ -1640,6 +1674,19 @@ impl App {
                 // Perhaps there is no network yet.
                 None => self.later(Tick::Weather, 60_000),
             },
+            Msg::Songs(key, found) => {
+                if found.is_some() {
+                    self.songs.insert(key, found);
+                } else {
+                    self.songs.remove(&key);
+                    if self.st.track.as_ref().is_some_and(|t| song_key(t) == key) {
+                        // Not at once, or a server in trouble would hear from us all the time.
+                        self.wish = key;
+                        self.later(Tick::Lyrics, 60_000);
+                    }
+                }
+                self.lyrics();
+            }
             Msg::Towns(v) => {
                 st.towns = v;
                 self.dirty |= topic::VIEW;
@@ -1738,6 +1785,52 @@ impl App {
         }
         st.track = t;
         self.dirty |= topic::MEDIA;
+        self.lyrics();
+    }
+
+    /// The words that go with what is playing, as far as they are known. Who skips through a list wants none of them, so nobody is
+    /// asked before a song has played for a moment.
+    fn lyrics(&mut self) {
+        let song = self.st.track.as_ref().filter(|t| self.st.cfg.home.lyrics && t.duration > 0.0);
+        let found = song.and_then(|t| Some((self.songs.get(&song_key(t))?, t.duration)));
+        let lines = found.and_then(|(all, length)| Some(lyrics::pick(all.as_ref()?, length).map_or_else(|| [].into(), |s| s.lines.clone())));
+        let wish = song.filter(|t| found.is_none() && t.playing && !self.run.hands_off).map(song_key).unwrap_or_default();
+        if wish != self.wish {
+            self.cancel(Tick::Lyrics);
+            if !wish.is_empty() {
+                self.after(Tick::Lyrics, 1200);
+            }
+            self.wish = wish;
+        }
+        if lines != self.st.lyrics {
+            self.st.lyrics = lines;
+            self.dirty |= topic::MEDIA;
+        }
+    }
+    /// Once for each song.
+    fn ask_lyrics(&mut self) {
+        let key = std::mem::take(&mut self.wish);
+        let Some(t) = self.st.track.as_ref().filter(|t| !key.is_empty() && song_key(t) == key) else { return };
+        let url = lyrics::address(&t.title, lyrics::lookup_artist(&t.app, &t.artist), t.duration);
+        if self.songs.len() > 200 {
+            self.songs.clear();
+        }
+        self.songs.insert(key.clone(), if url.is_some() { None } else { Some(vec![]) });
+        if let Some(url) = url {
+            jobs::songs(&self.link, key, url);
+        }
+        self.lyrics();
+    }
+    /// Whether somebody can see the line that is being sung.
+    fn sings(&self) -> bool {
+        let read = self.panel() == Some(&What::Home) && self.st.tab == Tab::Lyrics;
+        let shown = self.visible && !self.game && crate::views::bar::singing(&self.st) && self.st.pill() == Pill::Media && self.screens.iter().any(|s| s.side != Side::Gone);
+        (read || shown) && self.st.track.as_ref().is_some_and(|t| t.playing)
+    }
+    fn next_line(&self) -> Option<u64> {
+        let now = self.st.track.as_ref()?.now();
+        let next = self.st.lyrics.as_ref()?.iter().find(|l| l.at > now)?;
+        Some(((next.at - now) * 1000.0) as u64 + 5)
     }
 
     // The desktop around.
@@ -1932,6 +2025,8 @@ impl App {
         keys::TASKS.store(on && g.own_tasks, Relaxed);
         keys::TERMINAL.store(on && g.terminal, Relaxed);
         keys::RUN.store(on && g.run_window, Relaxed);
+        let system = on && g.system_key.unwrap_or(self.st.permanent.active);
+        keys::SYSTEM.store(system, Relaxed);
         crate::choose::watch(g.choose_files.unwrap_or(on && g.own_files));
         keys::FIND.store(on && g.find_key && g.find_chord == 0, Relaxed);
         // The permanent list handles WM_CONTEXTMENU and Space itself.
@@ -1942,7 +2037,7 @@ impl App {
             // Refresh Windows' live desktop layout while Explorer still owns the desktop.
             util::thread("win-layout", || { rust_explorer::capture_windows_layout(); });
         }
-        if snip || layouts || self.st.cfg.bar.layout || win_only || alt_tab || on && (win || g.media_keys || clips || g.own_files || g.own_tasks || g.own_desktop || g.find_key || g.terminal || g.run_window || g.settings_key != 0 || g.settings_chord != 0 || g.snip_chord != 0 || g.home_chord != 0) {
+        if snip || layouts || system || self.st.cfg.bar.layout || win_only || alt_tab || on && (win || g.media_keys || clips || g.own_files || g.own_tasks || g.own_desktop || g.find_key || g.terminal || g.run_window || g.settings_key != 0 || g.settings_chord != 0 || g.snip_chord != 0 || g.home_chord != 0) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -2452,6 +2547,9 @@ impl App {
     }
     /// Have ready what a panel is going to show.
     fn prepare(&mut self, w: &What) {
+        if matches!(w, What::Start | What::Find) {
+            self.st.hibernates = util::session::can_hibernate();
+        }
         self.st.mixer = false;
         let watch = matches!(w, What::Quick(Quick::Sound));
         let _ = self.to.audio.send(audio::Cmd::Watch(watch));
@@ -2636,6 +2734,9 @@ impl App {
         self.focus = None;
         self.take_handing();
         self.just_opened();
+        if matches!(what, What::Menu(Menu::Power)) {
+            self.st.hibernates = util::session::can_hibernate();
+        }
         self.shown.menu = Some(Panel { what, monitor, from: rect(x, y, 0.0, 0.0) });
         self.dirty |= topic::VIEW;
         if !self.run.hands_off {
@@ -2983,7 +3084,8 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
-        if was.general.typing_filters != now.general.typing_filters || was.general.notepad != now.general.notepad {
+        let menus = |g: &smooth_core::config::General| (g.typing_filters, g.desk_view_first, g.desk_graphics, g.preview_size);
+        if menus(&was.general) != menus(&now.general) || was.general.notepad != now.general.notepad {
             self.save();
             crate::parts::restyle();
         }
@@ -3034,6 +3136,9 @@ impl App {
         }
         if !now.alerts.shots || !now.feeds.clipboard {
             self.drop_shot();
+        }
+        if was.home.lyrics != now.home.lyrics {
+            self.lyrics();
         }
         if was.weather.town != now.weather.town {
             self.st.weather = None;
@@ -3202,6 +3307,11 @@ impl Stay {
         }
         open || playing || self.kept
     }
+}
+
+/// What a song is remembered by.
+fn song_key(t: &media::Track) -> String {
+    format!("{}\n{}", t.title, lyrics::lookup_artist(&t.app, &t.artist))
 }
 
 fn active_levels(listening: bool, playing: bool, incoming: os::audio::Levels) -> Option<os::audio::Levels> {

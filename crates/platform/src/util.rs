@@ -525,6 +525,19 @@ pub mod session {
         let _ = allow();
         std::thread::spawn(|| unsafe { SetSuspendState(false, false, false) });
     }
+    pub fn hibernate() {
+        let _ = allow();
+        std::thread::spawn(|| unsafe { SetSuspendState(true, false, false) });
+    }
+    /// Whether Windows can do it, and nobody has taken it out of the power menu of Windows.
+    pub fn can_hibernate() -> bool {
+        const MENU: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FlyoutMenuSettings";
+        const HIBERFILE_REDUCED: u8 = 1;
+        let mut c = SYSTEM_POWER_CAPABILITIES::default();
+        // The small file is only good for a fast start.
+        let able = unsafe { GetPwrCapabilities(&mut c) } && c.SystemS4 && c.HiberFilePresent && c.HiberFileType != HIBERFILE_REDUCED;
+        able && super::reg_u32(super::HKEY_LOCAL_MACHINE, MENU, "ShowHibernateOption") != Some(0)
+    }
     pub fn restart() {
         let _ = allow();
         unsafe {

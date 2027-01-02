@@ -2,7 +2,7 @@
 //! anything that has to move is declared here and carried out by the compositor.
 use crate::state::*;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
-use smooth_core::color::{Color, Palette};
+use smooth_core::color::{rgb, Color, Palette};
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
@@ -19,7 +19,9 @@ pub mod g {
     pub const MUTE: char = '\u{E74F}';
     pub const POWER: char = '\u{E7E8}';
     pub const LOCK: char = '\u{E72E}';
+    pub const LAYERS: char = '\u{E81E}';
     pub const MOON: char = '\u{E708}';
+    pub const HIBERNATE: char = '\u{E917}';
     pub const RESTART: char = '\u{E777}';
     pub const SIGN_OUT: char = '\u{F3B1}';
     pub const PLAY: char = '\u{F5B0}';
@@ -48,6 +50,7 @@ pub mod g {
     pub const PASTE: char = '\u{E77F}';
     pub const CAMERA: char = '\u{E722}';
     pub const MIC: char = '\u{E720}';
+    pub const MIC_OFF: char = '\u{EC54}';
     pub const BOLT: char = '\u{E945}';
     pub const SUN: char = '\u{E706}';
     pub const NIGHT: char = '\u{F08C}';
@@ -208,6 +211,10 @@ pub struct Out {
     pub thumbs: Vec<(isize, Rect)>,
     /// Text too long for its place: it scrolls by.
     pub marquee: Option<(Rect, String, TextStyle)>,
+    /// A line that changes now and then, as the words of a song do: each gives way to the next.
+    pub verse: Option<(Rect, String, TextStyle)>,
+    /// What belongs in the middle of the scrolled part.
+    pub centre: Option<Rect>,
     pub letter: Option<Letter>,
     /// Text fields: where the text starts, how wide it is, its size.
     pub edits: Vec<(Field, Rect, f32)>,
@@ -333,6 +340,26 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.p.fill(t, 12.0, if on { self.c.accent } else { self.c.track });
         let x = if on { t.right() - 12.0 } else { t.x + 12.0 };
         self.p.circle(x, t.cy(), 8.5, if on { self.c.on_accent } else { self.c.dim });
+    }
+    /// The slider of a setting: a thin line, filled up to a white knob. A mark shows its usual place, and a double click goes back there.
+    pub fn line(&mut self, r: Rect, value: f32, label: &str, slide: Slide) {
+        let (v, q) = (value.clamp(0.0, 1.0), r.h / 2.0);
+        let at = |v: f32| r.x + q + (r.w - r.h) * v;
+        let track = rect(r.x, r.cy() - 2.0, r.w, 4.0);
+        let usual = crate::views::settings::usual(&slide);
+        self.p.fill(track, 2.0, self.c.track);
+        if let Some(u) = usual {
+            self.p.fill(rect(at(u) - 1.0, r.cy() - 6.0, 2.0, 12.0), 1.0, self.c.faint);
+        }
+        self.p.fill(rect(r.x, track.y, at(v) - r.x, track.h), 2.0, self.c.accent);
+        let knob = rect(at(v), r.cy(), 0.0, 0.0).inset(-10.5, -7.0);
+        self.p.fill(knob.inset(-0.75, -0.75), 7.75, rgb(0).alpha(0.22));
+        self.p.fill(knob, 7.0, rgb(0xffffff));
+        let s = self.spot(r, label, q, Act::Slide(slide));
+        s.role = Role::Slider;
+        s.glow = None;
+        s.value = v;
+        s.tip = usual.filter(|u| (u - v).abs() > 0.004).map(|_| smooth_core::i18n::tr("A double click puts it back").into());
     }
     /// A thick slider with an icon inside.
     pub fn slider(&mut self, r: Rect, value: f32, glyph: Option<char>, label: &str, slide: Slide) {

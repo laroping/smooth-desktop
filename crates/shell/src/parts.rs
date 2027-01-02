@@ -111,6 +111,13 @@ pub fn launch(id: &str) {
 pub fn terminal() {
     start(TERMINAL);
 }
+/// Windows asks first.
+pub fn terminal_admin() {
+    let home = std::env::var("USERPROFILE").unwrap_or_default();
+    if let Ok(exe) = std::env::current_exe() {
+        util::run_in(&exe.to_string_lossy(), TERMINAL, true, &home);
+    }
+}
 pub fn notepad() {
     start(NOTEPAD);
 }
@@ -196,6 +203,13 @@ fn look() -> home::Look {
         tiles: cfg.look.tiles,
         corners: cfg.look.corners / 100.0,
         typing_filters: cfg.general.typing_filters,
+        view_first: cfg.general.desk_view_first,
+        graphics: cfg.general.desk_graphics,
+        preview: match cfg.general.preview_size {
+            smooth_core::config::StartSize::Normal => 1.0,
+            smooth_core::config::StartSize::Large => 1.6,
+            smooth_core::config::StartSize::Larger => 2.4,
+        },
         flies: cfg.look.genie,
         terminal: crate::swap::wanted(&cfg.general, shell::there()),
         notepad: cfg.general.notepad || crate::swap::notepad_wanted(&cfg.general, shell::there()),
@@ -503,6 +517,16 @@ pub fn set_space(to: Space) {
         let p = zip_mark().with_file_name(name);
         let _ = if what == to { std::fs::write(p, "") } else { std::fs::remove_file(p) };
     }
+}
+/// The pane at the side of the file manager has the coloured icons of Windows. Its own menu has the same switch.
+pub fn side_icons() -> bool {
+    !zip_mark().with_file_name("nav-signs").exists()
+}
+pub fn set_side_icons(windows: bool) {
+    let _ = zip_mark().parent().map(std::fs::create_dir_all);
+    let p = zip_mark().with_file_name("nav-signs");
+    let _ = if windows { std::fs::remove_file(p) } else { std::fs::write(p, "1") };
+    restyle();
 }
 /// The long menu of Windows in the place of ours, on the desktop and in folders. Its own menu has the same switch.
 pub fn full_menu() -> bool {

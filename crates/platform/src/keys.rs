@@ -49,6 +49,8 @@ pub enum Key {
     Terminal,
     /// Win+R.
     Run,
+    /// Win+X: the tools of the system.
+    System,
     /// The home panel, as it was left. Only with keys that somebody has chosen.
     Home,
     /// A right click on the desktop, at this point of the screen.
@@ -129,6 +131,7 @@ pub static FILES: AtomicBool = AtomicBool::new(false);
 pub static TASKS: AtomicBool = AtomicBool::new(false);
 pub static TERMINAL: AtomicBool = AtomicBool::new(false);
 pub static RUN: AtomicBool = AtomicBool::new(false);
+pub static SYSTEM: AtomicBool = AtomicBool::new(false);
 pub static FIND: AtomicBool = AtomicBool::new(false);
 /// Our menu on the desktop, and our copying.
 pub static DESK: AtomicBool = AtomicBool::new(false);
@@ -215,6 +218,7 @@ struct On {
     tasks: bool,
     terminal: bool,
     run: bool,
+    system: bool,
     find: bool,
     switching: bool,
     /// Windows refuses the keys we would slip in. Some games see to that, even while they are minimised. Then the only
@@ -424,6 +428,7 @@ impl Machine {
                     0x56 if on.clips && !self.shift => Some(Key::Clips),
                     0x45 if on.files && !self.shift => Some(Key::Files),
                     0x52 if on.run && !self.shift => Some(Key::Run),
+                    0x58 if on.system && !self.shift => Some(Key::System),
                     0x53 if self.shift && SMOOTH_SNIP.load(Relaxed) => Some(Key::Native(vk, true)),
                     _ if !on.win => None,
                     0x31..=0x39 => Some(Key::App(vk as usize - 0x31, self.shift)),
@@ -522,6 +527,7 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     tasks: TASKS.load(Relaxed),
                     terminal: TERMINAL.load(Relaxed),
                     run: RUN.load(Relaxed),
+                    system: SYSTEM.load(Relaxed),
                     find: FIND.load(Relaxed),
                     switching: SWITCHING.load(Relaxed),
                     // Tried out before it matters: once Windows has seen Win it is too late.
@@ -591,7 +597,7 @@ fn window(h: isize) -> HWND {
 fn share(on: bool) {
     let h = HOST.load(Relaxed);
     if h != 0 {
-        let bits: usize = if on { ((SETTINGS_KEY.load(Relaxed) as usize & 3) << 10) | [&WIN, &ALT_TAB, &VOLUME, &CLIPS, &NOTES, &WIN_ONLY, &FILES, &FIND, &TASKS, &SMOOTH_SNIP].iter().enumerate().map(|(i, b)| (b.load(Relaxed) as usize) << i).sum::<usize>() | CHORDS[..FIRST].iter().enumerate().map(|(i, c)| ((c.load(Relaxed) as u64 & 0xfff) << (12 + 12 * i)) as usize).sum::<usize>() | [&LAYOUTS, &TERMINAL, &RUN].iter().enumerate().map(|(i, b)| (b.load(Relaxed) as usize) << (60 + i)).sum::<usize>() } else { 0usize };
+        let bits: usize = if on { ((SETTINGS_KEY.load(Relaxed) as usize & 3) << 10) | [&WIN, &ALT_TAB, &VOLUME, &CLIPS, &NOTES, &WIN_ONLY, &FILES, &FIND, &TASKS, &SMOOTH_SNIP].iter().enumerate().map(|(i, b)| (b.load(Relaxed) as usize) << i).sum::<usize>() | CHORDS[..FIRST].iter().enumerate().map(|(i, c)| ((c.load(Relaxed) as u64 & 0xfff) << (12 + 12 * i)) as usize).sum::<usize>() | [&LAYOUTS, &TERMINAL, &RUN, &SYSTEM].iter().enumerate().map(|(i, b)| (b.load(Relaxed) as usize) << (60 + i)).sum::<usize>() } else { 0usize };
         unsafe {
             let _ = SetPropW(window(h), NOTE, Some(HANDLE(bits as _)));
             let more = if on { CHORDS[FIRST].load(Relaxed) as usize } else { 0 };
@@ -621,7 +627,7 @@ fn ours_to_answer() -> bool {
         if high {
             let bits = GetPropW(window(host), NOTE).0 as usize;
             SETTINGS_KEY.store(((bits >> 10) & 3) as u32, Relaxed);
-            [&LAYOUTS, &TERMINAL, &RUN].iter().enumerate().for_each(|(i, b)| b.store(bits >> (60 + i) & 1 != 0, Relaxed));
+            [&LAYOUTS, &TERMINAL, &RUN, &SYSTEM].iter().enumerate().for_each(|(i, b)| b.store(bits >> (60 + i) & 1 != 0, Relaxed));
             CHORDS[..FIRST].iter().enumerate().for_each(|(i, c)| c.store((bits as u64 >> (12 + 12 * i) & 0xfff) as u32, Relaxed));
             CHORDS[FIRST].store(GetPropW(window(host), MORE).0 as usize as u32 & 0xfff, Relaxed);
             for (i, b) in [&WIN, &ALT_TAB, &VOLUME, &CLIPS, &NOTES, &WIN_ONLY, &FILES, &FIND, &TASKS, &SMOOTH_SNIP].iter().enumerate() {
@@ -680,6 +686,7 @@ impl Key {
             Key::Find => (18, 0),
             Key::Terminal => (20, 0),
             Key::Run => (22, 0),
+            Key::System => (24, 0),
             Key::Home => (23, 0),
             Key::SwitchOpen(back) => (19, back as isize),
             Key::Settings => (21, 0),
@@ -703,6 +710,7 @@ impl Key {
             13 => Key::Notifications,
             14 => Key::Sound,
             21 => Key::Settings,
+            24 => Key::System,
             15 => Key::Native((b >> 1) as u16, b & 1 != 0),
             16 => Key::Files,
             17 => Key::Tasks,
@@ -918,7 +926,7 @@ pub fn stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const ALL: On = On { win_only: false, win: true, alt_tab: true, volume: true, clips: true, notes: true, files: false, tasks: false, terminal: false, run: false, find: false, switching: false, deaf: false };
+    const ALL: On = On { win_only: false, win: true, alt_tab: true, volume: true, clips: true, notes: true, files: false, tasks: false, terminal: false, run: false, system: false, find: false, switching: false, deaf: false };
     fn run(m: &mut Machine, on: &On, keys: &[(u16, bool)]) -> Vec<Verdict> {
         keys.iter().map(|k| m.step(k.0, k.1, on, 0, false)).collect()
     }
@@ -1001,7 +1009,7 @@ mod tests {
     }
     #[test]
     fn game_mode_keeps_win_combinations_native() {
-        let on = On { win_only: true, win: false, alt_tab: false, volume: false, clips: false, notes: false, files: false, tasks: false, terminal: false, run: false, find: false, switching: false, deaf: false };
+        let on = On { win_only: true, win: false, alt_tab: false, volume: false, clips: false, notes: false, files: false, tasks: false, terminal: false, run: false, system: false, find: false, switching: false, deaf: false };
         for win in [LWIN, VK_RWIN.0] {
             let press = [(win, true), (win, false)];
             assert_eq!(run(&mut Machine::default(), &on, &press)[1], Verdict { swallow: false, mask: true, key: Some(Key::Win) });
@@ -1050,7 +1058,7 @@ mod tests {
     #[test]
     fn game_switcher_works_with_or_without_start() {
         for win_only in [false, true] {
-            let on = On { win_only, win: false, alt_tab: true, volume: false, clips: false, notes: false, files: false, tasks: false, terminal: false, run: false, find: false, switching: false, deaf: false };
+            let on = On { win_only, win: false, alt_tab: true, volume: false, clips: false, notes: false, files: false, tasks: false, terminal: false, run: false, system: false, find: false, switching: false, deaf: false };
             let mut m = Machine::default();
             let start = run(&mut m, &on, &[(ALT, true), (TAB, true)]);
             assert_eq!(start[1], Verdict { swallow: true, mask: false, key: Some(Key::Switch(false)) });
@@ -1100,17 +1108,19 @@ mod tests {
     #[test]
     fn terminal_and_run_answer_only_when_they_are_wanted() {
         let (t, r) = (0x54, 0x52);
-        let hit = |on: &On, keys: &[(u16, bool)]| run(&mut Machine::default(), on, keys).iter().filter_map(|v| v.key).filter(|k| matches!(k, Key::Terminal | Key::Run)).collect::<Vec<_>>();
-        let on = On { terminal: true, run: true, ..ALL };
+        let hit = |on: &On, keys: &[(u16, bool)]| run(&mut Machine::default(), on, keys).iter().filter_map(|v| v.key).filter(|k| matches!(k, Key::Terminal | Key::Run | Key::System)).collect::<Vec<_>>();
+        let on = On { terminal: true, run: true, system: true, ..ALL };
         assert_eq!(hit(&on, &[(VK_LCONTROL.0, true), (ALT, true), (t, true), (t, true), (t, false)]), [Key::Terminal]);
         assert_eq!(hit(&on, &[(VK_LCONTROL.0, true), (VK_RMENU.0, true), (t, true)]), [], "AltGr writes");
         assert_eq!(hit(&on, &[(LWIN, true), (r, true), (r, false), (LWIN, false)]), [Key::Run]);
         assert_eq!(hit(&ALL, &[(VK_LCONTROL.0, true), (ALT, true), (t, true)]), []);
+        assert_eq!(hit(&on, &[(LWIN, true), (0x58, true), (0x58, false), (LWIN, false)]), [Key::System]);
         assert_eq!(hit(&ALL, &[(LWIN, true), (r, true)]), []);
+        assert_eq!(hit(&ALL, &[(LWIN, true), (0x58, true)]), []);
     }
     #[test]
     fn keys_survive_the_way_to_the_shell() {
-        for k in [Key::Win, Key::App(8, true), Key::App(0, false), Key::Quick, Key::Tray, Key::Search, Key::Clips, Key::Switch(true), Key::Switch(false), Key::SwitchDone, Key::SwitchKey(0x31), Key::VolumeUp, Key::VolumeDown, Key::Mute, Key::Notifications, Key::Sound, Key::Files, Key::Tasks, Key::Terminal, Key::Run, Key::Home, Key::Native(0x53, true)] {
+        for k in [Key::Win, Key::App(8, true), Key::App(0, false), Key::Quick, Key::Tray, Key::Search, Key::Clips, Key::Switch(true), Key::Switch(false), Key::SwitchDone, Key::SwitchKey(0x31), Key::VolumeUp, Key::VolumeDown, Key::Mute, Key::Notifications, Key::Sound, Key::Files, Key::Tasks, Key::Terminal, Key::Run, Key::System, Key::Home, Key::Native(0x53, true)] {
             let (a, b) = k.pack();
             assert_eq!(Key::unpack(a, b), Some(k));
         }

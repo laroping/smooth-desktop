@@ -177,7 +177,10 @@ impl App {
         if self.hidden() {
             self.fresh_rows();
         }
-        self.win.set_visible(true);
+        match self.win.handle.hwnd() {
+            Some(h) if unsafe { IsWindowVisible(h) } == 0 => winrust_common::painted::show(h as _, || self.win.set_visible(true), || winrust_common::frost::fields(h as _)),
+            _ => self.win.set_visible(true),
+        }
         if let Some(h) = self.win.handle.hwnd() {
             unsafe {
                 if IsIconic(h) != 0 {

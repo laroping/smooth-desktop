@@ -14,10 +14,19 @@ const FLUSH_MS: u64 = 300; // visit-only changes are written after a short pause
 const EVERYWHERE: &str = "*"; // no folder has this name: the entry with the order and view of the folders without one of their own
 
 #[derive(Clone, Debug, PartialEq)]
-struct Folder { sort: Option<(usize, bool)>, view: Option<(bool, i32)>, score: f32, day: u32, path: String }
+struct Folder { sort: Option<(usize, bool)>, mixed: Option<bool>, view: Option<(bool, i32)>, score: f32, day: u32, path: String }
 
 impl Folder {
+    fn chosen(&self) -> bool { self.sort.is_some() || self.mixed.is_some() || self.view.is_some() }
     fn score_on(&self, today: u32) -> f32 { self.score * 0.5f32.powf(today.saturating_sub(self.day) as f32 / HALF_LIFE) }
+}
+
+/// Behind the order there can be `m` or `f`: folders between the files, or before them.
+fn parse_order(s: &str) -> (Option<(usize, bool)>, Option<bool>) {
+    match s.strip_suffix(" m").map(|s| (s, true)).or_else(|| s.strip_suffix(" f").map(|s| (s, false))) {
+        Some((s, mixed)) => (parse_sort(s), Some(mixed)),
+        None => (parse_sort(s), None),
+    }
 }
 
 fn parse_view(s: &str) -> Option<(bool, i32)> {
@@ -38,7 +47,7 @@ fn format_view(v: Option<(bool, i32)>) -> String {
 
 fn parse_line(l: &str) -> Option<Folder> {
     let mut f = l.splitn(5, '\t');
-    let sort = parse_sort(f.next()?);
+    let (sort, mixed) = parse_order(f.next()?);
     let b = f.next()?;
     // The second column is the view in the 5-column format, or the score in the old 4-column one.
     let (view, score) = if b == "-" || b == "d" || b == "l" || b.starts_with('t') {
@@ -49,7 +58,7 @@ fn parse_line(l: &str) -> Option<Folder> {
     let score: f32 = score.parse().ok().filter(|s: &f32| s.is_finite() && *s >= 0.0)?;
     let day = f.next()?.parse().ok()?;
     let path = f.next()?.to_string();
-    Some(Folder { sort, view, score, day, path })
+    Some(Folder { sort, mixed, view, score, day, path })
 }
 
 fn parse(text: &str) -> Vec<Folder> { text.lines().filter_map(parse_line).collect() }
@@ -57,7 +66,8 @@ fn parse(text: &str) -> Vec<Folder> { text.lines().filter_map(parse_line).collec
 fn format(v: &[Folder]) -> String {
     v.iter().map(|f| {
         let sort = f.sort.map_or_else(|| "-".to_string(), |(c, a)| format!("{c} {}", a as u8));
-        format!("{sort}\t{}\t{:.3}\t{}\t{}\n", format_view(f.view), f.score, f.day, f.path)
+        let mixed = match f.mixed { Some(true) => " m", Some(false) => " f", None => "" };
+        format!("{sort}{mixed}\t{}\t{:.3}\t{}\t{}\n", format_view(f.view), f.score, f.day, f.path)
     }).collect()
 }
 
@@ -71,15 +81,15 @@ fn find<'a>(v: &'a [Folder], path: &str) -> Option<&'a Folder> { v.iter().find(|
 #[cfg(test)]
 fn entry<'a>(v: &'a mut Vec<Folder>, path: &str, today: u32) -> &'a mut Folder {
     let i = v.iter().position(|f| same_path(&f.path, path)).unwrap_or_else(|| {
-        v.push(Folder { sort: None, view: None, score: 0.0, day: today, path: path.to_string() });
+        v.push(Folder { sort: None, mixed: None, view: None, score: 0.0, day: today, path: path.to_string() });
         v.len() - 1
     });
     &mut v[i]
 }
 
 fn prune(v: &mut Vec<Folder>, keep: &str, today: u32) {
-    while v.iter().filter(|f| f.sort.is_none() && f.view.is_none()).count() > LIMIT {
-        let least = v.iter().enumerate().filter(|(_, f)| f.sort.is_none() && f.view.is_none() && !same_path(&f.path, keep))
+    while v.iter().filter(|f| !f.chosen()).count() > LIMIT {
+        let least = v.iter().enumerate().filter(|(_, f)| !f.chosen() && !same_path(&f.path, keep))
             .min_by(|a, b| a.1.score_on(today).total_cmp(&b.1.score_on(today))).map(|(i, _)| i);
         let Some(i) = least else { break };
         v.remove(i);
@@ -184,7 +194,7 @@ fn edit_entry(from: HWND, dir: &Path, today: u32, edit: impl FnOnce(&mut [Folder
     let i = match c.index.get(&key) {
         Some(&i) => i,
         None => {
-            c.v.push(Folder { sort: None, view: None, score: 0.0, day: today, path: dir.to_string_lossy().into_owned() });
+            c.v.push(Folder { sort: None, mixed: None, view: None, score: 0.0, day: today, path: dir.to_string_lossy().into_owned() });
             let i = c.v.len() - 1;
             c.index.insert(key.clone(), i);
             i
@@ -261,10 +271,26 @@ pub(super) fn remember_sort(from: HWND, dir: &Path) {
     edit_entry(from, dir, today(), |v, i| v[i].sort = Some(sort));
 }
 
+/// Whether folders lie between the files of `dir` and not before them: as picked for it, else for all folders.
+pub(super) fn mixed(dir: &Path) -> bool {
+    let picked = { let c = synced(); mixed_in(&c.v, &c.index, dir) };
+    picked.unwrap_or_else(|| mixed_marker().exists())
+}
+fn mixed_in(v: &[Folder], idx: &HashMap<String, usize>, dir: &Path) -> Option<bool> {
+    let of = |key: &str| idx.get(key).and_then(|&i| v[i].mixed);
+    of(&norm(&dir.to_string_lossy())).or_else(|| of(EVERYWHERE))
+}
+
+pub(super) fn remember_mixed(from: HWND, dir: &Path, mixed: bool) { edit_entry(from, dir, today(), |v, i| v[i].mixed = Some(mixed)); }
+
 /// The user wants the order shown now in every folder: those picked for single folders go.
 pub(super) fn sort_everywhere(from: HWND) {
-    let sort = (SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed));
-    edit_entry(from, Path::new(EVERYWHERE), today(), |v, i| only_sort(v, i, sort));
+    let (sort, mixed) = ((SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed)), mixed(&cur_dir()));
+    edit_entry(from, Path::new(EVERYWHERE), today(), |v, i| {
+        only_sort(v, i, sort);
+        v.iter_mut().for_each(|f| f.mixed = None);
+        v[i].mixed = Some(mixed);
+    });
 }
 
 fn only_sort(v: &mut [Folder], i: usize, sort: (usize, bool)) { v.iter_mut().for_each(|f| f.sort = None); v[i].sort = Some(sort); }
@@ -284,7 +310,7 @@ pub(super) fn visited(dir: &Path) {
     let i = match c.index.get(&key) {
         Some(&i) => i,
         None => {
-            c.v.push(Folder { sort: None, view: None, score: 0.0, day: today(), path: dir.to_string_lossy().into_owned() });
+            c.v.push(Folder { sort: None, mixed: None, view: None, score: 0.0, day: today(), path: dir.to_string_lossy().into_owned() });
             let i = c.v.len() - 1;
             c.index.insert(key, i);
             i
@@ -301,6 +327,15 @@ pub(super) fn visited(dir: &Path) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn each_folder_says_itself_whether_folders_come_first() {
+        let v = parse("1 0 m\t-\t1.000\t5\tC:\\pics\n- f\t-\t1.000\t5\tC:\\down\n1 1\t-\t1.000\t5\tC:\\old\n- m\t-\t1.000\t5\t*\n");
+        assert_eq!(v.iter().map(|f| (f.sort, f.mixed)).collect::<Vec<_>>(), [(Some((1, false)), Some(true)), (None, Some(false)), (Some((1, true)), None), (None, Some(true))]);
+        assert_eq!(parse(&format(&v)), v);
+        let idx: HashMap<String, usize> = v.iter().enumerate().map(|(i, f)| (norm(&f.path), i)).collect();
+        assert_eq!([r"C:\pics", r"C:\down", r"C:\old", r"C:\none"].map(|d| mixed_in(&v, &idx, Path::new(d))), [Some(true), Some(false), Some(true), Some(true)]);
+        assert_eq!(mixed_in(&[], &HashMap::new(), Path::new("x")), None, "as it was for all of them");
+    }
     #[test]
     fn the_file_keeps_sort_view_and_visits() {
         let mut v = Vec::new();

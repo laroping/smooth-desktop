@@ -18,8 +18,15 @@ fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
     [(h.stash, Tab::Stash), (h.todo, Tab::Todo), (h.notifications, Tab::Notes)].into_iter().filter(|t| t.0).map(|t| t.1).collect()
 }
+fn has_lyrics(st: &State) -> bool {
+    st.cfg.home.lyrics && st.cfg.home.media && st.track.is_some()
+}
 /// The tab on show; the chosen one may have been switched off.
 fn tab(st: &State) -> Option<Tab> {
+    // The words have their button where the song is.
+    if st.tab == Tab::Lyrics && has_lyrics(st) {
+        return Some(Tab::Lyrics);
+    }
     let t = tabs(st);
     t.iter().copied().find(|x| *x == st.tab).or(t.first().copied())
 }
@@ -118,6 +125,7 @@ pub fn draw(ui: &mut Ui) {
                     Tab::Stash => (tr("Stash"), 0),
                     Tab::Todo => (tr("To do"), st.todos.iter().filter(|t| !t.done).count()),
                     Tab::Notes => (tr("Notifications"), st.unread()),
+                    Tab::Lyrics => (tr("Lyrics"), 0),
                 };
                 (if n > 0 { format!("{name}  {n}") } else { name.to_string() }, t == on, Act::Tab(t))
             })
@@ -132,7 +140,7 @@ pub fn draw(ui: &mut Ui) {
         }
         let rows = rows(st, on);
         // Stays above the list, however far that is scrolled.
-        if on != Tab::Todo && rows > 0 {
+        if !matches!(on, Tab::Todo | Tab::Lyrics) && rows > 0 {
             let mut top = list.cut_top(28.0);
             list.cut_top(4.0);
             let clear = if on == Tab::Notes { Act::NotesClear } else { Act::StashClear };
@@ -155,6 +163,8 @@ pub fn draw(ui: &mut Ui) {
                     ui.button(b, None, tr("Open settings"), Kind::Normal, Act::Url("ms-settings:privacy-notifications".into()));
                 }
                 Tab::Notes => ui.empty(list, g::BELL, tr("No notifications"), tr("Enjoy the quiet")),
+                // Until there is an answer it only says whose words they are going to be.
+                Tab::Lyrics => ui.empty(list, g::TEXT, if st.lyrics.is_some() { tr("No lyrics for this song") } else { st.track.as_ref().map_or("", |t| &t.title) }, tr("They come from lrclib.net")),
             }
         } else {
             ui.out.body = Some((list, rows as f32 * row_height(on)));
@@ -185,6 +195,15 @@ fn media(ui: &mut Ui, r: Rect) {
     if t.sources > 1 {
         let b = top.cut_right(30.0);
         ui.icon_button(rect(b.x, b.y, 28.0, 28.0), g::CAST, tr("Another player"), Act::Media(smooth_platform::media::Cmd::Other));
+    }
+    if has_lyrics(st) {
+        let (b, on) = (top.cut_right(30.0), tab(st) == Some(Tab::Lyrics));
+        let b = rect(b.x, b.y, 28.0, 28.0);
+        if on {
+            ui.p.fill(b, 14.0, tint.alpha(0.3));
+        }
+        let back = tabs(st).first().copied().unwrap_or_default();
+        ui.icon_button(b, g::TEXT, tr("Lyrics"), Act::Tab(if on { back } else { Tab::Lyrics })).role = Role::Toggle(on);
     }
     let pins = st.cfg.home.players && t.sources > 1;
     if pins {
@@ -361,6 +380,7 @@ fn rows(st: &State, t: Tab) -> usize {
         Tab::Stash => st.stash.items.len(),
         Tab::Todo => st.todos.len(),
         Tab::Notes => st.notes.len(),
+        Tab::Lyrics => st.lyrics.as_ref().map_or(0, |l| l.len()),
     }
 }
 fn row_height(t: Tab) -> f32 {
@@ -368,6 +388,7 @@ fn row_height(t: Tab) -> f32 {
         Tab::Stash => 46.0,
         Tab::Todo => TODO_ROW,
         Tab::Notes => 62.0,
+        Tab::Lyrics => 34.0,
     }
 }
 pub fn ago(st: &State, utc: i64) -> String {
@@ -465,6 +486,22 @@ pub fn body(ui: &mut Ui) {
                 if st.todo_drag.is_none() {
                     todo_row(ui, r, i);
                 }
+            }
+        }
+        Tab::Lyrics => {
+            let now = st.line();
+            let seek = st.track.as_ref().is_some_and(|t| t.can_seek);
+            for (i, l) in st.lyrics.iter().flat_map(|l| l.iter()).enumerate() {
+                let r = a.cut_top(h);
+                let words = if l.text.is_empty() { "♪" } else { &l.text };
+                if i == now.unwrap_or(0) {
+                    ui.out.centre = Some(r);
+                }
+                if seek {
+                    ui.spot(r.inset(0.0, 1.0), words, 10.0, Act::Seek(l.at));
+                }
+                let (size, weight, color) = if now == Some(i) { (14.5, 600, c.text) } else { (13.5, 400, c.dim) };
+                ui.text(words, r.inset(12.0, 0.0), size, weight, color);
             }
         }
         Tab::Notes => {

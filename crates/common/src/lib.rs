@@ -52,6 +52,7 @@ pub mod depth;
 pub mod home;
 pub mod motion;
 pub mod msg;
+pub mod painted;
 pub mod place;
 pub mod window_memory;
 pub mod policy;

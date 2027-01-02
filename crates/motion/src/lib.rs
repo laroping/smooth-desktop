@@ -199,6 +199,10 @@ impl Motion {
     pub fn follow(&self) -> Option<Spring> {
         self.spring(22.0, 0.82)
     }
+    /// How a line of a song gives way to the next.
+    pub fn verse(&self) -> (Option<Spring>, Duration) {
+        (self.spring(11.0, 0.85), self.time(240.0))
+    }
     pub fn content_in(&self) -> Duration {
         self.time(150.0)
     }

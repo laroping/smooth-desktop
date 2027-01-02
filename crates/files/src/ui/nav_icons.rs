@@ -1,16 +1,19 @@
-//! rust-explorer: the left pane's rows with Explorer's coloured icons instead of the one-colour glyphs (View menu, off by default).
+//! rust-explorer: the left pane's rows with Explorer's coloured icons instead of the one-colour glyphs (View menu, on unless somebody wants the signs).
 //! The shell reads them on a thread of their own, a row shows its glyph until then.
 use super::*;
 use std::sync::{Mutex, OnceLock, mpsc};
 use windows_sys::Win32::UI::Shell::{SHGFI_PIDL, SIID_FOLDER, SIID_SERVERSHARE};
 
-const FILE: &str = "nav-icons";
+/// There when the one-colour signs are wanted.
+const FILE: &str = "nav-signs";
 const HOME: &str = "::{F874310E-B6B7-47DC-BC84-B9E6B38F5903}";
 const ONEDRIVE: &str = "::{018D5C66-4533-4307-9B53-224DE2ED1FE6}";
 const PC: &str = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
 const LINUX: &str = "::{B2B4A4D1-2754-4140-A2EB-9A76D9D7CDC6}";
 
 static ON: AtomicBool = AtomicBool::new(false);
+/// So many were asked for and are not there yet.
+static WAITING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static INIT: OnceLock<()> = OnceLock::new();
 static FOUND: Mutex<Option<HashMap<PathBuf, Found>>> = Mutex::new(None);
 
@@ -19,11 +22,11 @@ struct Found { icon: i32, asked: bool }
 
 fn dir() -> PathBuf { PathBuf::from(winrust_common::home::roaming().unwrap_or_default()).join("rust-explorer") }
 
-fn load_in(dir: &Path) -> bool { dir.join(FILE).exists() }
+fn load_in(dir: &Path) -> bool { !dir.join(FILE).exists() }
 
 fn set_in(dir: &Path, on: bool) {
     let p = dir.join(FILE);
-    if on {
+    if !on {
         let _ = fs::create_dir_all(dir);
         let _ = fs::write(p, "1");
     } else {
@@ -35,6 +38,20 @@ fn set_in(dir: &Path, on: bool) {
 pub(crate) fn on() -> bool {
     INIT.get_or_init(|| ON.store(load_in(&dir()), Relaxed));
     ON.load(Relaxed)
+}
+
+/// It may have been changed in the settings of the bar.
+pub(crate) fn reread() {
+    let now = load_in(&dir());
+    if on() != now {
+        ON.store(now, Relaxed);
+        nav_dirty();
+    }
+}
+/// Waits a moment for those that were asked for: a window that is about to be seen has them from the first image on.
+pub(crate) fn settle() {
+    let since = std::time::Instant::now();
+    while WAITING.load(Relaxed) > 0 && since.elapsed().as_millis() < 120 { std::thread::sleep(std::time::Duration::from_millis(2)); }
 }
 
 pub(crate) fn toggle() {
@@ -125,12 +142,14 @@ fn ask(path: &Path) {
             for (nav, path) in rx {
                 let icon = read(&path);
                 let old = FOUND.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|f| f.get_mut(&path)).map(|f| std::mem::replace(&mut f.icon, icon));
+                WAITING.fetch_sub(1, Relaxed);
                 if old != Some(icon) { InvalidateRect(nav as HWND, ptr::null(), 0); }
             }
         });
         tx
     });
-    let _ = work.send((NAVWND.get(), path.into()));
+    WAITING.fetch_add(1, Relaxed);
+    if work.send((NAVWND.get(), path.into())).is_err() { WAITING.fetch_sub(1, Relaxed); }
 }
 
 #[cfg(test)]
@@ -161,11 +180,11 @@ mod tests {
     fn the_choice_is_kept() {
         let tmp = std::env::temp_dir().join(format!("winrust-nav-icons-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
-        assert!(!load_in(&tmp), "off when missing");
-        set_in(&tmp, true);
-        assert!(load_in(&tmp));
+        assert!(load_in(&tmp), "on when missing");
         set_in(&tmp, false);
         assert!(!load_in(&tmp));
+        set_in(&tmp, true);
+        assert!(load_in(&tmp));
         let _ = fs::remove_dir_all(&tmp);
     }
 }

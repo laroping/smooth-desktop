@@ -4,7 +4,7 @@ use crate::state::{Act, Field, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Letter, Out, Spot, Sprite, Ui};
 use crate::views;
 use smooth_compose::glass::{fade, go, scale, zoom};
-use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave};
+use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Verse, Wave};
 use smooth_compose::play;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
 use smooth_core::color::Color;
@@ -168,6 +168,7 @@ struct Body {
     area: Rect,
     total: f32,
     scroll: f32,
+    centre: Option<Rect>,
     out: Out,
 }
 
@@ -189,7 +190,7 @@ impl Body {
         thumb.SetOpacity(0.0)?;
         clip.Children()?.InsertAtTop(&thumb)?;
         host.Children()?.InsertAtTop(&clip)?;
-        Ok(Body { clip, scroller, strips: BTreeMap::new(), pins: HashMap::new(), rows: HashMap::new(), hover, ring: None, focus: None, caret: None, letter: None, thumb, area, total, scroll: 0.0, out: Out::default() })
+        Ok(Body { clip, scroller, strips: BTreeMap::new(), pins: HashMap::new(), rows: HashMap::new(), hover, ring: None, focus: None, caret: None, letter: None, thumb, area, total, scroll: 0.0, centre: None, out: Out::default() })
     }
     fn paint(&mut self, cx: &Cx, w: &What, again: bool) -> Result<()> {
         let k = cx.scale;
@@ -273,6 +274,20 @@ impl Body {
             }
         }
         Ok(())
+    }
+    /// Keep in the middle what belongs there. A list that has only just come begins with it.
+    fn middle(&mut self, cx: &Cx, w: &What) -> Result<()> {
+        let before = std::mem::replace(&mut self.centre, self.out.centre);
+        let Some(r) = self.centre.filter(|_| before != self.centre) else { return Ok(()) };
+        let to = (r.cy() - self.area.h / 2.0).clamp(0.0, self.limit());
+        if to == self.scroll {
+            return Ok(());
+        }
+        self.scroll = to;
+        self.paint(cx, w, false)?;
+        let spring = cx.motion.follow().filter(|_| before.is_some()).map(|s| Spring::new(s.omega * 0.6, 1.0));
+        glide(&self.scroller, 0.0, -(to * cx.scale).round(), spring)?;
+        self.mark(cx.scale, spring)
     }
     fn moving_pins(&mut self, cx: &Cx, w: &What) -> Result<()> {
         let kids = self.scroller.Children()?;
@@ -457,6 +472,7 @@ pub struct Page {
     letter: Option<Fresh>,
     wave: Option<(Rect, Color, Wave)>,
     marquee: Option<(Rect, String, Marquee)>,
+    verse: Option<(Rect, String, Verse)>,
     sprites: HashMap<String, Live>,
     /// On their way out: from where to take them, and when.
     gone: Vec<(ContainerVisual, Visual, Instant)>,
@@ -490,6 +506,7 @@ impl Page {
             letter: None,
             wave: None,
             marquee: None,
+            verse: None,
             sprites: HashMap::new(),
             gone: vec![],
             lit: vec![],
@@ -552,7 +569,7 @@ impl Page {
                         }
                     }
                     b.mark(k, None)?;
-                    if let Err(e) = b.paint(cx, w, true) {
+                    if let Err(e) = b.paint(cx, w, true).and_then(|()| b.middle(cx, w)) {
                         self.drop_part(&b.clip);
                         return Err(e);
                     }
@@ -564,7 +581,9 @@ impl Page {
                         else { self.drop_part(&old.clip); }
                     }
                 } else {
-                    self.body.as_mut().unwrap().paint(cx, w, true)?;
+                    let b = self.body.as_mut().unwrap();
+                    b.paint(cx, w, true)?;
+                    b.middle(cx, w)?;
                 }
             }
             None => {
@@ -655,6 +674,31 @@ impl Page {
             None => {
                 if let Some(m) = self.marquee.take() {
                     self.drop_part(&m.2.visual);
+                }
+            }
+        }
+        match self.out.verse.clone() {
+            Some((r, t, s)) => {
+                let r = px(r, k);
+                if self.verse.as_ref().is_none_or(|v| v.0 != r) {
+                    if let Some(v) = self.verse.take() {
+                        self.drop_part(&v.2.visual);
+                    }
+                    let v = Verse::new(cx.gfx, r)?;
+                    kids.InsertAtTop(&v.visual)?;
+                    self.verse = Some((r, String::new(), v));
+                }
+                // Another theme writes the same words anew.
+                let now = format!("{t}\n{:?}", s.color);
+                if let Some(v) = self.verse.as_mut().filter(|v| v.1 != now) {
+                    let (on, time) = cx.motion.verse();
+                    v.2.show(cx.gfx, k, &t, s, on, time)?;
+                    v.1 = now;
+                }
+            }
+            None => {
+                if let Some(v) = self.verse.take() {
+                    self.drop_part(&v.2.visual);
                 }
             }
         }
@@ -1224,7 +1268,7 @@ impl Surface {
     pub fn retint(&mut self, cx: &Cx) -> Result<()> {
         let duration = if cx.st.look.animations { Duration::from_millis(70) } else { Duration::ZERO };
         self.glass.retint(&glass(cx.st, &self.what), duration)?;
-        if self.what == What::Settings(crate::state::Page::Look) {
+        if matches!(self.what, What::Settings(crate::state::Page::Look | crate::state::Page::Glass)) {
             if let Some(body) = &mut self.page.body {
                 body.paint(cx, &self.what, true)?;
             }

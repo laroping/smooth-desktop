@@ -156,7 +156,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             let mut v = vec![];
             v.extend([
                 i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
-                i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
+                i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Islands))),
                 None,
             ]);
             v.extend(crate::tools::TOOLS[..crate::tools::IN_MENU].iter().map(|t| i(t.glyph, tr(t.name), Act::Run(t.line.into(), false))));
@@ -186,14 +186,43 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.extend(smooth_core::i18n::locales().iter().map(|l| line(l.code, l.name())));
             v
         }
-        Menu::Power => vec![
-            i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
-            i(g::MOON, tr("Sleep"), Act::Session(Session::Sleep)),
-            i(g::SIGN_OUT, tr("Sign out"), Act::Session(Session::SignOut)),
-            None,
-            i(g::RESTART, tr("Restart"), Act::Session(Session::Restart)),
-            i(g::POWER, tr("Shut down"), Act::Session(Session::ShutDown)),
-        ],
+        Menu::Power => {
+            let mut v = vec![i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)), i(g::MOON, tr("Sleep"), Act::Session(Session::Sleep))];
+            if st.hibernates {
+                v.push(i(g::HIBERNATE, tr("Hibernate"), Act::Session(Session::Hibernate)));
+            }
+            v.extend([
+                i(g::SIGN_OUT, tr("Sign out"), Act::Session(Session::SignOut)),
+                None,
+                i(g::RESTART, tr("Restart"), Act::Session(Session::Restart)),
+                i(g::POWER, tr("Shut down"), Act::Session(Session::ShutDown)),
+            ]);
+            v
+        }
+        Menu::System => {
+            let tools = |from: usize, to: usize| crate::tools::TOOLS[from..to].iter().map(|t| i(t.glyph, tr(t.name), Act::Run(t.line.into(), false)));
+            let g = st.general();
+            let mut v = vec![i(g::APPS, tr("Installed apps"), Act::Url("ms-settings:appsfeatures".into()))];
+            v.extend(tools(0, crate::tools::IN_MENU - 1));
+            v.push(None);
+            if g.terminal {
+                v.push(i(g::PROMPT, crate::parts::TERMINAL_NAME, Act::Terminal));
+                v.push(i(g::SHIELD, &format!("{} ({})", crate::parts::TERMINAL_NAME, tr("Administrator")), Act::TerminalAdmin));
+            } else {
+                v.push(i(g::PROMPT, "Windows PowerShell", Act::Run("powershell.exe".into(), false)));
+                v.push(i(g::SHIELD, &format!("Windows PowerShell ({})", tr("Administrator")), Act::Run("powershell.exe".into(), true)));
+            }
+            v.extend([
+                None,
+                i(g::SPEED, tr("Task Manager"), Act::Tasks),
+                i(g::SETTINGS, tr("Windows settings"), Act::Url("ms-settings:".into())),
+                i(g::FOLDER, tr("Files"), Act::Files),
+                i(g::SEARCH, tr("Search"), Act::Open(What::Start)),
+            ]);
+            v.extend(tools(crate::tools::IN_MENU - 1, crate::tools::IN_MENU));
+            v.extend([None, i(g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power))), i(g::SCREEN, tr("Show desktop"), Act::ShowDesktop)]);
+            v
+        }
         Menu::Tray(pid, key) => {
             let (glyph, label) = if st.cfg.bar.tray_pins.contains(key) { (g::UNPIN, tr("Unpin from the bar")) } else { (g::PIN, tr("Pin to the bar")) };
             let mut rows = vec![];

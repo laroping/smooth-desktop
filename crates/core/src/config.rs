@@ -270,6 +270,12 @@ pub struct General {
     pub own_files: bool,
     /// Typing in a folder of our file manager filters it. Otherwise it jumps to a name, as in Windows.
     pub typing_filters: bool,
+    /// The menu of the desktop begins with "View" and "Sort by", and not with "New".
+    pub desk_view_first: bool,
+    /// The app of the graphics card is in the menu of the desktop.
+    pub desk_graphics: bool,
+    /// How large the space bar shows a video or a file.
+    pub preview_size: StartSize,
     /// Ctrl+Shift+Esc and Ctrl+Alt+Del open the task manager in here.
     pub smooth_snip: Option<bool>,
     pub own_tasks: bool,
@@ -285,6 +291,8 @@ pub struct General {
     pub run_window: bool,
     /// The same, chosen since it comes by itself in Permanent mode. Not chosen: there, and where it was on before.
     pub own_run: Option<bool>,
+    /// Win+X opens our menu; not chosen: in Permanent mode, where Windows has none.
+    pub system_key: Option<bool>,
     /// What lets somebody choose a file, in any program, is the file manager in here. Not chosen: where it replaces
     /// that of Windows anyway.
     pub choose_files: Option<bool>,
@@ -484,6 +492,8 @@ pub struct Bar {
     pub layout: bool,
     /// So do a microphone and a camera while a program uses them.
     pub in_use: bool,
+    /// A button that mutes every microphone.
+    pub microphone: bool,
     pub disk: DiskShows,
     /// The graphics card that is measured, by its name. Empty: the one with the most memory of its own.
     pub card: String,
@@ -506,6 +516,8 @@ pub struct Bar {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub start_folders: BTreeMap<String, String>,
     pub start_pins: Option<crate::start::StartPins>,
+    /// Start shows the pins of the bar, whatever its own are. Those are kept.
+    pub start_as_bar: bool,
     pub start_view: StartView,
     pub start_size: StartSize,
     pub start_groups: Vec<StartGroup>,
@@ -602,6 +614,8 @@ impl Bar {
 pub struct Home {
     pub media: bool,
     pub media_pill: bool,
+    /// The words of the song in the pill and in the home panel. They come from lrclib.net.
+    pub lyrics: bool,
     /// The wheel over the pill goes from one player to the next, and one of them can be the first.
     pub players: bool,
     /// That one, by the name Windows has for its app.
@@ -694,6 +708,9 @@ impl Default for General {
             touchpad_gestures: None,
             own_files: true,
             typing_filters: false,
+            desk_view_first: false,
+            desk_graphics: false,
+            preview_size: StartSize::Normal,
             smooth_snip: None,
             own_tasks: true,
             terminal: false,
@@ -702,6 +719,7 @@ impl Default for General {
             replace_notepad: None,
             run_window: false,
             own_run: None,
+            system_key: None,
             choose_files: None,
             same_share: false,
             tasks_exe: String::new(),
@@ -852,6 +870,7 @@ impl Default for Bar {
             battery: BatteryLook::Classic,
             layout: false,
             in_use: true,
+            microphone: false,
             stands: BTreeMap::new(),
             disk: DiskShows::Free,
             card: String::new(),
@@ -864,6 +883,7 @@ impl Default for Bar {
             start_on_left: None,
             start_folders: BTreeMap::new(),
             start_pins: None,
+            start_as_bar: false,
             start_view: StartView::Grid,
             start_size: StartSize::Normal,
             start_groups: vec![],
@@ -876,7 +896,7 @@ impl Default for Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, media_pill: true, players: false, player: String::new(), timer: true, stash: true, todo: true, todo_sort: TodoSort::Own, notifications: true, calendar: true, focus_minutes: 25 }
+        Self { media: true, media_pill: true, lyrics: false, players: false, player: String::new(), timer: true, stash: true, todo: true, todo_sort: TodoSort::Own, notifications: true, calendar: true, focus_minutes: 25 }
     }
 }
 impl Default for WeatherCfg {

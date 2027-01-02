@@ -42,6 +42,12 @@ pub struct Look {
     pub corners: f32,
     /// Letters typed in a folder leave only the names with them. Otherwise they go to the next name that begins with them.
     pub typing_filters: bool,
+    /// The menu of the desktop begins with how things look, and not with what can be made.
+    pub view_first: bool,
+    /// The app of the graphics card is in there.
+    pub graphics: bool,
+    /// How much larger than usual the space bar shows a video or a file, from 1.
+    pub preview: f32,
     /// The terminal in here opens where one of Windows was meant.
     pub terminal: bool,
     /// New windows fly out of the bar there.

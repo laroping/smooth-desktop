@@ -30,6 +30,8 @@ pub struct Session {
 pub struct Sound {
     pub volume: f32,
     pub muted: bool,
+    /// Whether all microphones are muted; `None` when there is none, or nobody asks.
+    pub quiet: Option<bool>,
     /// Id of the output in use; empty when there is none.
     pub device: String,
     pub devices: Vec<Device>,
@@ -53,6 +55,10 @@ pub enum Cmd {
     SessionToggleMute(String),
     /// Keep the per-app list fresh; only while someone is looking at it.
     Watch(bool),
+    /// Look at the microphones, too. This does not listen to any of them.
+    WatchMicrophones(bool),
+    /// Mute every microphone, or let those hear again that this has muted.
+    ToggleMicrophones,
 }
 
 #[interface("f8679f50-850a-41cf-9c72-430f290290c8")]
@@ -238,6 +244,25 @@ impl Ears {
     }
 }
 
+/// The microphones that are there. This does not listen to any of them.
+fn microphones(e: &IMMDeviceEnumerator) -> Result<Vec<(String, IMMDevice)>> {
+    unsafe {
+        let c = e.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE)?;
+        (0..c.GetCount()?).map(|i| c.Item(i).and_then(|d| Ok((take(d.GetId()?), d)))).collect()
+    }
+}
+/// What a click on the button does, and to which of the microphones: `now` has each with whether it is muted, `hushed` those that the last
+/// click muted. One that was muted before stays so, unless all of them are.
+fn hush(now: &[(String, bool)], hushed: &[String]) -> (bool, Vec<String>) {
+    let of = |f: &dyn Fn(&(String, bool)) -> bool| now.iter().filter(|m| f(m)).map(|m| m.0.clone()).collect::<Vec<_>>();
+    let open = of(&|m| !m.1);
+    if !open.is_empty() {
+        return (true, open);
+    }
+    let ours = of(&|m| hushed.contains(&m.0));
+    (false, if ours.is_empty() { of(&|_| true) } else { ours })
+}
+
 /// Runs until the sender is dropped.
 pub fn start(post: Post<Sound>) -> Sender<Cmd> {
     let (tx, rx) = channel();
@@ -253,7 +278,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
         let _ = e.RegisterEndpointNotificationCallback(&on_device);
         let mut open: Option<(IMMDevice, IAudioEndpointVolume, String)> = None;
         let mut last = Sound::default();
-        let mut watch = false;
+        let (mut watch, mut inputs, mut hushed) = (false, None::<Vec<(String, IAudioEndpointVolume)>>, vec![]);
         let mut next = Cmd::Refresh;
         // Taken from the queue, but not yet its turn.
         let mut kept = None;
@@ -321,9 +346,38 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
             match &next {
                 Cmd::Device(id) => set_output(id),
                 Cmd::Watch(w) => watch = *w,
+                Cmd::WatchMicrophones(true) if inputs.is_none() => inputs = Some(vec![]),
+                Cmd::WatchMicrophones(false) => {
+                    for (_, v) in inputs.take().into_iter().flatten() {
+                        let _ = v.UnregisterControlChangeNotify(&on_volume);
+                    }
+                }
                 _ => {}
             }
-            let mut now = Sound { device: id, devices: devices(&e).unwrap_or_default(), stepped, ..Default::default() };
+            if let Some(held) = &mut inputs {
+                let there = microphones(&e).unwrap_or_default();
+                if !there.iter().map(|m| &m.0).eq(held.iter().map(|m| &m.0)) {
+                    for (_, v) in held.drain(..) {
+                        let _ = v.UnregisterControlChangeNotify(&on_volume);
+                    }
+                    for (id, d) in there {
+                        if let Ok(v) = d.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) {
+                            let _ = v.RegisterControlChangeNotify(&on_volume);
+                            held.push((id, v));
+                        }
+                    }
+                }
+                if matches!(next, Cmd::ToggleMicrophones) {
+                    let now: Vec<_> = held.iter().map(|(id, v)| (id.clone(), v.GetMute().is_ok_and(|m| m.as_bool()))).collect();
+                    let (mute, which) = hush(&now, &hushed);
+                    for (_, v) in held.iter().filter(|m| which.contains(&m.0)) {
+                        let _ = v.SetMute(mute, std::ptr::null());
+                    }
+                    hushed = if mute { which } else { vec![] };
+                }
+            }
+            let quiet = inputs.as_ref().filter(|i| !i.is_empty()).map(|i| i.iter().all(|(_, v)| v.GetMute().is_ok_and(|m| m.as_bool())));
+            let mut now = Sound { device: id, devices: devices(&e).unwrap_or_default(), quiet, stepped, ..Default::default() };
             if let Some((d, v, _)) = &open {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());
@@ -650,6 +704,14 @@ mod tests {
         let mut d = Dance::default();
         let v = (0..90).filter_map(|_| d.step([-55.0; BANDS])).last().unwrap();
         assert!(v[0] < 0.3, "{v:?}");
+    }
+    #[test]
+    fn a_microphone_that_was_muted_before_stays_muted() {
+        let m = |v: &[(&str, bool)]| v.iter().map(|(n, q)| (n.to_string(), *q)).collect::<Vec<_>>();
+        let first = hush(&m(&[("desk", false), ("old", true)]), &[]);
+        assert_eq!(first, (true, vec!["desk".to_string()]));
+        assert_eq!(hush(&m(&[("desk", true), ("old", true)]), &first.1), (false, vec!["desk".to_string()]));
+        assert_eq!(hush(&m(&[("desk", true), ("old", true)]), &[]).1.len(), 2, "nobody knows better: all of them");
     }
     #[test]
     fn the_player_decides_which_output() {
