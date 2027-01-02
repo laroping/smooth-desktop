@@ -19,7 +19,7 @@
 - The round corners of the menus are smooth.
 - Menus, questions such as "Delete this file?" and the buttons in all of these windows are of the same glass and ice. Settings, Appearance switches the tiles off. Whoever had chosen the old file manager sees the new look once, and can go back.
 - What you type on glass has clean letters, and the caret glides in the Notepad, too.
-- In the genie a window of glass is as bright as where it stands, and has no stripes: the task manager as well, also when Windows starts it with the rights of an administrator.
+- In the genie a window of glass stays one: what is behind it is blurred all the way, without stripes, and nothing blinks when it arrives. So does the task manager, also when Windows starts it with the rights of an administrator.
 - A window that the bar starts no longer has an empty place where the details of a file belong, and a question no longer stands there in black.
 - The live glass of the bar no longer stays a plain colour after signing in to Windows, when the bar was there before Explorer.
 - A short song no longer leaves wider gaps beside the pill when the islands are locked.

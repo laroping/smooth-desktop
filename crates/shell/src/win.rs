@@ -357,8 +357,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             STRIP => push(Ev::Shell(4, 0)),
             _ if m == shell && shell != 0 && w.0 == crate::goals::ASKED => return LRESULT(crate::goals::answer(l) as isize),
             _ if m == winrust_common::veil::message() && m != 0 => {
-                crate::goals::poised(l.0);
-                return LRESULT(1);
+                return LRESULT(crate::goals::poised(w.0, l.0).into());
             }
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
@@ -377,7 +376,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
 pub const CLASS: PCWSTR = w!("SmoothShell");
 const HOST: PCWSTR = PCWSTR(winrust_common::veil::BAR);
 
-const FROST: PCWSTR = w!("SmoothPanelFrost");
+pub const FROST: PCWSTR = w!("SmoothPanelFrost");
 /// `x, y, w, h`
 pub fn place_of(h: isize) -> Option<(i32, i32, i32, i32)> {
     let mut r = RECT::default();
@@ -596,7 +595,7 @@ impl Frost {
     }
 }
 /// `parts` in order, as `pane_parts` gives them.
-unsafe fn region_of(parts: &[RECT]) -> HRGN {
+pub unsafe fn region_of(parts: &[RECT]) -> HRGN {
     let head = RGNDATAHEADER { dwSize: size_of::<RGNDATAHEADER>() as u32, iType: RDH_RECTANGLES, nCount: parts.len() as u32, nRgnSize: size_of_val(parts) as u32,
         rcBound: RECT { left: 0, top: 0, right: parts.iter().map(|p| p.right).max().unwrap_or(0), bottom: parts.last().map_or(0, |p| p.bottom) } };
     let words = |p: *const u8, n: usize| unsafe { std::slice::from_raw_parts(p.cast::<u32>(), n / 4) }.to_vec();

@@ -6,6 +6,7 @@ mod choose;
 mod clips;
 mod drop;
 mod gentle;
+mod glaze;
 mod goals;
 mod guard;
 mod icons;

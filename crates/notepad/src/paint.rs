@@ -284,7 +284,14 @@ pub unsafe fn title(app: &mut App, dc: HDC) {
 const PILL: i32 = 20;
 /// How much of the text and its ground stays over the glass, of 255. They are one layer, and letters have to be strong.
 pub fn kept() -> u8 {
-    frost::over(206)
+    even(frost::over(206), sheet())
+}
+/// As much as `kept`, or nearly so, but such that `ground` comes out in whole numbers. The text is a layer, which Windows works out more
+/// finely than the pixels beside it can be painted: with half a number left they would be another shade than that, as a margin.
+fn even(kept: u8, ground: u32) -> u8 {
+    let off = |k: u8| [0, 8, 16].iter().map(|s| { let v = (ground >> s & 255) as f32 * f32::from(k) / 255.0; (v - v.round()).abs() }).fold(0.0, f32::max);
+    let far = |k: u8| f32::from(k.abs_diff(kept)) * 0.004;
+    (kept.saturating_sub(8)..=kept.saturating_add(8)).min_by(|a, b| (off(*a) + far(*a)).total_cmp(&(off(*b) + far(*b)))).unwrap_or(kept)
 }
 /// The colour of the text. As it lies on the glass it is a little weaker than elsewhere, and so it begins stronger.
 pub fn ink() -> u32 {
@@ -698,5 +705,19 @@ pub unsafe fn fonts(app: &mut App) {
         app.menus = MENUS.map(|m| wide(dc, app.ui_font, tr(m.1)) + 2 * app.px(10));
         SelectObject(dc, old);
         ReleaseDC(null_mut(), dc);
+    }
+}
+
+#[cfg(test)]
+mod shades {
+    #[test]
+    fn the_margins_have_the_shade_of_the_text_field() {
+        for c in [0x0014_1414u32, 0x0016_1616, 0x0018_1616, 0x0020_2020, 0x0025_2525] {
+            for k in [150u8, 206, 230] {
+                let e = super::even(k, c);
+                let v = (c & 255) as f32 * f32::from(e) / 255.0;
+                assert!(e.abs_diff(k) <= 8 && (v - v.round()).abs() < 0.12, "{c:x} {k}: {e} {v}");
+            }
+        }
     }
 }

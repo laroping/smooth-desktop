@@ -1,0 +1,111 @@
+//! The glass under a window that flies. The blur of Windows is not in the live picture of a window, which is only as see-through as
+//! it was painted. So a window of its own goes along below the picture, always of the shape that this has, and blurs what is there.
+use crate::win::region_of;
+use smooth_compose::genie::Shape;
+use smooth_platform::util::{hwnd, id, thread};
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::{Duration, Instant};
+use windows::core::*;
+use windows::Win32::Foundation::{COLORREF, RECT};
+use windows::Win32::Graphics::Dwm::*;
+use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, DeleteObject, SetWindowRgn, HRGN, RGN_OR};
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+#[derive(Clone, Copy)]
+struct Way {
+    from: f32,
+    to: f32,
+    time: Duration,
+    since: Option<Instant>,
+    over: bool,
+}
+pub struct Glaze {
+    way: Arc<Mutex<Way>>,
+    win: isize,
+}
+impl Glaze {
+    /// Right below `under`, a window at `at` (left, top, width, height), in which `shape` is counted. Nothing is seen until it goes.
+    pub fn new(under: isize, at: [i32; 4], shape: Shape) -> Option<Glaze> {
+        let way = Arc::new(Mutex::new(Way { from: 0.0, to: 0.0, time: Duration::ZERO, since: None, over: false }));
+        let (tell, told) = mpsc::channel();
+        let mine = way.clone();
+        thread("glaze", move || unsafe {
+            let [x, y, w, h] = at;
+            let style = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOPMOST;
+            let Ok(win) = CreateWindowExW(style, crate::win::FROST, w!(""), WS_POPUP, x, y, w, h, None, None, None, None) else { return };
+            let (plain, none) = (DWMNCRP_DISABLED, 0xFFFF_FFFEu32);
+            let _ = DwmSetWindowAttribute(win, DWMWA_NCRENDERING_POLICY, &plain as *const _ as _, 4);
+            let _ = DwmSetWindowAttribute(win, DWMWA_BORDER_COLOR, &none as *const _ as _, 4);
+            let _ = SetLayeredWindowAttributes(win, COLORREF(0), 0, LWA_ALPHA);
+            SetWindowRgn(win, Some(region(&shape, 0.0)), false);
+            winrust_common::frost::blur(win.0, 3);
+            let _ = SetWindowPos(win, Some(hwnd(under)), x, y, w, h, SWP_SHOWWINDOW | SWP_NOACTIVATE);
+            let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+            let _ = tell.send(id(win));
+            let (mut last, mut seen) = (-1.0f32, 0u8);
+            loop {
+                let mut m = MSG::default();
+                while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&m);
+                }
+                let now = *mine.lock().unwrap_or_else(|e| e.into_inner());
+                if now.over {
+                    break;
+                }
+                if let Some(since) = now.since {
+                    // What is set now is seen with the next image of the screen, as is the picture of then.
+                    let t = ((since.elapsed() + image()).as_secs_f32() / now.time.as_secs_f32().max(0.001)).min(1.0);
+                    let k = now.from + (now.to - now.from) * t;
+                    if k != last {
+                        last = k;
+                        SetWindowRgn(win, Some(region(&shape, k)), true);
+                        let a = (((1.0 - k) / 0.25).clamp(0.0, 1.0) * 255.0).round() as u8;
+                        if a != seen {
+                            seen = a;
+                            let _ = SetLayeredWindowAttributes(win, COLORREF(0), a, LWA_ALPHA);
+                        }
+                    }
+                }
+                if DwmFlush().is_err() {
+                    std::thread::sleep(Duration::from_millis(8));
+                }
+            }
+            let _ = DestroyWindow(win);
+        });
+        told.recv_timeout(Duration::from_millis(100)).ok().map(|win| Glaze { way, win })
+    }
+    /// As `Genie::go`, which has just been called.
+    pub fn go(&self, from: f32, to: f32, time: Duration) {
+        let mut w = self.way.lock().unwrap_or_else(|e| e.into_inner());
+        (w.from, w.to, w.time, w.since) = (from, to, time, Some(Instant::now()));
+    }
+}
+impl Drop for Glaze {
+    fn drop(&mut self) {
+        // At once; its thread does the rest.
+        let _ = unsafe { SetLayeredWindowAttributes(hwnd(self.win), COLORREF(0), 0, LWA_ALPHA) };
+        self.way.lock().unwrap_or_else(|e| e.into_inner()).over = true;
+    }
+}
+/// How long one image of the screen is there.
+fn image() -> Duration {
+    let mut t = DWM_TIMING_INFO { cbSize: size_of::<DWM_TIMING_INFO>() as u32, ..Default::default() };
+    let rate = unsafe { DwmGetCompositionTimingInfo(Default::default(), &mut t) }.ok().map(|_| t.rateRefresh).filter(|r| r.uiNumerator > 0 && r.uiDenominator > 0);
+    Duration::from_secs_f32(rate.map_or(1.0 / 60.0, |r| (r.uiDenominator as f32 / r.uiNumerator as f32).clamp(0.002, 0.05)))
+}
+fn region(shape: &Shape, k: f32) -> HRGN {
+    let parts: Vec<RECT> = shape.parts(k).into_iter().map(|[l, t, r, b]| RECT { left: l, top: t, right: r, bottom: b }).collect();
+    unsafe {
+        if !shape.upright() {
+            return region_of(&parts);
+        }
+        let all = CreateRectRgn(0, 0, 0, 0);
+        for p in parts {
+            let one = CreateRectRgn(p.left, p.top, p.right, p.bottom);
+            CombineRgn(Some(all), Some(all), Some(one), RGN_OR);
+            let _ = DeleteObject(one.into());
+        }
+        all
+    }
+}
+use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};

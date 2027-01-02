@@ -52,7 +52,7 @@ fn alpha(h: HWND, v: u8) -> bool {
     unsafe {
         SetLayeredWindowAttributes(h, COLORREF(0), v, LWA_ALPHA).is_ok()
             // One of ours that runs as administrator: it does that itself.
-            || does(h) && PostMessageW(Some(h), veil::message(), WPARAM(veil::HIDE | usize::from(v)), LPARAM(0)).is_ok()
+            || does(h) && tell(h, veil::HIDE | usize::from(v), 60)
     }
 }
 /// A window of ours, which hides itself when it is told to.
@@ -60,9 +60,9 @@ fn does(h: HWND) -> bool {
     !unsafe { GetPropW(h, PCWSTR(veil::DOES)) }.is_invalid()
 }
 /// Tells it, and waits until it is done.
-fn tell(h: HWND, what: usize) -> bool {
+fn tell(h: HWND, what: usize, within: u32) -> bool {
     let mut done = 0;
-    unsafe { SendMessageTimeoutW(h, veil::message(), WPARAM(what), LPARAM(0), SMTO_ABORTIFHUNG, 1000, Some(&mut done)) }.0 != 0 && done != 0
+    unsafe { SendMessageTimeoutW(h, veil::message(), WPARAM(what), LPARAM(0), SMTO_ABORTIFHUNG, within, Some(&mut done)) }.0 != 0 && done != 0
 }
 fn layer(h: HWND, on: bool) -> bool {
     unsafe {
@@ -94,7 +94,7 @@ fn old(h: HWND) -> Option<(u8, bool)> {
 fn put_back(h: HWND) {
     if let Some((a, layered)) = marked(h) {
         alpha(h, a);
-        if !layered && does(h) && tell(h, 0) {
+        if does(h) && tell(h, 0, 1000) {
             return;
         }
         if !layered {
@@ -109,13 +109,13 @@ impl Unseen {
     pub fn ask(window: isize) -> Option<Unseen> {
         let h = hwnd(window);
         // Still on its way back from the last time.
-        let was = marked(h).or_else(|| old(h))?;
+        let was = marked(h).or_else(|| if does(h) { Some((255, false)) } else { old(h) })?;
         let me = Arc::new(Inner { window, now: Mutex::new(Now::Asked), told: Condvar::new() });
         let mine = me.clone();
         thread("unseen", move || {
             let h = hwnd(mine.window);
-            let ok = if does(h) && !was.1 {
-                tell(h, veil::HIDE | usize::from(was.0))
+            let ok = if does(h) {
+                tell(h, veil::HIDE | usize::from(was.0), 1000)
             } else {
                 unsafe { SetPropW(h, MARK, Some(HANDLE(mark(was.0, was.1) as usize as _))) }.is_ok() && layer(h, true)
             };

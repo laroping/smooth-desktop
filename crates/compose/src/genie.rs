@@ -33,6 +33,46 @@ pub struct Genie {
     frame: Rect,
     goal: (f32, f32),
     upright: bool,
+    /// How thick a strip is when it arrives.
+    thin: f32,
+    corner: f32,
+}
+/// Where the strips of a window are on their way, for whatever goes along with them.
+pub struct Shape {
+    frame: Rect,
+    goal: (f32, f32),
+    upright: bool,
+    thin: f32,
+    corner: f32,
+    strips: Vec<(f32, f32, f32)>,
+}
+impl Shape {
+    pub fn upright(&self) -> bool { self.upright }
+    /// The pixels they cover at a part of the way: left, top, right, bottom of each, in their order.
+    pub fn parts(&self, k: f32) -> Vec<[i32; 4]> {
+        let turn = |a: f32, b: f32| if self.upright { (b, a) } else { (a, b) };
+        let ((x, y), (w, long), (gx, gy)) = (turn(self.frame.x, self.frame.y), turn(self.frame.w, self.frame.h), turn(self.goal.0, self.goal.1));
+        let mix = |a: f32, b: f32, k: f32| a + (b - a) * k;
+        // A pixel belongs to what covers its middle.
+        let px = |v: f32| (v - 0.5).ceil() as i32;
+        let r = self.corner;
+        let mut out = vec![];
+        for &(at, len, first) in &self.strips {
+            let p = pull(k, first);
+            let (left, wide) = (mix(x, gx - END.0 / 2.0, p), mix(w, END.0, p));
+            let (top, thick) = (mix(y + at, gy, way(k)), mix(len, self.thin, way(k)) / len);
+            let round = r > 0.0 && (at < r || at + len > long - r);
+            let n = if round { len as usize } else { 1 };
+            for i in 0..n {
+                let (from, to) = (len * i as f32 / n as f32, len * (i + 1) as f32 / n as f32);
+                let deep = (at + from + 0.5).min(long - at - from - 0.5);
+                let cut = if round && deep < r { (r - (r * r - (r - deep) * (r - deep)).max(0.0).sqrt()) * wide / w } else { 0.0 };
+                let (a, b, c, d) = (px(left + cut), px(top + from * thick), px(left + wide - cut), px(top + to * thick));
+                if c > a && d > b { out.push(if self.upright { [b, a, d, c] } else { [a, b, c, d] }); }
+            }
+        }
+        out
+    }
 }
 
 /// A part of what Windows keeps of a window, as something that can be laid anywhere in `win`.
@@ -151,13 +191,14 @@ impl Genie {
     }
     /// The picture of `source` lies on `frame`, and is to go to `goal`; both in pixels of `win`. To an `upright` bar it goes in
     /// columns. One that `comes` is to come from there, and cannot be seen until then. `corner`: how round the window is. Its picture
-    /// is not, and has something dark there.
-    pub fn new(win: isize, source: isize, comes: bool, frame: Rect, corner: f32, goal: (f32, f32), upright: bool) -> Result<Genie> {
+    /// is not, and has something dark there. `sheer`: the window is on glass. Its strips are see-through, and where two lay on each other
+    /// there would be a line; so they only meet. It is not seen before it goes, for it would lie on the window itself.
+    pub fn new(win: isize, source: isize, (comes, sheer): (bool, bool), frame: Rect, corner: f32, goal: (f32, f32), upright: bool) -> Result<Genie> {
         let (w, h) = Self::size(win, source).ok_or(Error::empty())?;
         let tree = Tree::new(HWND(win as _))?;
         let all = unsafe { tree.dev.CreateVisual()? };
-        let mut me = Genie { tree, all, strips: vec![], frame, goal, upright };
-        if comes {
+        let mut me = Genie { tree, all, strips: vec![], frame, goal, upright, thin: if sheer { 0.0 } else { END.1 }, corner };
+        if comes || sheer {
             unsafe { me.all.cast::<IDCompositionVisual3>()?.SetOpacity2(0.0)? };
         }
         unsafe { me.tree.host.AddVisual(&me.all, false, None)? };
@@ -165,15 +206,26 @@ impl Genie {
         let (long, whole, ahead) = if upright { (frame.w, w, goal.0 >= frame.cx()) } else { (frame.h, h, goal.1 >= frame.cy()) };
         for (at, len, first) in cut(long, ahead).filter(|s| s.1 > 0.0) {
             let part = |v: f32| (v / long * whole as f32).round() as i32;
-            let deep = (len + TAIL).min(long - at);
-            let (from, to) = (part(at), part(at + deep).max(part(at) + 1));
+            // One that only meets the next reaches over both of its ends, and is cut there: made no longer than it is, its last pixels
+            // would be mixed with nothing.
+            let (more, deep) = if sheer { (2.0f32.min(at), (len + 2.0).min(long - at)) } else { (0.0, (len + TAIL).min(long - at)) };
+            let (from, to) = (part(at - more), part(at + deep).max(part(at) + 1));
             let (to, from) = if upright {
-                (RECT { left: 0, top: 0, right: deep as i32, bottom: frame.h as i32 }, RECT { left: from, top: 0, right: to, bottom: h })
+                (RECT { left: 0, top: 0, right: (more + deep) as i32, bottom: frame.h as i32 }, RECT { left: from, top: 0, right: to, bottom: h })
             } else {
-                (RECT { left: 0, top: 0, right: frame.w as i32, bottom: deep as i32 }, RECT { left: 0, top: from, right: w, bottom: to })
+                (RECT { left: 0, top: 0, right: frame.w as i32, bottom: (more + deep) as i32 }, RECT { left: 0, top: from, right: w, bottom: to })
             };
             let from = RECT { left: from.left + bx, top: from.top + by, right: from.right + bx, bottom: from.bottom + by };
-            let (picture, id) = picture(&me.tree, win, source, to, from)?;
+            let (mut picture, id) = picture(&me.tree, win, source, to, from)?;
+            if more > 0.0 {
+                // A picture itself cannot begin before its place.
+                unsafe {
+                    let back = me.tree.dev.CreateVisual()?;
+                    back.AddVisual(&picture, false, None)?;
+                    if upright { back.SetOffsetX2(-more)? } else { back.SetOffsetY2(-more)? }
+                    picture = back;
+                }
+            }
             unsafe {
                 let visual = me.tree.dev.CreateVisual()?;
                 let size = me.tree.dev.CreateScaleTransform()?;
@@ -183,6 +235,10 @@ impl Genie {
                 s.visual.SetBorderMode(DCOMPOSITION_BORDER_MODE_HARD)?;
                 s.visual.SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR)?;
                 s.visual.SetTransform(&s.size)?;
+                if sheer {
+                    let whole = if upright { rect(0.0, -1.0, len, frame.h + 2.0) } else { rect(-1.0, 0.0, frame.w + 2.0, len) };
+                    s.visual.SetClip(&rounded(&me.tree.dev, whole, 0.0)?)?;
+                }
                 if corner > 0.0 && (at < corner || at + deep > long - corner) {
                     let page = me.tree.dev.CreateVisual()?;
                     let (x, y) = if upright { (-at, 0.0) } else { (0.0, -at) };
@@ -209,7 +265,8 @@ impl Genie {
     }
     /// Off it goes, from a part of its way to another: 0 is the place of the window, 1 the bar. It can turn round at any time.
     /// Comes back when it has set out, which takes longer when the computer has a lot to do: whoever counts the time begins then.
-    pub fn go(&self, from: f32, to: f32, time: Duration) -> Result<()> {
+    /// Not if nobody is to `wait`.
+    pub fn go(&self, from: f32, to: f32, time: Duration, wait: bool) -> Result<()> {
         let curve = |t: &Tree, time, f: &dyn Fn(f32) -> f32| curve(t, time, |k| f(from + (to - from) * k));
         let turn = |a: f32, b: f32| if self.upright { (b, a) } else { (a, b) };
         let (f, t) = (self.frame, &self.tree);
@@ -221,7 +278,7 @@ impl Genie {
                 let along = curve(t, time, &|k| mix(x, gx - END.0 / 2.0, pull(k, s.first)))?;
                 let towards = curve(t, time, &|k| mix(y + s.at, gy, way(k)))?;
                 let long = curve(t, time, &|k| mix(1.0, END.0 / w, pull(k, s.first)))?;
-                let thick = curve(t, time, &|k| mix(1.0, END.1 / s.len, way(k)))?;
+                let thick = curve(t, time, &|k| mix(1.0, self.thin / s.len, way(k)))?;
                 let ((ox, oy), (sx, sy)) = if self.upright { ((&towards, &along), (&thick, &long)) } else { ((&along, &towards), (&long, &thick)) };
                 s.visual.SetOffsetX(ox)?;
                 s.visual.SetOffsetY(oy)?;
@@ -231,8 +288,12 @@ impl Genie {
             // It melts into the bar, and does not stay there as a line.
             self.all.cast::<IDCompositionVisual3>()?.SetOpacity(&curve(t, time, &|k| ((1.0 - k) / 0.25).clamp(0.0, 1.0))?)?;
             t.dev.Commit()?;
-            t.dev.WaitForCommitCompletion()
+            if wait { t.dev.WaitForCommitCompletion()? }
+            Ok(())
         }
+    }
+    pub fn shape(&self) -> Shape {
+        Shape { frame: self.frame, goal: self.goal, upright: self.upright, thin: self.thin, corner: self.corner, strips: self.strips.iter().map(|s| (s.at, s.len, s.first)).collect() }
     }
 }
 impl Drop for Genie {
@@ -267,6 +328,20 @@ mod tests {
             assert_eq!(all.last().map(|l| l.0 + l.1), Some(long));
         }
         assert_eq!(cut(500.0, false).next().unwrap().2, 1.0, "the one next to the bar goes first");
+    }
+    #[test]
+    fn what_goes_along_covers_the_window_and_has_no_gaps() {
+        for upright in [false, true] {
+            let s = Shape { frame: rect(100.0, 50.0, 800.0, 600.0), goal: if upright { (10.0, 300.0) } else { (500.0, 1000.0) }, upright, thin: 0.0, corner: 8.0, strips: cut(if upright { 800.0 } else { 600.0 }, !upright).collect() };
+            let all = s.parts(0.0);
+            let area: i32 = all.iter().map(|p| (p[2] - p[0]) * (p[3] - p[1])).sum();
+            assert!((800 * 600 - 70..800 * 600 - 40).contains(&area), "all but the corners: {area}");
+            for k in [0.0, 0.2, 0.5, 0.7, 0.9] {
+                let (a, b) = if upright { (0, 2) } else { (1, 3) };
+                assert!(s.parts(k).windows(2).all(|w| w[0][b] == w[1][a]), "{upright} {k}");
+            }
+            assert!(s.parts(1.0).is_empty());
+        }
     }
     #[test]
     fn they_lie_on_the_window_first_stay_together_and_end_at_the_goal() {

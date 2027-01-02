@@ -1,13 +1,14 @@
 //! Where windows go when they are minimised. Windows asks the shell for that place right before its animation begins, and lets
 //! the window fly there, and out of there again. Without an answer they all go down, wherever the bar is.
 //! With the genie effect it is a picture of the window that goes there instead.
+use crate::glaze::Glaze;
 use crate::unseen::Unseen;
 use crate::win;
 use smooth_compose::genie::Genie;
 use smooth_core::rect;
 use smooth_platform::util::{hwnd, id};
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -64,6 +65,10 @@ struct Flight {
     window: isize,
     show: isize,
     genie: Genie,
+    /// The blur that goes along with a window on glass.
+    glaze: Option<Glaze>,
+    /// That window is on glass: see `sheer`.
+    sheer: bool,
     /// What it is made of, when the window itself is closed.
     _picture: Option<Picture>,
     /// What hides a window that is there already.
@@ -100,7 +105,11 @@ impl Flight {
         let to = if comes { 0.0 } else { 1.0 };
         self.time = WAY.mul_f32((to - self.from).abs().max(0.05));
         boost(true);
-        let ok = self.genie.go(self.from, to, self.time).is_ok();
+        // One on glass hides itself as soon as we are done here.
+        let ok = self.genie.go(self.from, to, self.time, comes || !self.sheer).is_ok();
+        if let Some(g) = &self.glaze {
+            g.go(self.from, to, self.time);
+        }
         self.left = Some(Instant::now());
         self.cover = None;
         ok
@@ -121,16 +130,20 @@ impl Flight {
             return;
         }
         self.frame = now;
-        let Ok((show, genie)) = stage(self.window, self.window, true, now, self.goal) else { return };
+        let Ok((show, genie, glaze)) = stage(self.window, self.window, true, now, self.goal) else { return };
         let _first = Hurry::new();
         let from = self.at();
         let time = WAY.mul_f32(from.max(0.05));
-        if genie.go(from, 0.0, time).is_err() {
+        if genie.go(from, 0.0, time, true).is_err() {
             drop(genie);
             win::destroy(show);
             return;
         }
         (self.from, self.time, self.left) = (from, time, Some(Instant::now()));
+        if let Some(g) = &glaze {
+            g.go(from, 0.0, time);
+        }
+        drop(std::mem::replace(&mut self.glaze, glaze));
         drop(std::mem::replace(&mut self.genie, genie));
         win::destroy(std::mem::replace(&mut self.show, show));
     }
@@ -154,6 +167,7 @@ impl Drop for Flight {
     fn drop(&mut self) {
         // What hides the window goes first, or for a moment there would be nothing where it is.
         self.hides = None;
+        self.glaze = None;
         win::destroy(self.show);
     }
 }
@@ -239,7 +253,8 @@ pub fn front(h: isize) {
         if s.as_ref().is_some_and(|s| s.shown.is_some()) {
             return;
         }
-        if !known || unsafe { IsIconic(hwnd(h)) }.as_bool() {
+        // One on glass tells us before it goes.
+        if !known || sheer(h).is_some() || unsafe { IsIconic(hwnd(h)) }.as_bool() {
             *s = None;
             return;
         }
@@ -375,26 +390,37 @@ pub fn leave(h: isize, closing: bool) {
 }
 /// We are about to minimise this window ourselves.
 pub fn send(h: isize) {
-    // One of ours with glass says itself when it is ready for that.
-    if !SAYS.with_borrow(|s| s.contains(&h)) {
+    // One of ours on glass says itself when it goes.
+    if sheer(h).is_none() {
         go(h, false, true);
     }
 }
-thread_local! {
-    /// Windows that have said so before.
-    static SAYS: RefCell<HashSet<isize>> = RefCell::default();
+/// A window of ours that is see-through, without the blur being a part of it: does it have one? It hides itself while it flies, and its
+/// glass is the same before, meanwhile and after that.
+fn sheer(h: isize) -> Option<bool> {
+    let w = hwnd(h);
+    let glass = unsafe { GetPropW(w, PCWSTR(winrust_common::frost::MARK.as_ptr())) }.0 as usize;
+    (matches!(glass, 1 | 2) && mine(h)).then_some(glass == 2)
 }
-/// A window of ours is about to be minimised, and looks as it is to look on its way.
-pub fn poised(h: isize) {
-    if GOALS.with_borrow(|g| g.genie && g.windows.contains_key(&h)) {
-        SAYS.with_borrow_mut(|s| {
-            s.retain(|h| unsafe { IsWindow(Some(hwnd(*h))) }.as_bool());
-            s.insert(h);
-        });
-        // With a picture from before it would have the wrong glass.
-        FLIGHTS.with_borrow_mut(|f| f.retain(|f| f.window != h || f.comes || f.left.is_some()));
-        go(h, false, true);
+/// Not one that belongs to another bar.
+fn mine(h: isize) -> bool {
+    let of = unsafe { GetPropW(hwnd(h), PCWSTR(winrust_common::veil::DOES)) }.0 as usize;
+    of == own()
+}
+fn does(h: isize) -> bool {
+    !unsafe { GetPropW(hwnd(h), PCWSTR(winrust_common::veil::DOES)) }.is_invalid()
+}
+fn own() -> usize {
+    static OWN: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *OWN.get_or_init(|| winrust_common::veil::mark_of(&smooth_platform::util::data_dir().join("apps")))
+}
+/// A window of ours on glass is about to be minimised. `true`: its picture is on its way, and the window has to be gone now.
+pub fn poised(of: usize, h: isize) -> bool {
+    if of != own() || !GOALS.with_borrow(|g| g.genie && g.windows.contains_key(&h)) {
+        return false;
     }
+    go(h, false, true);
+    FLIGHTS.with_borrow_mut(|f| f.iter_mut().find(|f| f.window == h && !f.comes).is_some_and(|f| f.left.is_some() || f.go(false)))
 }
 fn go(h: isize, closing: bool, ours: bool) {
     let cover = STILL.with_borrow_mut(|s| s.take_if(|s| s.shown.is_some())).filter(|s| s.window == h);
@@ -419,9 +445,12 @@ fn go(h: isize, closing: bool, ours: bool) {
     }
     let Ok(mut f) = lay(h, if closing { How::Closing } else { How::Going }, place, upright, bar) else { return };
     f.cover = cover;
+    let waits = !f.sheer;
     FLIGHTS.with_borrow_mut(|all| all.push(f));
     unsafe {
-        let _ = DwmFlush();
+        if waits {
+            let _ = DwmFlush();
+        }
         SetTimer(None, 0, USER_TIMER_MINIMUM, Some(step));
     }
     advance();
@@ -432,6 +461,10 @@ fn go(h: isize, closing: bool, ours: bool) {
 pub fn arrive(h: isize, from: Option<(RECT, isize)>) {
     // One that is always on top lies on whatever could hide it.
     if unsafe { GetWindowLongW(hwnd(h), GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0 {
+        return;
+    }
+    // That of another bar, which is being tried out.
+    if does(h) && !mine(h) {
         return;
     }
     let Some((upright, (place, bar))) = GOALS.with_borrow(|g| Some((g.upright, from.or_else(|| g.windows.get(&h).copied())?)).filter(|_| g.genie)) else { return };
@@ -484,6 +517,14 @@ pub fn advance() {
                     f.follow();
                 }
                 let over = f.left.unwrap_or(t).elapsed().saturating_sub(f.time);
+                if f.sheer && f.comes {
+                    // The window looks as its picture does: one for the other, in one image of the screen.
+                    let there = over > Duration::from_millis(12);
+                    if there {
+                        let _ = unsafe { DwmFlush() };
+                    }
+                    return !there;
+                }
                 if let Some(p) = f.hides.as_ref().filter(|_| f.comes) {
                     p.fade(1.0 - over.as_secs_f32() / SHADE.as_secs_f32());
                     return over < SHADE + Duration::from_millis(30);
@@ -556,12 +597,12 @@ fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Fli
         }
     };
     let from = picture.as_ref().map_or(h, |p| p.0);
-    let (show, genie) = stage(h, from, how == How::Coming, f, (place, bar, upright))?;
+    let (show, genie, glaze) = stage(h, from, how == How::Coming, f, (place, bar, upright))?;
     if let Some(p) = &hides {
         let _ = p.place(show);
     }
     let quiet = QUIET.take().filter(|q| q.0 == h).map_or_else(|| NoTransitions::new(h as _), |q| q.1);
-    Ok(Flight { window: h, show, genie, _picture: picture, hides, cover: None, _quiet: quiet, comes: how == How::Coming, since: Instant::now(), left: None, from: 0.0, time: WAY, turned: false, frame: f, goal: (place, bar, upright), follows: how == How::Coming && size.is_none() })
+    Ok(Flight { window: h, show, genie, glaze, sheer: picture.is_none() && sheer(h).is_some(), _picture: picture, hides, cover: None, _quiet: quiet, comes: how == How::Coming, since: Instant::now(), left: None, from: 0.0, time: WAY, turned: false, frame: f, goal: (place, bar, upright), follows: how == How::Coming && size.is_none() })
 }
 /// How round Windows makes the corners of a window.
 fn corner(h: isize) -> f32 {
@@ -577,23 +618,25 @@ fn corner(h: isize) -> f32 {
     }
 }
 /// The picture of the window `h` at its place `f`, ready to set out. `source`: what it is made of.
-fn stage(h: isize, source: isize, comes: bool, f: RECT, (place, bar, upright): (RECT, isize, bool)) -> Result<(isize, Genie)> {
+fn stage(h: isize, source: isize, comes: bool, f: RECT, (place, bar, upright): (RECT, isize, bool)) -> Result<(isize, Genie, Option<Glaze>)> {
     let goal = ((place.left + place.right) / 2, (place.top + place.bottom) / 2);
     let (x, y) = (f.left.min(goal.0 - 8), f.top.min(goal.1 - 8));
     let (w, t) = (f.right.max(goal.0 + 8) - x, f.bottom.max(goal.1 + 8) - y);
     let at = |a: i32, b: i32| ((a - x) as f32, (b - y) as f32);
     let ((fx, fy), goal) = (at(f.left, f.top), at(goal.0, goal.1));
+    let glass = (source == h).then(|| sheer(h)).flatten();
     unsafe {
         let show = id(CreateWindowExW(SHOW, w!("STATIC"), w!(""), WS_POPUP, x, y, w, t, None, None, None, None)?);
         let made = (|| {
             SetLayeredWindowAttributes(hwnd(show), Default::default(), 255, LWA_ALPHA)?;
-            let genie = Genie::new(show, source, comes, rect(fx, fy, (f.right - f.left) as f32, (f.bottom - f.top) as f32), corner(h), goal, upright)?;
+            let genie = Genie::new(show, source, (comes, glass.is_some()), rect(fx, fy, (f.right - f.left) as f32, (f.bottom - f.top) as f32), corner(h), goal, upright)?;
             // Under the bar, into which it goes, and under its blur.
             SetWindowPos(hwnd(show), Some(hwnd(win::lowest(bar))), x, y, w, t, SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
             Ok(genie)
         })();
         let genie = made.inspect_err(|_: &Error| win::destroy(show))?;
-        Ok((show, genie))
+        let glaze = if glass == Some(true) { Glaze::new(show, [x, y, w, t], genie.shape()) } else { None };
+        Ok((show, genie, glaze))
     }
 }
 

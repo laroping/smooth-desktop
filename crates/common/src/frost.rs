@@ -25,90 +25,18 @@ fn by(kept: u8, tint: f32) -> u8 {
     (255.0 - (255.0 - f32::from(kept)) * more).round() as u8
 }
 /// How much of their background colours the bars of the file manager keep over the blur, of 255.
-pub fn bars() -> u32 { lifted(tinted(KEPT)).into() }
+pub fn bars() -> u32 { tinted(KEPT).into() }
 /// The same of a list of files.
 pub fn list() -> u8 { over(LIST) }
 /// The same for anything else that is read: as much as the tint and the cover of the settings make of `kept`.
-pub fn over(kept: u8) -> u8 { lifted(covered(tinted(kept), crate::home::look().map_or(0.5, |l| l.cover))) }
-/// How far a window of this program is from its usual glass: 1 in a flight, and back to 0 after it. There Windows gives it a glass of its
-/// own, which makes what is dark brighter and what is bright darker. So another part of it is let through for that time, and the window
-/// is as bright on its way as where it stands.
-static FLIGHT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-fn flight() -> f32 { f32::from_bits(FLIGHT.load(std::sync::atomic::Ordering::Relaxed)) }
-fn lifted(kept: u8) -> u8 { lift(kept, 1.0 + (f32::from_bits(PART.load(std::sync::atomic::Ordering::Relaxed)) - 1.0) * flight()) }
-/// In a flight so much is let through of what usually is.
-static PART: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3F80_0000);
-/// How bright the glass of Windows is over something as bright as that, 0 to 255. Measured, in the dark.
-fn hazy(behind: f32) -> f32 { 50.0 + 0.39 * behind }
-/// The same brightness needs such a part of what was let through, over a ground as bright as `ground`.
-fn part(ground: f32, behind: f32) -> f32 { ((behind - ground) / (hazy(behind) - ground).max(8.0)).clamp(0.1, 1.7) }
-const BEHIND: windows_sys::core::PCWSTR = windows_sys::core::w!("SmoothBehind");
-/// Looks how bright it is behind `h`, by a line across its title bar, where hardly anything but its ground is. Right at the edge of a
-/// window the blur is darker. `stands`: it can be seen with its usual glass.
-/// Otherwise it is not there yet, and what is at its place is what will be behind it.
-unsafe fn look_behind(h: HWND, stands: bool) {
-    unsafe {
-        let mut r: RECT = std::mem::zeroed();
-        GetWindowRect(h, &mut r);
-        let (w, tall) = ((r.right - r.left) * 45 / 100, 2);
-        if w < 20 || IsIconic(h) != 0 { return; }
-        let mut info: BITMAPINFO = std::mem::zeroed();
-        info.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -tall, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
-        let (screen, mut bits) = (GetDC(null_mut()), null_mut());
-        let (dc, bmp) = (CreateCompatibleDC(screen), CreateDIBSection(screen, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0));
-        if !bmp.is_null() {
-            let old = SelectObject(dc, bmp as HGDIOBJ);
-            if BitBlt(dc, 0, 0, w, tall, screen, r.left + (r.right - r.left) * 3 / 10, r.top + 11, SRCCOPY) != 0 {
-                GdiFlush();
-                let px = std::slice::from_raw_parts(bits as *const u32, (w * tall) as usize);
-                let seen = px.iter().map(|p| bright(*p)).sum::<f32>() / px.len() as f32;
-                let (ground, kept) = (bright(crate::caption::ground(h).unwrap_or_else(|| crate::style::pal().bg)), kept(h) as f32 / 255.0);
-                let behind = if stands { (seen - kept * ground) / (1.0 - kept).max(0.05) } else { seen }.clamp(0.0, 255.0);
-                SetPropW(h, BEHIND, (behind as usize + 1) as _);
-            }
-            SelectObject(dc, old);
-            DeleteObject(bmp as HGDIOBJ);
-        }
-        DeleteDC(dc);
-        ReleaseDC(null_mut(), screen);
-    }
-}
-fn bright(c: u32) -> f32 { 0.3 * (c & 255) as f32 + 0.59 * (c >> 8 & 255) as f32 + 0.11 * (c >> 16 & 255) as f32 }
-/// `h` is on its way from now on.
-unsafe fn sets_out(h: HWND) {
-    unsafe {
-        let behind = GetPropW(h, BEHIND) as usize;
-        let to = if behind == 0 || crate::style::style().light() { 1.0 } else { part(bright(crate::caption::ground(h).unwrap_or_else(|| crate::style::pal().bg)), (behind - 1) as f32) };
-        PART.store(to.to_bits(), std::sync::atomic::Ordering::Relaxed);
-        set_flight(h, 1.0);
-    }
-}
-fn lift(kept: u8, part: f32) -> u8 { (255.0 - (255.0 - f32::from(kept)) * part).clamp(0.0, 255.0).round() as u8 }
-/// All of `h` with that much of it. Lists are layers, and have it in their alpha.
-unsafe fn set_flight(h: HWND, by: f32) {
-    unsafe extern "system" fn layer(c: HWND, l: LPARAM) -> i32 {
-        unsafe {
-            let (was, now) = ((l & 255) as u8, (l >> 8 & 255) as u8);
-            let mut is = (0, 0, 0);
-            if GetWindowLongW(c, GWL_EXSTYLE) as u32 & WS_EX_LAYERED != 0 && GetLayeredWindowAttributes(c, &mut is.0, &mut is.1, &mut is.2) != 0 && is.2 == LWA_ALPHA && is.1 == was {
-                SetLayeredWindowAttributes(c, 0, now, LWA_ALPHA);
-            }
-        }
-        1
-    }
-    unsafe {
-        let was = list();
-        FLIGHT.store(by.to_bits(), std::sync::atomic::Ordering::Relaxed);
-        if list() != was { EnumChildWindows(h, Some(layer), isize::from(was) | isize::from(list()) << 8); }
-        RedrawWindow(h, null(), null_mut(), RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_FRAME | RDW_NOERASE);
-    }
-}
+pub fn over(kept: u8) -> u8 { covered(tinted(kept), crate::home::look().map_or(0.5, |l| l.cover)) }
 /// More or less of that, as somebody wants it: all of it at 1, and hardly any at 0.
 pub fn covered(kept: u8, cover: f32) -> u8 {
     let (k, c) = (f32::from(kept), cover.clamp(0.0, 1.0));
     (if c >= 0.5 { k + (255.0 - k) * (c - 0.5) * 2.0 } else { k * (0.25 + 1.5 * c) }).round() as u8
 }
-const MARK: [u16; 12] = [b'S' as u16, b'm' as u16, b'o' as u16, b'o' as u16, b't' as u16, b'h' as u16, b'F' as u16, b'r' as u16, b'o' as u16, b's' as u16, b't' as u16, 0];
+/// On a window with glass, one more than what that does to what is behind it, as `home::Look` has it. The bar reads it, too.
+pub const MARK: [u16; 12] = [b'S' as u16, b'm' as u16, b'o' as u16, b'o' as u16, b't' as u16, b'h' as u16, b'F' as u16, b'r' as u16, b'o' as u16, b's' as u16, b't' as u16, 0];
 
 /// Glass belongs to a window of its own. What lies in it, also of another process, shows that one's.
 fn root(h: HWND) -> HWND { unsafe { GetAncestor(h, GA_ROOT) } }
@@ -126,12 +54,7 @@ pub fn frame(h: HWND) {
     if wanted == was || root(h) != h { return; }
     unsafe {
         let glass = tell(h, wanted);
-        if glass { SetPropW(h, MARK.as_ptr(), 1 as _); } else { RemovePropW(h, MARK.as_ptr()); }
-        // The bar has hidden it as soon as it was made: its first flight begins before it is seen.
-        if glass && IsWindowVisible(h) == 0 && flies(h) && crate::home::look().is_some_and(|l| l.flies && l.blur < 2) {
-            look_behind(h, false);
-            sets_out(h);
-        }
+        if glass { SetPropW(h, MARK.as_ptr(), (1 + usize::from(crate::home::look().map_or(1, |l| l.blur))) as _); } else { RemovePropW(h, MARK.as_ptr()); }
         if glass != was {
             let none = if glass { -2i32 } else { -1 }; // no line around it, or that of Windows
             DwmSetWindowAttribute(h, 34, (&raw const none).cast(), 4);
@@ -166,13 +89,13 @@ pub fn blur(h: HWND, state: u32) -> bool {
 unsafe fn tell(h: HWND, wanted: bool) -> bool {
     unsafe {
         // The newer kind is only for the one with its grain. Where Windows does not know that, alpha does not work as it has to.
-        let how = if flies(h) { 2 } else { crate::home::look().map_or(1, |l| l.blur) };
+        let how = crate::home::look().map_or(1, |l| l.blur);
         let kind = if wanted && how >= 2 { 3i32 } else { 1 };
         // In this order: to end the plain blur would take the other one with it.
         let plain = blur(h, if !wanted || how >= 2 { 0 } else if how == 1 { 3 } else { 2 });
         let done = DwmSetWindowAttribute(h, 38, &kind as *const _ as _, 4) >= 0 && plain;
-        if flies(h) { RemovePropW(h, PLAIN.as_ptr()); } else { SetPropW(h, PLAIN.as_ptr(), 1 as _); }
         if wanted {
+            SetPropW(h, MARK.as_ptr(), (1 + usize::from(how)) as _);
             SetWindowSubclass(h, Some(flying), 0x5347, 0);
             thread_local!(static HEARS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
             if !HEARS.replace(true) { SetWindowsHookExW(WH_CBT, Some(minimises), null_mut(), windows_sys::Win32::System::Threading::GetCurrentThreadId()); }
@@ -184,92 +107,34 @@ unsafe fn tell(h: HWND, wanted: bool) -> bool {
         glass
     }
 }
-/// While a window flies it is made a layer from outside, and what is seen of it is its picture. Only the glass of Windows is in that.
-/// So it has that one for the moment, and its own again when it has landed.
-fn flies(h: HWND) -> bool {
-    // Hidden by the bar for that, and not a layer because it fades in by itself.
-    unsafe { GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED != 0 && !GetPropW(h, crate::veil::MARK).is_null() || IsIconic(h) != 0 || !GetPropW(h, LEAVES.as_ptr()).is_null() }
-}
-const STAYS: usize = 0x5351;
 /// A window of this thread is about to be minimised, by whomever: by its button, by the bar, or with all the others. Later Windows
-/// calls it minimised already, and nothing of it is painted any more.
+/// calls it minimised already.
 unsafe extern "system" fn minimises(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         let h = w as HWND;
-        if code == HCBT_MINMAX as i32 && matches!(l as i32 & 0xFFFF, SW_MINIMIZE | SW_SHOWMINIMIZED | SW_SHOWMINNOACTIVE | SW_FORCEMINIMIZE) && IsIconic(h) == 0 && IsWindowVisible(h) != 0 && !GetPropW(h, MARK.as_ptr()).is_null() && GetPropW(h, LEAVES.as_ptr()).is_null() {
-            SetPropW(h, LEAVES.as_ptr(), 1 as _);
-            SetTimer(h, STAYS, 500, None);
-            leaves(h);
+        let small = matches!(l as i32 & 0xFFFF, SW_MINIMIZE | SW_SHOWMINIMIZED | SW_SHOWMINNOACTIVE | SW_FORCEMINIMIZE);
+        // With its grain the glass is a part of the picture that flies, and the bar needs no help.
+        if code == HCBT_MINMAX as i32 && small && IsIconic(h) == 0 && IsWindowVisible(h) != 0 && matches!(GetPropW(h, MARK.as_ptr()) as usize, 1 | 2) && crate::home::look().is_some_and(|l| l.flies) {
+            crate::veil::leaves(h);
         }
         CallNextHookEx(null_mut(), code, w, l)
     }
 }
-const LEAVES: [u16; 13] = [b'S' as u16, b'm' as u16, b'o' as u16, b'o' as u16, b't' as u16, b'h' as u16, b'L' as u16, b'e' as u16, b'a' as u16, b'v' as u16, b'e' as u16, b's' as u16, 0];
 unsafe extern "system" fn flying(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize, _: usize) -> LRESULT {
     unsafe {
         match m {
-            WM_SIZE if w as u32 == SIZE_MINIMIZED => {
-                KillTimer(h, STAYS);
-                RemovePropW(h, LEAVES.as_ptr());
-                DefSubclassProc(h, m, w, l)
-            }
-            // It was not minimised after all.
-            WM_TIMER if w == STAYS => {
-                KillTimer(h, STAYS);
-                if !RemovePropW(h, LEAVES.as_ptr()).is_null() && IsIconic(h) == 0 { landed(h); }
-                0
-            }
             WM_STYLECHANGED if w as i32 == GWL_EXSTYLE && l != 0 => {
                 let s = &*(l as *const STYLESTRUCT);
                 let done = DefSubclassProc(h, m, w, l);
                 if (s.styleOld ^ s.styleNew) & WS_EX_LAYERED != 0 { landed(h); }
                 done
             }
-            // It came back without a flight.
-            WM_SIZE if w as u32 != SIZE_MINIMIZED => {
-                let done = DefSubclassProc(h, m, w, l);
-                if !flies(h) && GetPropW(h, PLAIN.as_ptr()).is_null() {
-                    again(h);
-                    if flight() > 0.0 { set_flight(h, 0.0); }
-                }
-                done
-            }
-            WM_PAINT => {
-                let done = DefSubclassProc(h, m, w, l);
-                settled(h);
-                done
-            }
             WM_NCDESTROY => {
                 RemoveWindowSubclass(h, Some(flying), 0x5347);
-                for p in [LEAVES.as_ptr(), PLAIN.as_ptr(), BEHIND] { RemovePropW(h, p); }
                 DefSubclassProc(h, m, w, l)
             }
             _ => DefSubclassProc(h, m, w, l),
         }
-    }
-}
-/// It is about to fly into the bar, and is to look right in its picture.
-unsafe fn leaves(h: HWND) {
-    unsafe {
-        let changes = crate::home::look().is_some_and(|l| l.flies && l.blur < 2);
-        if changes && flight() == 0.0 { look_behind(h, true); }
-        again(h);
-        if changes {
-            sets_out(h);
-            RedrawWindow(h, null(), null_mut(), RDW_UPDATENOW | RDW_ALLCHILDREN);
-            // and that has to be on the screen: what is there last is what flies
-            windows_sys::Win32::Graphics::Dwm::DwmFlush();
-            windows_sys::Win32::Graphics::Dwm::DwmFlush();
-            crate::veil::leaves(h);
-        }
-    }
-}
-thread_local!(static DOWN: std::cell::Cell<isize> = const { std::cell::Cell::new(0) });
-/// `h` has been painted. If it has just come down, it gets its usual glass.
-fn settled(h: HWND) {
-    if DOWN.get() == h as isize {
-        DOWN.set(0);
-        again(h);
     }
 }
 /// It is a layer now, or not any more. With that Windows throws its picture away, and those of the layers in it: what is not painted
@@ -288,27 +153,12 @@ unsafe fn landed(h: HWND) {
         1
     }
     unsafe {
-        // When it comes down its usual glass is put under it last, with what is painted for that.
-        let down = !flies(h) && flight() > 0.0;
-        if !down { again(h); }
-        if flies(h) && crate::home::look().is_some_and(|l| l.blur < 2) {
-            sets_out(h);
-        } else if flight() > 0.0 {
-            set_flight(h, 0.0); // as bright as it was on its way, see `part`
-        }
+        again(h);
         if GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED == 0 { EnumChildWindows(h, Some(layer), 0); }
         // at once: until then there is a hole
-        // and with the glass in one image of the screen: that is changed in the moment in which the window is painted
-        if down {
-            DOWN.set(h as isize);
-            windows_sys::Win32::Graphics::Dwm::DwmFlush();
-        }
         RedrawWindow(h, null(), null_mut(), RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_FRAME | RDW_ERASE | RDW_UPDATENOW);
-        settled(h);
     }
 }
-/// It has the glass now that it is to have while it stays where it is.
-const PLAIN: [u16; 12] = [b'S' as u16, b'm' as u16, b'o' as u16, b'o' as u16, b't' as u16, b'h' as u16, b'P' as u16, b'l' as u16, b'a' as u16, b'i' as u16, b'n' as u16, 0];
 
 /// Once more, for a window that has glass: Windows can lose it, when a window stops being a layer or the screens change, and
 /// does not say so. What lies on it would then be seen on black.
@@ -322,8 +172,7 @@ pub const ASKS: u32 = 0;
 unsafe fn dress(h: HWND) -> bool {
     unsafe {
         let set = |what: u32, to: i32| DwmSetWindowAttribute(h, what, (&raw const to).cast(), 4) >= 0;
-        // in a flight it has the glass that is in its picture, see `flies`
-        let how = if GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED != 0 { 2 } else { crate::home::look().map_or(1, |l| l.blur) };
+        let how = crate::home::look().map_or(1, |l| l.blur);
         if how >= 2 { blur(h, 0); }
         if !set(38, if how >= 2 { 3 } else { 1 }) || how < 2 && !blur(h, 2 + u32::from(how)) { return false; }
         let all = MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };
@@ -392,8 +241,6 @@ thread_local!(static FIELDS: std::cell::RefCell<Vec<Field>> = const { std::cell:
 /// cut out is not there for the pointer either. `ground` is what it lies on, `through` and `kept` as the window has them for `retouch`.
 pub fn field(child: HWND, glass: bool, ground: u32, through: u32, kept: u32) {
     if child.is_null() { return; }
-    // as it is without a flight, for that is over soon
-    let kept = if kept == bars() { tinted(KEPT).into() } else { kept };
     let new = Field { h: child, ground, through, kept };
     let known = FIELDS.with_borrow_mut(|all| {
         let was = all.iter().position(|f| f.h == child);
@@ -420,7 +267,7 @@ fn laid(h: HWND) {
         MapWindowPoints(h, up, &mut at, 1);
         let (from, to) = (GetDCEx(h, null_mut(), DCX_CACHE), GetDCEx(up, null_mut(), DCX_CACHE));
         SetViewportOrgEx(to, at.x, at.y, null_mut());
-        put(to, from, r, &[f.through], if f.kept == ASKS { ASKS } else { lifted(f.kept as u8).into() });
+        put(to, from, r, &[f.through], f.kept);
         ReleaseDC(up, to);
         ReleaseDC(h, from);
     }
@@ -442,7 +289,6 @@ unsafe extern "system" fn field_step(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: u
 }
 /// The fields in `h` are laid into it once more: it has been painted. Needed only where a window does not hand that on.
 pub fn fields(h: HWND) {
-    settled(h);
     if !on(h) { return; }
     let all: Vec<HWND> = FIELDS.with_borrow(|all| all.iter().map(|f| f.h).filter(|f| unsafe { GetParent(*f) } == h).collect());
     all.into_iter().for_each(laid);
@@ -724,19 +570,6 @@ mod tests {
     fn a_list_covers_more_or_less_and_usually_as_much_as_it_was_meant() {
         assert_eq!((covered(200, 0.5), covered(200, 1.0), covered(200, 0.0)), (200, 255, 50));
         assert!(covered(200, 0.3) < 200 && covered(200, 0.7) > 200);
-    }
-    #[test]
-    fn in_a_flight_a_window_is_as_bright_as_where_it_stands() {
-        assert_eq!((lift(120, 1.0), lift(255, 1.7), lift(0, 1.7)), (120, 255, 0));
-        for behind in [45.0, 60.0, 90.0, 130.0, 180.0] {
-            for k in [KEPT, LIST] {
-                let over = |k: u8, b: f32| { let k = f32::from(k) / 255.0; k * 32.0 + (1.0 - k) * b };
-                let (stands, flies) = (over(k, behind), over(lift(k, part(32.0, behind)), hazy(behind)));
-                assert!((stands - flies).abs() < 2.0, "{behind} {k}: {stands} {flies}");
-            }
-        }
-        // what is darker than the ground cannot be had, but it is not made brighter by much
-        assert!(part(32.0, 5.0) <= 0.1);
     }
     #[test]
     fn a_light_window_lets_less_through() {
