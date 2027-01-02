@@ -656,6 +656,15 @@ impl App {
                 }
                 self.dirty |= topic::VIEW;
             }
+            Act::RepairFolders => {
+                crate::parts::repair_folders();
+                if crate::permanent::chosen() {
+                    crate::permanent::folders_again();
+                }
+                // Ours again, if the settings say so.
+                self.take_over();
+                self.say(tr("Folders open again"), tr("If one does not, sign out of Windows once"));
+            }
             Act::Install(on) => {
                 if let Err(e) = crate::install::begin(on) {
                     self.say(tr("That did not work"), &e.message());

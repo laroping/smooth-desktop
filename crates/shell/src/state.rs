@@ -311,6 +311,7 @@ pub enum Act {
     Autostart(bool),
     /// Copy the program to the user's programs and go on from there, or remove that copy.
     Install(bool),
+    RepairFolders,
     /// All settings as they were at first.
     Restore,
     /// Be the shell of Windows from the next sign-in on, or not any more.

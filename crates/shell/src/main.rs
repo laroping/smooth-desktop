@@ -54,6 +54,7 @@ const HELP: &str = "smooth-desktop [option]
   --restore     bring the Windows taskbar and Explorer's folders back
   --install     copy to your programs, with a shortcut
   --uninstall   remove that copy
+  --repair-folders   folders, drives and the Recycle Bin open as Windows has it
   --keys-install, --keys-remove
                 also answer the keys over programs that run as administrator (asks for one)
   --version";
@@ -127,6 +128,7 @@ fn main() {
         "--keys-remove" => end(install::keys_remove()),
         "--install" => end(install::install()),
         "--uninstall" => end(install::uninstall()),
+        "--repair-folders" => parts::repair_folders(),
         install::RIGHTS => std::process::exit(!install::uninstall_rights() as i32),
         "--version" => println!("{} {}", smooth_core::APP, env!("CARGO_PKG_VERSION")),
         "--help" | "-h" | "/?" => println!("{HELP}"),

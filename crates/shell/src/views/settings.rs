@@ -468,6 +468,7 @@ fn rows(l: &mut List, p: Page) {
             if !p.fixed() {
                 l.toggle(tr("Replace File Explorer"), tr("Folders and Win+E open the built-in file manager"), cfg.general.own_files, |c| c.general.own_files ^= true);
             }
+            l.button(tr("Folders do not open"), tr("Puts back what opens folders, drives and the Recycle Bin in Windows"), tr("Repair"), Act::RepairFolders);
             let choose = cfg.general.choose_files.unwrap_or(st.general().own_files);
             l.toggle(tr("Choose files with it"), tr("Instead of the window of Windows, in browsers and other programs, too"), choose, if choose { |c| c.general.choose_files = Some(false) } else { |c| c.general.choose_files = Some(true) });
             l.toggle(tr("Old file manager"), tr("Solid, as before version 1.0.14. The terminal, too"), cfg.look.old_files, |c| c.look.old_files ^= true);

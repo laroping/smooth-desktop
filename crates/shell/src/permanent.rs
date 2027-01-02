@@ -93,6 +93,15 @@ fn named(line: &str) -> bool {
 pub fn program() -> Option<PathBuf> {
     util::reg_text(HKEY_CURRENT_USER, OWN, "Program").map(PathBuf::from).filter(|p| p.is_file())
 }
+/// What opens folders in this mode, once more, after all of it was taken away.
+pub fn folders_again() {
+    let (r, Some(program)) = (Reg::real(), program()) else { return };
+    for class in FOLDERS {
+        let command = format!(r"{}\command", r.folder(class));
+        let _ = util::reg_set_text(r.user.0, &command, "DelegateExecute", "")
+            .and_then(|()| util::reg_set_text(r.user.0, &command, "", &format!("\"{}\" {} \"%1\"", program.display(), crate::parts::FILES)));
+    }
+}
 /// Is it set up for this user? It counts from the next sign-in on.
 pub fn chosen() -> bool {
     let r = Reg::real();
@@ -145,7 +154,7 @@ fn take(r: &Reg, wrapper: &Path, program: &Path, autostart: bool) -> Result<()> 
     for class in FOLDERS {
         let (key, kept) = (r.folder(class), r.mine(&format!(r"{OWN}\Before\{class}")));
         // What we have put there ourselves for as long as we run is nothing to keep.
-        if crate::parts::ours(r.user.0, &key) == Some(true) {
+        if crate::parts::ours(r.user.0, &key) == Some(true) || crate::parts::hollow(r.user.0, &key) {
             util::reg_delete_tree(r.user.0, &key);
         } else if crate::parts::ours(r.user.0, &key) == Some(false) {
             util::reg_delete_tree(r.user.0, &kept);
@@ -198,9 +207,10 @@ fn give(r: &Reg) -> Result<()> {
     if util::reg_text(r.user.0, &r.mine(OWN), "Program").is_some() {
         for class in FOLDERS {
             let (key, kept) = (r.folder(class), r.mine(&format!(r"{OWN}\Before\{class}")));
-            if crate::parts::ours(r.user.0, &key) != Some(false) {
+            if crate::parts::ours(r.user.0, &key) != Some(false) || crate::parts::hollow(r.user.0, &key) {
                 util::reg_delete_tree(r.user.0, &key);
-                if !util::reg_keys(r.user.0, &kept).is_empty() {
+                // One that was no good before was kept by earlier versions, and came back each time.
+                if !util::reg_keys(r.user.0, &kept).is_empty() && !crate::parts::hollow(r.user.0, &kept) {
                     let _ = copy(r.user.0, &kept, &key);
                 }
             }

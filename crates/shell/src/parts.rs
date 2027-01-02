@@ -268,11 +268,46 @@ pub fn take_rest() {
 const REST: [&str; 2] = [r"Software\Classes\CompressedFolder\shell\open", r"Software\Classes\Folder\shell\explore"];
 /// Folders are Explorer's again.
 pub fn give_folders() {
+    // In Permanent mode they are ours for good: this is only for whoever ends it, and comes after that.
+    if crate::permanent::chosen() {
+        return;
+    }
     let all = FOLDERS.into_iter().chain(REST).filter(|k| give(k)).count();
     if all > 0 {
-        // Explorer keeps in mind what it has read there, and would go on asking for what is gone.
-        use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_FLUSHNOWAIT, SHCNF_IDLIST};
-        unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST | SHCNF_FLUSHNOWAIT, None, None) };
+        folders_changed();
+    }
+}
+/// Explorer keeps in mind what it has read there, and would go on asking for what is gone.
+fn folders_changed() {
+    use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_FLUSHNOWAIT, SHCNF_IDLIST};
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST | SHCNF_FLUSHNOWAIT, None, None) };
+}
+/// On request: nothing in the settings of this user says any more what opens folders, drives and the Recycle Bin, whoever had put it there, so
+/// Windows does it as it does for everybody. What was somebody else's is kept in a file. Whoever asks for this takes them for us again.
+pub fn repair_folders() {
+    let kept = util::data_dir().join("folders-before-repair");
+    let keep = |key: &str| {
+        use std::os::windows::process::CommandExt;
+        let _ = std::fs::create_dir_all(&kept);
+        let file = kept.join(format!("{}.reg", key.trim_start_matches(r"Software\Classes\").replace('\\', "-")));
+        let _ = std::process::Command::new("reg.exe").args(["export", &format!(r"HKCU\{key}")]).arg(file).arg("/y").creation_flags(0x0800_0000).status();
+    };
+    put_back(&FOLDERS.into_iter().chain(REST).map(str::to_string).collect::<Vec<_>>(), &keep);
+    folders_changed();
+}
+fn put_back(keys: &[String], keep: &dyn Fn(&str)) {
+    for key in keys.iter().filter(|k| util::reg_exists(HKEY_CURRENT_USER, k)) {
+        if ours(HKEY_CURRENT_USER, key) != Some(true) && !hollow(HKEY_CURRENT_USER, key) {
+            keep(key);
+        }
+        util::reg_delete_tree(HKEY_CURRENT_USER, key);
+    }
+    // Which of the ways to open is the usual one.
+    for shell in keys.iter().filter_map(|k| k.rsplit_once('\\')).map(|k| k.0) {
+        if util::reg_text(HKEY_CURRENT_USER, shell, "").is_some() {
+            keep(shell);
+            util::reg_delete(HKEY_CURRENT_USER, shell, "");
+        }
     }
 }
 /// `None`: nobody has said anything there.
@@ -284,7 +319,7 @@ pub fn ours(root: HKEY, key: &str) -> Option<bool> {
     Some(command.is_some_and(|c| c.contains(&format!("\" {FILES} \""))))
 }
 fn take(key: &str, line: &str) {
-    if hollow(key) {
+    if hollow(HKEY_CURRENT_USER, key) {
         util::reg_delete_tree(HKEY_CURRENT_USER, key);
     }
     if ours(HKEY_CURRENT_USER, key) == Some(false) {
@@ -301,18 +336,18 @@ fn take(key: &str, line: &str) {
 }
 /// Gives it back. True: there was something.
 fn give(key: &str) -> bool {
-    let there = ours(HKEY_CURRENT_USER, key) == Some(true) || hollow(key);
+    let there = ours(HKEY_CURRENT_USER, key) == Some(true) || hollow(HKEY_CURRENT_USER, key);
     if there {
         util::reg_delete_tree(HKEY_CURRENT_USER, key);
     }
     there
 }
 /// A place that says it opens folders, but not with what: nobody's, and with it Windows opens none at all ("does not have an app associated").
-fn hollow(key: &str) -> bool {
-    let said = |at: &str, name: &str| util::reg_text(HKEY_CURRENT_USER, at, name).is_some_and(|t| !t.trim().is_empty());
+pub fn hollow(root: HKEY, key: &str) -> bool {
+    let said = |at: &str, name: &str| util::reg_text(root, at, name).is_some_and(|t| !t.trim().is_empty());
     let command = format!(r"{key}\command");
-    util::reg_exists(HKEY_CURRENT_USER, key)
-        && util::reg_keys(HKEY_CURRENT_USER, key).iter().all(|k| k.eq_ignore_ascii_case("command"))
+    util::reg_exists(root, key)
+        && util::reg_keys(root, key).iter().all(|k| k.eq_ignore_ascii_case("command"))
         && !["", "DelegateExecute"].iter().any(|n| said(&command, n))
         && !["DelegateExecute", "ExplorerCommandHandler", "SubCommands"].iter().any(|n| said(key, n))
 }
@@ -510,15 +545,16 @@ mod tests {
         let command = |v: &str| util::reg_text(HKEY_CURRENT_USER, &format!(r"{key}\command"), v);
         take(&key, &format!("\"C:\\a.exe\" {FILES} \"%1\""));
         assert!(command("").is_some_and(|c| c.ends_with("--files \"%1\"")) && command("DelegateExecute").as_deref() == Some(""));
+        assert!(!hollow(HKEY_CURRENT_USER, &key), "what works is not taken for broken");
         give(&key);
         assert_eq!((ours(HKEY_CURRENT_USER, &key), command("")), (None, None));
         // What was left half done goes, whoever did it: with it no folder could be opened.
         for half in [key.clone(), format!(r"{key}\command")] {
             util::reg_delete_tree(HKEY_CURRENT_USER, &root);
             util::reg_set_text(HKEY_CURRENT_USER, &half, "DelegateExecute", "").unwrap();
-            assert!(hollow(&key) && give(&key) && !util::reg_exists(HKEY_CURRENT_USER, &key), "{half}");
+            assert!(hollow(HKEY_CURRENT_USER, &key) && give(&key) && !util::reg_exists(HKEY_CURRENT_USER, &key), "{half}");
         }
-        assert!(!hollow(&key) && !give(&key));
+        assert!(!hollow(HKEY_CURRENT_USER, &key) && !give(&key));
         // Simulate the other application on a fresh, non-volatile class.
         util::reg_delete_tree(HKEY_CURRENT_USER, &root);
         // Another program's is left alone, both ways.
@@ -526,6 +562,13 @@ mod tests {
         take(&key, "x");
         give(&key);
         assert_eq!(command("").as_deref(), Some("other.exe \"%1\""));
+        // Unless it is asked for: then it goes too, and is kept.
+        let shell = format!(r"{root}\shell");
+        util::reg_set_text(HKEY_CURRENT_USER, &shell, "", "other").unwrap();
+        let kept = std::cell::RefCell::new(vec![]);
+        put_back(&[key.clone()], &|k| kept.borrow_mut().push(k.to_string()));
+        assert_eq!(kept.into_inner(), [key.clone(), shell.clone()]);
+        assert!(!util::reg_exists(HKEY_CURRENT_USER, &key) && util::reg_text(HKEY_CURRENT_USER, &shell, "").is_none());
         util::reg_delete_tree(HKEY_CURRENT_USER, &root);
     }
 }
