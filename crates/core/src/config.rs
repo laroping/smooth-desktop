@@ -268,6 +268,8 @@ pub struct General {
     pub own_tasks: bool,
     /// The terminal in here: among the apps, in the menus, and with Ctrl+Alt+T.
     pub terminal: bool,
+    /// The notepad in here: among the apps, in the menus, and for text files in our file manager.
+    pub notepad: bool,
     /// Win+R opens the Run window in here.
     pub run_window: bool,
     /// What lets somebody choose a file, in any program, is the file manager in here. Not chosen: where it replaces
@@ -656,6 +658,7 @@ impl Default for General {
             smooth_snip: None,
             own_tasks: true,
             terminal: false,
+            notepad: false,
             run_window: false,
             choose_files: None,
             same_share: false,

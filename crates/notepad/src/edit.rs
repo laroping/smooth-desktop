@@ -183,7 +183,7 @@ impl Edit {
         unsafe {
             self.listen(false);
             let done = (|| {
-                let mut raw = null_mut();
+                let mut raw: *mut std::ffi::c_void = null_mut();
                 self.send(EM_GETOLEINTERFACE, 0, &raw mut raw as isize);
                 let doc: ITextDocument = (!raw.is_null()).then(|| windows_core::IUnknown::from_raw(raw))?.cast().ok()?;
                 let _ = doc.Undo(tomSuspend.0);
@@ -292,6 +292,16 @@ impl Edit {
             Scroll { at: (p.x, p.y), most: if GetWindowLongW(self.0, GWL_STYLE) as u32 & WS_HSCROLL == 0 { (0, most.1) } else { most }, page: (r.right, r.bottom) }
         }
     }
+    /// The first character that is seen, and a way back to it when the lines are others.
+    pub unsafe fn first(self) -> usize {
+        unsafe { self.send(EM_LINEINDEX, self.send(EM_GETFIRSTVISIBLELINE, 0, 0).max(0) as usize, 0).max(0) as usize }
+    }
+    pub unsafe fn to_top(self, at: usize) {
+        unsafe {
+            let y = self.scrolled().at.1 + self.point_of(at).1;
+            self.scroll_to((0, y));
+        }
+    }
     pub unsafe fn scroll_to(self, to: (i32, i32)) {
         unsafe {
             let most = self.scrolled().most;
@@ -317,7 +327,7 @@ unsafe fn wheel(h: HWND, turned: i32, across: bool) -> (f32, f32) {
         let by = turned as f32 / WHEEL_DELTA as f32;
         if across {
             (by * lines as f32 * high * 0.8, 0.0)
-        } else if lines == WHEEL_PAGESCROLL {
+        } else if lines == WHOLE_PAGE {
             (0.0, -by * page.1 as f32)
         } else {
             (0.0, -by * lines as f32 * high)
@@ -422,3 +432,5 @@ unsafe extern "system" fn sub(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize, _
 }
 const MK_CONTROL: usize = 8;
 const MK_SHIFT: usize = 4;
+/// In the place of a number of lines.
+const WHOLE_PAGE: u32 = u32::MAX;

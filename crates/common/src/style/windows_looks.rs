@@ -171,7 +171,7 @@ mod tests {
 
     #[test]
     fn only_see_through_windows_take_the_tint_of_the_bar() {
-        let mut l = crate::home::Look { light: false, accent: rgb(160, 130, 240), lang: crate::Lang::En, clear: false, glass: true, tint: 0.62, corners: 1.0, typing_filters: false, flies: false };
+        let mut l = crate::home::Look { light: false, accent: rgb(160, 130, 240), lang: crate::Lang::En, clear: false, glass: true, tint: 0.62, corners: 1.0, typing_filters: false, flies: false, notepad: false };
         assert_eq!(host_colors(true, l).map(|c| c == u32::MAX), [true, true, true, true, false, true, true]);
         l.clear = true;
         for dark in [true, false] {

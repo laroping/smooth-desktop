@@ -115,6 +115,7 @@ pub(crate) unsafe fn shell_execute_path(hw: HWND, path: &Path, params: Option<&s
                     }
                 }
             }
+            ShellVerbPlan::OpenThenDefault if params.is_none() && crate::notepad::takes(path) && crate::notepad::open(path) => {}
             ShellVerbPlan::OpenThenDefault => {
                 // "Pick an app" is a program of its own. As the owner of its window ours waits together with it, and does
                 // not answer when that one is slow. Only the question about administrator rights needs an owner.

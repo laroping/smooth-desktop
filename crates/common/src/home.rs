@@ -31,6 +31,8 @@ pub struct Look {
     pub typing_filters: bool,
     /// New windows fly out of the bar there.
     pub flies: bool,
+    /// Text files for which Windows would start its Notepad open in ours.
+    pub notepad: bool,
 }
 static ASK: OnceLock<fn() -> Look> = OnceLock::new();
 static LOOK: std::sync::Mutex<Option<Look>> = std::sync::Mutex::new(None);

@@ -47,6 +47,12 @@ pub unsafe fn round(dc: HDC, r: RECT, c: u32, radius: i32) {
     }
 }
 
+/// The light on such a rectangle that is filled already, where there is glass.
+pub unsafe fn ice(dc: HDC, r: RECT, radius: i32, much: f32, scale: f32) {
+    let across = crate::home::rounded((r.right - r.left) as f32, (r.bottom - r.top) as f32, radius as f32, scale) * 2.0;
+    unsafe { crate::ice::shine(dc, r, across.round() as i32, much, scale) };
+}
+
 pub unsafe fn label(dc: HDC, s: &str, mut r: RECT, font: HFONT, c: u32, how: u32) {
     unsafe {
         let text: Vec<u16> = s.encode_utf16().collect();

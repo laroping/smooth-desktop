@@ -698,6 +698,7 @@ dependencies = [
  "smooth-compose",
  "smooth-core",
  "smooth-motion",
+ "smooth-notepad",
  "smooth-platform",
  "smooth-terminal",
  "windows",

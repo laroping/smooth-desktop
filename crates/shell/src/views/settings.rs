@@ -482,6 +482,7 @@ fn rows(l: &mut List, p: Page) {
                 l.choose(tr("Task Manager"), tr("Which one opens with Ctrl+Shift+Esc and from everywhere else"), &items);
             }
             l.toggle(crate::parts::TERMINAL_NAME, tr("Tabs of PowerShell and Command Prompt, among the apps and with Ctrl+Alt+T"), cfg.general.terminal, |c| c.general.terminal ^= true);
+            l.toggle(crate::parts::NOTEPAD_NAME, tr("Text files in tabs, among the apps and in the file manager. The Notepad of Windows stays as it is"), cfg.general.notepad, |c| c.general.notepad ^= true);
             l.toggle(tr("Run window"), tr("Win+R opens ours instead of the one of Windows"), cfg.general.run_window, |c| c.general.run_window ^= true);
             let snip = cfg.general.smooth_snip.unwrap_or(st.permanent.active);
             l.toggle(tr("Smooth screenshots"), tr("Win+Shift+S without the Windows notification"), snip,

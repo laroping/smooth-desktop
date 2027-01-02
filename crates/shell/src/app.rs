@@ -1515,7 +1515,7 @@ impl App {
             }
             Msg::Apps(mut v) => {
                 // Ours are found under the names of those they stand in for, unless there is none or one was pinned.
-                let ours = crate::parts::apps(st.cfg.general.terminal).into_iter().enumerate();
+                let ours = crate::parts::apps(st.cfg.general.terminal, st.cfg.general.notepad).into_iter().enumerate();
                 let ours: Vec<_> = ours.filter(|(i, a)| crate::parts::stands_for(*i, &v).is_none() || st.pins().contains(&a.id)).map(|(_, a)| a).collect();
                 v.extend(ours);
                 v.sort_by_cached_key(|a| a.name.to_lowercase());
@@ -2930,7 +2930,7 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
-        if was.general.typing_filters != now.general.typing_filters {
+        if was.general.typing_filters != now.general.typing_filters || was.general.notepad != now.general.notepad {
             self.save();
             crate::parts::restyle();
         }
@@ -2971,7 +2971,7 @@ impl App {
             self.take_keys();
             self.layout();
         }
-        if was.general.terminal != now.general.terminal {
+        if was.general.terminal != now.general.terminal || was.general.notepad != now.general.notepad {
             self.apps_changed(0);
         }
         if !now.alerts.shots || !now.feeds.clipboard {

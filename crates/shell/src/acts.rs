@@ -542,6 +542,11 @@ impl App {
                 self.close(false);
                 util::thread("open", crate::parts::terminal);
             }
+            Act::Notepad => {
+                self.expect();
+                self.close(false);
+                util::thread("open", crate::parts::notepad);
+            }
             Act::RunLine(line, admin) => {
                 let line = line.trim().to_string();
                 if line.is_empty() {

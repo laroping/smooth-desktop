@@ -288,6 +288,7 @@ pub enum Act {
     Files,
     Tasks,
     Terminal,
+    Notepad,
     /// What was typed into Run, and whether as administrator.
     RunLine(String, bool),
     /// Show what was typed before, or not.

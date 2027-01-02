@@ -6,7 +6,8 @@ use std::ptr::null_mut;
 use windows_sys::Win32::Foundation::{HWND, RECT, SIZE};
 use windows_sys::Win32::Graphics::Gdi::*;
 use winrust_common::scrollbar::Bar;
-use winrust_common::signs::{fill, label, round, strokes, CROSS, PLUS};
+use winrust_common::ice::{self, FAINT};
+use winrust_common::signs::{fill, ice, label, round, strokes, CROSS, PLUS};
 use winrust_common::style::{icon_face, mix, pal, style};
 use winrust_common::{caption, frost, glyph};
 
@@ -276,9 +277,10 @@ unsafe fn tabs(app: &mut App, dc: HDC, l: &Places) {
             let narrow = r.right - r.left < app.px(72);
             let (at, room) = (l.closes[i], r.right - l.closes[i].right);
             let r = RECT { left: x.round() as i32, right: (x + w).round() as i32, ..*r };
-            let back = mix(mix(ground, p.hover, lit), p.active, on);
+            let back = mix(mix(ground, p.hover, lit), ice::open(ground), on);
             if on > 0.01 || lit > 0.01 {
                 round(dc, r, back, app.px(11));
+                ice(dc, r, app.px(11), on.max(FAINT * lit), scale);
             }
             let close = RECT { left: r.right - room - (at.right - at.left), right: r.right - room, ..at };
             let ends = !narrow || i == now;
@@ -292,6 +294,7 @@ unsafe fn tabs(app: &mut App, dc: HDC, l: &Places) {
             }
             if cross > 0.01 {
                 round(dc, close, mix(back, p.text, 0.15 * cross), app.px(8));
+                ice(dc, close, app.px(8), FAINT * cross, scale);
             }
             let ink = mix(mix(ground, p.dim, 0.75), p.text, cross.max(0.6 * on));
             if dirty && !hot {
@@ -318,7 +321,10 @@ unsafe fn button(app: &mut App, dc: HDC, what: Hot, r: RECT, held: bool) -> u32 
     let (p, ground) = (pal(), ground());
     let lit = app.moves.to(What::Lit(what), 0.0, (app.hot == what || held) as u8 as f32);
     if lit > 0.01 {
-        unsafe { round(dc, square(r), mix(ground, p.hover, lit), app.px(10)) };
+        unsafe {
+            round(dc, square(r), mix(ground, p.hover, lit), app.px(10));
+            ice(dc, square(r), app.px(10), FAINT * lit, app.dpi as f32 / 96.0);
+        }
     }
     mix(mix(ground, p.text, 0.75), p.text, lit)
 }
@@ -339,6 +345,9 @@ unsafe fn word(app: &mut App, dc: HDC, what: Hot, r: RECT, s: &str, font: HFONT,
         if rest > 0.0 || lit > 0.01 {
             round(dc, r, back, app.px(radius));
         }
+        if rest > 0.0 {
+            ice(dc, r, app.px(radius), FAINT * lit, app.dpi as f32 / 96.0);
+        }
         label(dc, s, r, font, if rest > 0.0 { p.text } else { mix(p.dim, p.text, lit) }, DT_CENTER);
     }
 }
@@ -357,13 +366,14 @@ unsafe fn strip(app: &mut App, dc: HDC, l: &Places) {
                 (_, 0) => tr("Find"),
                 _ => tr("Replace with"),
             };
-            let on = RECT { left: r.left + app.px(12), right: r.right - app.px(8), ..*r };
+            let on = RECT { left: r.left + app.px(11), right: r.right - app.px(8), ..*r };
             if app.empty[i] {
                 label(dc, hint, on, app.ui_font, mix(field(), p.dim, 0.8), DT_LEFT);
             }
             if i == 0 {
                 let (ink, s) = match app.found {
                     Some((_, 0)) => (mix(crate::RED, p.text, 0.25), "0/0".to_string()),
+                    Some((crate::acts::DONE, n)) => (p.dim, format!("✓ {n}")),
                     Some((at, n)) => (p.dim, format!("{at}/{n}")),
                     None => continue,
                 };
@@ -377,7 +387,8 @@ unsafe fn strip(app: &mut App, dc: HDC, l: &Places) {
                 Hot::Again => word(app, dc, what, r, tr("Read again"), app.ui_font, 0.07, 10),
                 Hot::Case => {
                     if app.case {
-                        round(dc, square(r), mix(ground(), p.accent, 0.3), app.px(10));
+                        round(dc, square(r), ice::open(ground()), app.px(10));
+                        ice(dc, square(r), app.px(10), 1.0, scale);
                         label(dc, "Aa", r, app.ui_font, p.text, DT_CENTER);
                     } else {
                         let ink = button(app, dc, what, r, false);

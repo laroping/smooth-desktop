@@ -5,7 +5,7 @@ use std::ptr::null;
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::Graphics::Gdi::*;
 use winrust_common::ice::FAINT;
-use winrust_common::signs::{fill, label, round, strokes, CROSS, PLUS};
+use winrust_common::signs::{fill, ice, label, round, strokes, CROSS, PLUS};
 use winrust_common::style::{mix, pal, rgb, style};
 
 /// The sixteen colours programs name, on dark and on light ground.
@@ -51,12 +51,6 @@ pub unsafe fn draw(app: &mut App, h: HWND, dc: HDC, width: i32, height: i32) -> 
         grid(app, h, dc, width, height, ground);
         app.moves.busy
     }
-}
-
-/// The light on such a rectangle, where there is glass.
-unsafe fn ice(dc: HDC, r: RECT, radius: i32, much: f32, scale: f32) {
-    let across = winrust_common::home::rounded((r.right - r.left) as f32, (r.bottom - r.top) as f32, radius as f32, scale) * 2.0;
-    unsafe { winrust_common::ice::shine(dc, r, across.round() as i32, much, scale) };
 }
 
 unsafe fn tabs(app: &mut App, dc: HDC, width: i32, ground: u32) {

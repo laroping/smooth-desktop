@@ -20,6 +20,7 @@ rust-explorer = { path = "../files" }
 winrust-picker = { path = "../picker" }
 rtaskmgr-win32 = { path = "../tasks" }
 smooth-terminal = { path = "../terminal" }
+smooth-notepad = { path = "../notepad" }
 winrust-common = { path = "../common", features = ["apps"] }
 smooth-core.workspace = true
 smooth-motion.workspace = true
