@@ -651,7 +651,7 @@ mod tab_overflow_tests {
                     assert_eq!((l.tabs[i].left, l.tabs[i].right), (left, left + tw));
                 }
                 let px = l.tabs[n - 1].right + sc(4);
-                assert_eq!((l.plus.left, l.plus.right), (px, px + sc(26)));
+                assert_eq!((l.plus.left, l.plus.right), (px, px + winrust_common::signs::plus_width(SCALE.get())));
                 assert!(l.plus.right <= cw - sc(12));
             }
         }
