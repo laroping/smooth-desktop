@@ -84,7 +84,27 @@ pub(super) unsafe fn trim(hwnd: HWND, w: i32, h: i32) {
     let (inset, r) = (frame_inset(), radius());
     let whole = if glassy() { h } else { sc(draw::PAD) }; // the rows lie inside of such corners anyway
     SetWindowRgn(hwnd, halo::region(w, h, inset, r, whole), TRUE); // the window owns the region from here on
-    winrust_common::style::set_glass(hwnd, tint(), glassy().then_some(winrust_common::frost::tinted(DENSE)));
+    glaze(hwnd);
+}
+/// Is it the glass of Windows with its grain, which has the colour in it? The plain blur has none: there the rows paint it.
+fn grainy() -> bool { winrust_common::home::look().is_some_and(|l| l.blur >= 2) }
+/// The same glass as the windows have.
+pub(super) unsafe fn glaze(hwnd: HWND) {
+    if !glassy() || grainy() {
+        winrust_common::style::set_glass(hwnd, tint(), glassy().then_some(winrust_common::frost::tinted(DENSE)));
+    } else {
+        winrust_common::frost::blur(hwnd, 2 + u32::from(winrust_common::home::look().map_or(1, |l| l.blur)));
+    }
+}
+/// How much of its ground a menu of glass keeps, of 255.
+pub(super) fn kept() -> u32 { if grainy() { 0 } else { winrust_common::frost::tinted(DENSE).into() } }
+/// The light along the edge of the whole menu, as far as it lies in the row that is painted.
+pub(super) unsafe fn gloss(m: HMENU, wide: i32, dc: HDC) {
+    let (mut first, mut last) = (RECT::default(), RECT::default());
+    let n = GetMenuItemCount(m);
+    if grainy() || n < 1 || GetMenuItemRect(ptr::null_mut(), m, 0, &mut first) == 0 || GetMenuItemRect(ptr::null_mut(), m, n as u32 - 1, &mut last) == 0 { return; }
+    let r = RECT { left: 0, top: 0, right: wide, bottom: last.bottom - first.top };
+    winrust_common::ice::shine(dc, r, 2 * radius(), 0.8, crate::ui::SCALE.get());
 }
 #[cfg(test)]
 mod tests {

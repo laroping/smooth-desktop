@@ -50,6 +50,7 @@ pub(crate) fn run_loop(app: Rc<App>, show: bool) {
         match msg {
             WM_PAINT => {
                 a.paint(hwnd);
+                winrust_common::frost::fields(hwnd.cast());
                 Some(0)
             }
             WM_SETTINGCHANGE | WM_THEMECHANGED => {

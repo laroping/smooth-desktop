@@ -291,14 +291,17 @@ unsafe extern "system" fn field_step(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: u
         done
     }
 }
+/// The fields in `h` are laid into it once more: it has been painted. Needed only where a window does not hand that on.
+pub fn fields(h: HWND) {
+    if !on(h) { return; }
+    let all: Vec<HWND> = FIELDS.with_borrow(|all| all.iter().map(|f| f.h).filter(|f| unsafe { GetParent(*f) } == h).collect());
+    all.into_iter().for_each(laid);
+}
 unsafe extern "system" fn around_fields(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize, _: usize) -> LRESULT {
     unsafe {
         if m == WM_NCDESTROY { RemoveWindowSubclass(h, Some(around_fields), 0x5349); }
         let done = DefSubclassProc(h, m, w, l);
-        if m == WM_PAINT && on(h) {
-            let all: Vec<HWND> = FIELDS.with_borrow(|all| all.iter().map(|f| f.h).filter(|f| GetParent(*f) == h).collect());
-            all.into_iter().for_each(laid);
-        }
+        if m == WM_PAINT { fields(h); }
         done
     }
 }

@@ -897,9 +897,19 @@ fn idle(f: &mut Flow, st: &State) {
     f.text(&greeting(st), TEXT, 600, c.text);
     f.gap(20.0);
 }
+/// On a locked bar the place of the pill stays as wide as it is at rest. One that has less to say fills it all the same: there would be
+/// gaps on both sides of it that no other islands have.
+fn filling(sh: &Shared, st: &State) -> f32 {
+    if !st.cfg.bar.locked || st.cfg.bar.edge.upright() || matches!(st.pill(), Pill::Idle | Pill::Shot) {
+        return 0.0;
+    }
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: pill_h(st), base: pill_h(st), down: false };
+    what_is_on(&mut f, st, 0.0);
+    (rest(st, sh) - f.x.ceil() - st.cfg.bar.wider(Island::Pill)).max(0.0)
+}
 fn pill(f: &mut Flow, st: &State) {
     // A song has more of its name to show in a wider one. Everything else stays in the middle.
-    let extra = st.cfg.bar.wider(Island::Pill);
+    let extra = st.cfg.bar.wider(Island::Pill) + filling(f.sh, st);
     let (side, more) = if st.pill() == Pill::Media { (0.0, extra) } else { (extra / 2.0, 0.0) };
     f.gap(side);
     what_is_on(f, st, more);

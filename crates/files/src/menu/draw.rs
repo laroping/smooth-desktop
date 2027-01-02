@@ -127,8 +127,9 @@ pub unsafe fn message(h: HWND, msg: u32, lp: LPARAM) -> bool {
         SetViewportOrgEx(dc, -r.left, -r.top, ptr::null_mut());
         let apart = DRAWITEMSTRUCT { hDC: dc, ..*di };
         let done = paint(h, msg, &apart as *const _ as LPARAM);
+        if glass { chrome::gloss(di.hwndItem as HMENU, r.right, dc); }
         GdiFlush();
-        if glass { winrust_common::frost::alpha(bits, &[pal().bg], KEPT); }
+        if glass { winrust_common::frost::alpha(bits, &[pal().bg], chrome::kept()); }
         BitBlt(di.hDC, r.left, r.top, wide, tall, dc, r.left, r.top, SRCCOPY);
         done
     })).flatten();
@@ -138,8 +139,6 @@ pub unsafe fn message(h: HWND, msg: u32, lp: LPARAM) -> bool {
     }
     done
 }
-/// How much of the ground a menu of glass keeps: its colour is in the glass.
-const KEPT: u32 = 0;
 
 /// A row on the solid ground of a menu without glass.
 pub(super) unsafe fn solid(di: &DRAWITEMSTRUCT) -> bool { paint(ptr::null_mut(), WM_DRAWITEM, di as *const _ as LPARAM) }
@@ -198,6 +197,7 @@ unsafe fn paint(h: HWND, msg: u32, lp: LPARAM) -> bool {
     if di.itemState & ODS_SELECTED != 0 && !e.off {
         super::ghost::note(di);
         fill(dc, RECT { left: r.left + sc(PAD), top: r.top, right: r.right - sc(PAD), bottom: r.bottom }, pal().hover, hover_r());
+        crate::ui::ice(dc, RECT { left: r.left + sc(PAD), top: r.top, right: r.right - sc(PAD), bottom: r.bottom }, hover_r(), 0.7);
     }
     let disabled = di.itemState & (ODS_GRAYED | ODS_DISABLED) != 0;
     let (label, shortcut) = parts(e);

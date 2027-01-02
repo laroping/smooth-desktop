@@ -203,9 +203,9 @@ pub(crate) fn coming(list: HWND) -> bool {
             && COMING.with_borrow(|c| c.0 != s.dir || (now().saturating_sub(c.1) as f32) < COME_MS)))
 }
 
-/// The window appears now, and what was painted before nobody has seen: the list comes in from here on.
+/// The window appears now, and everything in it at the same moment: the list does not come in after the rest.
 pub(crate) fn seen_from_now() {
-    let since = now();
+    let since = now().saturating_sub(COME_MS as u64 + 1);
     COMING.with_borrow_mut(|c| c.1 = since);
     FADE.with_borrow_mut(|f| if let Some(f) = f { (f.since, f.made) = (since, since) });
 }

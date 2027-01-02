@@ -453,6 +453,21 @@ mod tests {
         assert_eq!(v[v.len() - 2].1.right() + GAP, v[v.len() - 1].1.x);
     }
     #[test]
+    fn a_short_song_on_a_locked_bar_leaves_no_wider_gaps() {
+        let sh = shared();
+        for (title, locked) in [("Hm", true), ("Hm", false), ("A song with a name that is long enough for all of it", true)] {
+            let (mut ctx, mut st) = screen(1920.0, 1080.0);
+            st.cfg.bar.locked = locked;
+            st.track = Some(smooth_platform::media::Track {
+                app: "player".into(), title: title.into(), artist: String::new(), cover: None,
+                playing: true, position: 0.0, duration: 60.0, at: std::time::Instant::now(),
+                can_next: true, can_prev: true, can_seek: true, sources: 1,
+            });
+            let v = islands(&st, &sh, &mut ctx, None);
+            assert!(v.len() > 2 && v.windows(2).all(|p| (p[1].1.x - p[0].1.right() - GAP).abs() <= 1.0), "{title} {locked} {v:?}");
+        }
+    }
+    #[test]
     fn every_island_can_stand_at_either_end() {
         let sh = shared();
         for (w, h) in [(1920.0, 1080.0), (1366.0, 768.0), (2560.0, 1440.0)] {
