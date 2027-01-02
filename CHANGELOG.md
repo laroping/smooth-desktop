@@ -11,6 +11,7 @@
 - A click on the clock can open a calendar of its own instead of the home panel (Settings, Islands). From Smooth by fursonek, too.
 - A button beside the clock that mutes every microphone. Off until you switch it on (Settings, Islands; #114).
 - Win+X opens our menu with the tools of Windows, our terminal, also as administrator, and our task manager. On in Permanent mode (Settings, Shortcuts; #113).
+- The search turns one unit into another: "1km to mile", "100 f to c", "2 gallons in liters". Enter copies the result.
 - Hibernate is in the power menu and in the search, if Windows offers it (#114, #115).
 - Start can have pins of its own or those of the bar, and you can go from one to the other without losing any (#115).
 - Point at an app in Start whose name is too long for its place, and you see all of it (#131).

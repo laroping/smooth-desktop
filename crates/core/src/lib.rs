@@ -27,6 +27,7 @@ pub mod toast;
 pub mod qr;
 pub mod todo;
 pub mod tray_menu;
+pub mod units;
 
 pub use smooth_shapes::{color, geom, rect, Rect};
 
