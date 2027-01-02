@@ -16,6 +16,8 @@
 - Our terminal can take the place of the ones of Windows: from Start, the bar, the search, Win+R, the menu of the Start button and folders. On in Permanent mode (Settings, General; #112).
 - The task manager is of glass, too. Its tips, and those of the file manager and the Notepad, are glass as well.
 - The task manager opens as large as it was the last time, and fills the screen again if it did; it used to grow a little each time. The first time it is smaller, with narrower columns.
+- Files that only an administrator may delete, such as in Program Files, can be deleted for good: Windows asks for one. So can they be moved to another drive.
+- Text on glass is easy to read over anything bright.
 - The round corners of the menus are smooth.
 - What you choose for the glass is seen in the open windows at once, while the slider moves.
 - A split view comes in from the right, and goes the same way.
