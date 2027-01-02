@@ -71,6 +71,7 @@ pub enum Tick {
     /// Another keyboard layout, or another window that has one of its own.
     Layout,
     Cover,
+    Early,
     Tip,
     /// The pointer left a preview.
     Unhover,
@@ -303,6 +304,9 @@ pub struct App {
     shot_at: Option<Instant>,
     /// Since then nothing is in full screen any more, while a window of Windows still has the keyboard.
     bare_at: Option<Instant>,
+    /// We were there before Explorer, as happens right after the sign-in. Windows gives windows that are made then no live blur, only a
+    /// plain colour, and that stays so.
+    early: bool,
     /// What stands in the Run window when it opens again, after a file was looked for.
     run_text: Option<String>,
     /// What a key asks of the player, and how that was then.
@@ -449,6 +453,7 @@ impl App {
             run_text: None,
             shot_at: None,
             bare_at: None,
+            early: !shell::active() && !taskbar::there(),
             sketch: None,
             taking: None,
             snipping: false,
@@ -824,6 +829,15 @@ impl App {
             }
             Tick::Layout => self.layout(),
             Tick::Cover => taskbar::cover_again(),
+            Tick::Early => {
+                // What is open now is not taken away. It gets its blur a moment later.
+                if self.shown.panel.is_some() || self.shown.menu.is_some() {
+                    return self.after(Tick::Early, 2000);
+                }
+                self.st.look = util::system_look();
+                self.look();
+                self.start_over();
+            }
             Tick::Tip => self.show_tip(),
             Tick::Peek => self.peek(self.pointed()),
             Tick::Restoring => {
@@ -1115,6 +1129,9 @@ impl App {
                 }
                 self.reserve();
                 self.after(Tick::Cover, 1500);
+                if std::mem::take(&mut self.early) {
+                    self.after(Tick::Early, 2500);
+                }
             }
             Ev::Strip => {
                 for s in &mut self.screens {

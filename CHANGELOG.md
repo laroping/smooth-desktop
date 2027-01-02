@@ -19,6 +19,7 @@
 - What you type on glass has clean letters, and the caret glides in the Notepad, too.
 - In the genie a window of glass is dark and clean, and its glass clears once it stands.
 - A window that the bar starts no longer has an empty place where the details of a file belong, and a question no longer stands there in black.
+- The live glass of the bar no longer stays a plain colour after signing in to Windows, when the bar was there before Explorer.
 - A short song no longer leaves wider gaps beside the pill when the islands are locked.
 - Tabs, and the round button for another one, are the same in the file manager, the terminal and the Notepad.
 - Names and icons in the file manager are as bright as they should be on glass: only what is behind them is see-through.

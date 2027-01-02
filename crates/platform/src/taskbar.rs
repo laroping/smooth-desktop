@@ -157,6 +157,10 @@ pub fn cover() {
         }
     }
 }
+/// Is the taskbar of Explorer there?
+pub fn there() -> bool {
+    unsafe { FindWindowW(w!("Shell_TrayWnd"), None) }.is_ok()
+}
 /// After Explorer restarted: its new taskbar knows nothing of the old one.
 pub fn cover_again() {
     cover();
