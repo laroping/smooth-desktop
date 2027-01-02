@@ -326,15 +326,15 @@ impl App {
                 if winrust_common::frost::on(hwnd.cast()) {
                     // The bars let more through than what is read.
                     let (bars, page) = (winrust_common::frost::bars(), u32::from(winrust_common::frost::list()));
-                    let seen = |r: R| {
-                        let p = ps.rcPaint;
-                        windows_sys::Win32::Foundation::RECT { left: r.l.max(p.left), top: r.t.max(p.top), right: r.r.min(p.right), bottom: r.b.min(p.bottom) }
-                    };
+                    let rect = |r: R| windows_sys::Win32::Foundation::RECT { left: r.l, top: r.t, right: r.r, bottom: r.b };
                     let through = [ui.th.bg.c(), ui.th.nav.c()];
                     let top = lay.band.b.clamp(0, h);
-                    for (r, kept) in [(R::new(0, 0, lay.nav.r, h), bars), (R::new(lay.nav.r, 0, w, top), bars), (R::new(lay.nav.r, top, w, h), page)] {
-                        winrust_common::frost::put(hdc.cast(), mem.cast(), seen(r), &through, kept);
-                    }
+                    let zones = [(rect(R::new(0, 0, lay.nav.r, h)), bars), (rect(R::new(lay.nav.r, 0, w, top)), bars), (rect(R::new(lay.nav.r, top, w, h)), page)];
+                    let moved = by.zip(rows).map(|(by, r)| (rect(r), by));
+                    let p = ps.rcPaint;
+                    let seen = windows_sys::Win32::Foundation::RECT { left: p.left, top: p.top, right: p.right, bottom: p.bottom };
+                    thread_local!(static SHOWN: std::cell::RefCell<winrust_common::frost::Shown> = const { std::cell::RefCell::new(winrust_common::frost::Shown::new()) });
+                    SHOWN.with_borrow_mut(|s| s.put(hdc.cast(), mem.cast(), (w, h), dirty.cast(), moved, &zones, &through, seen));
                 } else {
                     winapi::um::wingdi::BitBlt(hdc, whole.l, whole.t, w, h, mem, 0, 0, winapi::um::wingdi::SRCCOPY);
                 }

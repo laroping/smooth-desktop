@@ -475,6 +475,86 @@ pub unsafe fn put(to: HDC, from: HDC, r: RECT, through: &[u32], kept: u32) {
     });
 }
 
+/// The finished picture of a window with its glass, kept from one frame to the next. Only what has changed in the picture without
+/// glass is worked out again, and what has only moved is moved here too.
+pub struct Shown {
+    dc: HDC,
+    bmp: HGDIOBJ,
+    bits: *mut u32,
+    size: (i32, i32),
+    /// What it was made with. With anything else all of it is new.
+    how: (Vec<(i32, i32, i32, i32, u32)>, Vec<u32>),
+}
+impl Shown {
+    pub const fn new() -> Shown { Shown { dc: null_mut(), bmp: null_mut(), bits: null_mut(), size: (0, 0), how: (vec![], vec![]) } }
+    /// `from` is the picture, `size` its part that counts, `dirty` what is new in it, and `moved` a part that went down by so much
+    /// before that. Each of `zones` keeps so much of its ground. `seen` of it is put onto the window.
+    ///
+    /// # Safety
+    /// The DCs and the region are valid.
+    #[allow(clippy::too_many_arguments)]
+    pub unsafe fn put(&mut self, to: HDC, from: HDC, size: (i32, i32), dirty: HRGN, moved: Option<(RECT, i32)>, zones: &[(RECT, u32)], through: &[u32], seen: RECT) {
+        unsafe {
+            let how = (zones.iter().map(|z| (z.0.left, z.0.top, z.0.right, z.0.bottom, z.1)).collect::<Vec<_>>(), through.to_vec());
+            let mut all = self.how != how;
+            if self.size != size {
+                self.free();
+                let mut info: BITMAPINFO = std::mem::zeroed();
+                info.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: size.0, biHeight: -size.1, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
+                let mut bits = null_mut();
+                let bmp = CreateDIBSection(to, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+                if bmp.is_null() { return; }
+                self.dc = CreateCompatibleDC(to);
+                SelectObject(self.dc, bmp as HGDIOBJ);
+                (self.bmp, self.bits, self.size, all) = (bmp as HGDIOBJ, bits.cast(), size, true);
+            }
+            self.how = how;
+            let whole = RECT { left: 0, top: 0, right: size.0, bottom: size.1 };
+            let mut parts = vec![];
+            if all { parts.push(whole); } else {
+                if let Some((r, by)) = moved.filter(|m| m.1 != 0) {
+                    BitBlt(self.dc, r.left, r.top + by.max(0), r.right - r.left, r.bottom - r.top - by.abs(), self.dc, r.left, r.top + (-by).max(0), SRCCOPY);
+                }
+                let n = GetRegionData(dirty, 0, null_mut()) as usize;
+                let mut data = vec![0u32; n.div_ceil(4).max(8)];
+                if n > 0 && GetRegionData(dirty, n as u32, data.as_mut_ptr().cast()) != 0 {
+                    let head = &*data.as_ptr().cast::<RGNDATAHEADER>();
+                    parts.extend_from_slice(std::slice::from_raw_parts(data.as_ptr().cast::<u8>().add(head.dwSize as usize).cast::<RECT>(), head.nCount as usize));
+                }
+            }
+            let meet = |a: &RECT, b: &RECT| {
+                let r = RECT { left: a.left.max(b.left), top: a.top.max(b.top), right: a.right.min(b.right), bottom: a.bottom.min(b.bottom) };
+                (r.left < r.right && r.top < r.bottom).then_some(r)
+            };
+            let parts: Vec<(RECT, u32)> = parts.iter().filter_map(|p| meet(p, &whole)).flat_map(|p| zones.iter().filter_map(move |z| meet(&p, &z.0).map(|r| (r, z.1)))).collect();
+            for (r, _) in &parts { BitBlt(self.dc, r.left, r.top, r.right - r.left, r.bottom - r.top, from, r.left, r.top, SRCCOPY); }
+            GdiFlush();
+            let pixels = std::slice::from_raw_parts_mut(self.bits, (size.0 * size.1) as usize);
+            for (r, kept) in &parts {
+                for line in pixels.chunks_exact_mut(size.0 as usize).take(r.bottom as usize).skip(r.top as usize) {
+                    alpha(&mut line[r.left as usize..r.right as usize], through, *kept);
+                }
+            }
+            if let Some(r) = meet(&seen, &whole) { BitBlt(to, r.left, r.top, r.right - r.left, r.bottom - r.top, self.dc, r.left, r.top, SRCCOPY); }
+        }
+    }
+    fn free(&mut self) {
+        if !self.dc.is_null() {
+            unsafe {
+                DeleteDC(self.dc); // first: a bitmap still selected is not deleted
+                DeleteObject(self.bmp);
+            }
+        }
+        (self.dc, self.bmp, self.bits, self.size) = (null_mut(), null_mut(), null_mut(), (0, 0));
+    }
+}
+impl Default for Shown {
+    fn default() -> Self { Self::new() }
+}
+impl Drop for Shown {
+    fn drop(&mut self) { self.free(); }
+}
+
 /// `alpha` for what is already drawn in `r` of `dc`, a window with glass.
 ///
 /// # Safety
