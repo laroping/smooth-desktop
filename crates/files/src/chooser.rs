@@ -147,6 +147,12 @@ unsafe fn lay_name(h: HWND, name: RECT) {
         if font != 0 { DeleteObject(font as _); }
         DRESS.set((new as isize, DRESS.get().1));
         SetWindowPos(e, ptr::null_mut(), at.left, at.top, at.right - at.left, at.bottom - at.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        // Written while there was less room, it has scrolled: from its first letter again.
+        let (mut from, mut to) = (0u32, 0u32);
+        SendMessageW(e, 0x00B0, &mut from as *mut u32 as usize, &mut to as *mut u32 as isize); // EM_GETSEL
+        SendMessageW(e, 0x00B1, 0, 0); // EM_SETSEL
+        SendMessageW(e, 0x00B7, 0, 0); // EM_SCROLLCARET
+        SendMessageW(e, 0x00B1, from as usize, to as isize);
     }
     winrust_common::frost::sheer(e, true, 255, Some(ui::pill()));
 }
