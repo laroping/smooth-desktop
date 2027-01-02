@@ -262,18 +262,19 @@ mod copy_tests {
     fn an_administrator_is_asked_for_what_was_forbidden_and_nothing_else_goes() {
         use std::io::{Error, ErrorKind::*};
         let d = temp("admin");
-        for f in ["a/x", "a/y", "b/x", "b/kept"] { let f = d.join(f); fs::create_dir_all(f.parent().unwrap()).unwrap(); fs::write(f, "").unwrap(); }
+        for f in [r"a\x", r"a\y", r"b\x", r"b\kept"] { let f = d.join(f); fs::create_dir_all(f.parent().unwrap()).unwrap(); fs::write(f, "").unwrap(); }
         let no = |p: &str, k: std::io::ErrorKind| (d.join(p), Error::from(k));
         // all of `a` was forbidden; in `b` there is a file nobody spoke of
-        let failed = [no("a/x", PermissionDenied), no("a/y", PermissionDenied), no("b/x", PermissionDenied), no("a", DirectoryNotEmpty), no("b", DirectoryNotEmpty), no("gone", PermissionDenied)];
+        let failed = [no(r"a\x", PermissionDenied), no(r"a\y", PermissionDenied), no(r"b\x", PermissionDenied), no("a", DirectoryNotEmpty), no("b", DirectoryNotEmpty), no("gone", PermissionDenied)];
         let mut all = for_admin(&failed);
         all.sort();
-        assert_eq!(all, [d.join("a"), d.join("b/x")]);
-        assert!(for_admin(&[no("b/kept", Other), no("b", DirectoryNotEmpty)]).is_empty());
+        assert_eq!(all, [d.join("a"), d.join(r"b\x")]);
+        assert!(for_admin(&[no(r"b\kept", Other), no("b", DirectoryNotEmpty)]).is_empty());
         // and the same way of deleting, where nobody has to be asked
         crate::sh::init();
-        assert!(matches!(crate::sh::erase_as_admin(std::ptr::null_mut(), &all), Outcome::Done));
-        assert!(!d.join("a").exists() && !d.join("b/x").exists() && d.join("b/kept").exists());
+        let said = crate::sh::erase_as_admin(std::ptr::null_mut(), &all);
+        assert!(matches!(said, Outcome::Done), "{}", if let Outcome::Failed(e) = &said { e } else { "cancelled" });
+        assert!(!d.join("a").exists() && !d.join(r"b\x").exists() && d.join(r"b\kept").exists());
         fs::remove_dir_all(d).unwrap();
     }
 

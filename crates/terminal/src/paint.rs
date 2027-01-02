@@ -372,7 +372,7 @@ mod tests {
         let mut px = vec![0xFF10_1010u32; 120 * 100];
         list.lay(&mut px, 120, 100);
         let at = |x: usize, y: usize| px[y * 120 + x];
-        assert_eq!(at(60, 50) >> 24, u32::from(DENSE));
+        assert_eq!(at(60, 50) >> 24, u32::from(winrust_common::frost::tinted(DENSE)));
         assert!(at(31, 31) >> 24 == 255 && at(31, 31) & 255 <= 0x10, "the corner is the window, in the shadow");
         assert!(at(60, 72) & 255 < 0x10 && at(5, 5) == 0xFF10_1010);
         // premultiplied: no channel is above the alpha
