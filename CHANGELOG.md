@@ -46,7 +46,7 @@
 - Whoever chose the full menu of Windows for the desktop gets back to ours: in that menu, and in Settings, General (#119).
 - The home panel fits on low screens: its list is shorter there, and the field at the bottom is no longer cut off (#116).
 - There is a space behind the `>` of the Command Prompt in Smooth Terminal (#111).
-- The tint and the round corners you choose for the bar (Settings, Appearance) are those of the file manager and the terminal, too, and the corners also those of the task manager. The windows themselves keep their corners.
+- The round corners you choose (Settings, Appearance) are those of the file manager, the terminal and the task manager, too. The windows themselves keep their corners.
 - The file manager keeps up with a wheel that turns very fast: it no longer halts and leaps, and takes a quarter of the processor for it.
 - Glass reaches windows that are open when it is switched on. One that Windows had taken the glass from was nearly black until it was closed; now it asks for it again.
 - What you type in Smooth Terminal is as white as all other text, unless you chose colours of your own. Its list of shells shows what is written under it, and no longer what is behind the window.
