@@ -378,6 +378,15 @@ macro_rules! picks {
     };
 }
 
+/// A slider with what it says beside it.
+fn percent(l: &mut List, name: &str, sub: &str, v: f32, slide: Slide) {
+    if let Some(mut q) = l.row(name, sub, 230.0) {
+        let value = q.cut_right(48.0);
+        let r = rect(q.right() - 172.0, q.cy() - 15.0, 172.0, 30.0);
+        l.ui.slider(r, v, None, name, slide);
+        l.ui.right(&super::bar::percent(v), value, 12.5, 400, l.ui.c.text);
+    }
+}
 pub fn island_name(i: Island) -> &'static str {
     match i {
         Island::Status => tr("Clock and status"),
@@ -509,37 +518,46 @@ fn rows(l: &mut List, p: Page) {
         Page::Look => {
             l.section(tr("Glass"));
             l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Dark") => Theme::Dark, tr("Light") => Theme::Light, tr("Like Windows") => Theme::Auto));
+            if !st.look.transparency {
+                l.button(tr("Everything is solid"), tr("The transparency effects of Windows are switched off"), tr("Open settings"), Act::Url("ms-settings:colors".into()));
+            }
+            percent(l, tr("Round corners"), tr("Islands, buttons, panels and windows"), cfg.look.corners / 100.0, Slide::Corners);
+            let d = smooth_core::config::Look::default();
+            l.section(tr("Islands and panels"));
             l.pick(
                 tr("Background"),
                 "",
                 picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid),
             );
-            if let Some(q) = l.row(tr("Tint"), "", 230.0) {
-                let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
-                l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
+            if st.look.transparency && cfg.look.glass != Glass::Solid {
+                percent(l, tr("Tint"), "", (cfg.look.tint - 0.3) / 0.65, Slide::Tint);
+                // Elsewhere Windows blurs on its own terms.
+                if st.permanent.active && cfg.look.glass == Glass::Live {
+                    l.pick(tr("Blur"), "", picks!(cfg.look.island_blur, look.island_blur; tr("Smooth") => Blur::Smooth, tr("Frosted") => Blur::Frosted));
+                }
+                percent(l, tr("Gloss"), tr("The light along the edges"), cfg.look.island_gloss, Slide::IslandGloss);
+                percent(l, tr("Frost"), tr("More makes it whiter, like a window on a cold day"), cfg.look.island_frost, Slide::IslandFrost);
+                if (cfg.look.tint, cfg.look.island_blur, cfg.look.island_gloss, cfg.look.island_frost) != (d.tint, d.island_blur, d.island_gloss, d.island_frost) {
+                    let d = d.clone();
+                    l.button(tr("Glass as it was"), "", tr("Restore"), Act::Set(Rc::new(move |c| (c.look.tint, c.look.island_blur, c.look.island_gloss, c.look.island_frost) = (d.tint, d.island_blur, d.island_gloss, d.island_frost))));
+                }
             }
-            if let Some(mut q) = l.row(tr("Round corners"), tr("Islands, buttons, panels and windows"), 230.0) {
-                let value = q.cut_right(48.0);
-                let r = rect(q.right() - 172.0, q.cy() - 15.0, 172.0, 30.0);
-                l.ui.slider(r, cfg.look.corners / 100.0, None, tr("Round corners"), Slide::Corners);
-                l.ui.right(&super::bar::percent(cfg.look.corners / 100.0), value, 12.5, 400, l.ui.c.text);
-            }
-            if !cfg.look.old_files && cfg.look.glass != Glass::Solid {
-                l.pick(tr("Blur of the windows"), tr("File manager, terminal, notepad and the Run window"), picks!(cfg.look.blur, look.blur; tr("Off") => Blur::Clear, tr("Smooth") => Blur::Smooth, tr("Frosted") => Blur::Frosted));
+            l.section(tr("Windows of Smooth Desktop"));
+            l.toggle(tr("Glass"), tr("File manager, terminal, notepad, task manager and the Run window"), !cfg.look.old_files, |c| c.look.old_files ^= true);
+            if st.look.transparency && !cfg.look.old_files {
+                percent(l, tr("Tint"), "", (cfg.look.of_windows() - 0.3) / 0.65, Slide::WindowTint);
+                l.pick(tr("Blur"), "", picks!(cfg.look.blur, look.blur; tr("Off") => Blur::Clear, tr("Smooth") => Blur::Smooth, tr("Frosted") => Blur::Frosted));
+                percent(l, tr("Cover of files and text"), tr("Less lets more of what is behind the windows through"), cfg.look.cover, Slide::Cover);
+                percent(l, tr("Frost"), tr("More makes it whiter, like a window on a cold day"), cfg.look.frost, Slide::Frost);
                 l.toggle(tr("Tiles of ice"), tr("Tabs, buttons and what you point at, in all of these windows"), cfg.look.tiles, |c| c.look.tiles ^= true);
-                for (name, sub, v, slide) in [(tr("Cover of files and text"), tr("Less lets more of what is behind the windows through"), cfg.look.cover, Slide::Cover), (tr("Gloss on the glass"), tr("The light along the edges of tabs and buttons"), cfg.look.gloss, Slide::Gloss), (tr("Frost on the glass"), tr("More makes it whiter, like a window on a cold day"), cfg.look.frost, Slide::Frost)] {
-                    if let Some(mut q) = l.row(name, sub, 230.0) {
-                        let value = q.cut_right(48.0);
-                        let r = rect(q.right() - 172.0, q.cy() - 15.0, 172.0, 30.0);
-                        l.ui.slider(r, v, None, name, slide);
-                        l.ui.right(&super::bar::percent(v), value, 12.5, 400, l.ui.c.text);
-                    }
+                if cfg.look.tiles {
+                    percent(l, tr("Gloss"), tr("The light along the edges of tabs and buttons"), cfg.look.gloss, Slide::Gloss);
                 }
-                let d = smooth_core::config::Look::default();
-                if (cfg.look.blur, cfg.look.cover, cfg.look.gloss, cfg.look.frost) != (d.blur, d.cover, d.gloss, d.frost) {
-                    l.button(tr("Glass as it was"), "", tr("Restore"), Act::Set(Rc::new(move |c| (c.look.blur, c.look.cover, c.look.gloss, c.look.frost) = (d.blur, d.cover, d.gloss, d.frost))));
+                if (cfg.look.window_tint, cfg.look.blur, cfg.look.cover, cfg.look.gloss, cfg.look.frost) != (d.window_tint, d.blur, d.cover, d.gloss, d.frost) {
+                    l.button(tr("Glass as it was"), "", tr("Restore"), Act::Set(Rc::new(move |c| (c.look.window_tint, c.look.blur, c.look.cover, c.look.gloss, c.look.frost) = (d.window_tint, d.blur, d.cover, d.gloss, d.frost))));
                 }
             }
+            l.section(tr("Colour and text"));
             accent(l);
             l.field(tr("Typeface"), "", Field::Font, "Segoe UI");
             l.section(tr("Shadow"));

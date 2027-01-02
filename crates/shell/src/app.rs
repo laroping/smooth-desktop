@@ -1767,7 +1767,7 @@ impl App {
             },
             reduced: !sys.animations,
         };
-        self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        self.st.pal = crate::surface::palette(dark, accent, &cfg.look);
         if !self.run.trial {
             crate::parts::share_shape(&cfg.look, false);
         }
@@ -2946,7 +2946,7 @@ impl App {
         let tint = tint.clamp(0.3, 0.95);
         if (self.st.cfg.look.tint - tint).abs() < 0.0001 { return; }
         self.st.cfg.look.tint = tint;
-        self.st.pal = Palette::new(self.st.pal.dark, self.st.pal.accent, tint);
+        self.st.pal = crate::surface::palette(self.st.pal.dark, self.st.pal.accent, &self.st.cfg.look);
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
         self.reglass();
@@ -2995,7 +2995,7 @@ impl App {
                 self.save();
                 crate::parts::restyle();
             }
-            let glass = |l: &smooth_core::config::Look| (l.blur, l.cover, l.gloss, l.frost, l.tiles, l.corners, l.tint, l.genie);
+            let glass = |l: &smooth_core::config::Look| (l.blur, l.cover, l.gloss, l.frost, l.tiles, l.corners, l.of_windows(), l.genie);
             if glass(&was.look) != glass(&now.look) {
                 self.reglass();
             }

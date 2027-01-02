@@ -272,6 +272,8 @@ pub struct Overlay {
     tint: f32,
     /// The same of the Run window, which is glass like the other windows, and its blur.
     run: (f32, u8),
+    /// The blur under all the others.
+    soft: u8,
     pub side: Side,
     /// The pill is out without the others, so it takes the middle of the screen.
     alone: bool,
@@ -356,6 +358,7 @@ impl Overlay {
             shaded: false,
             tint: Self::tint(st),
             run: Self::run(st),
+            soft: Self::soft(st),
             alone: false,
             unseen: false,
             kept_off: false,
@@ -377,6 +380,9 @@ impl Overlay {
     fn run(st: &State) -> (f32, u8) {
         let t = crate::surface::glass(st, &What::Run).tint;
         ((t.0.a + t.1.a) / 2.0, crate::parts::blur(st.cfg.look.blur))
+    }
+    fn soft(st: &State) -> u8 {
+        crate::parts::blur(st.cfg.look.island_blur).max(1)
     }
     fn tint(st: &State) -> f32 {
         (st.pal.tint.0.a + st.pal.tint.1.a) / 2.0
@@ -409,7 +415,8 @@ impl Overlay {
     /// Glass made of a blurred picture of the wallpaper; `None` for live blur or a plain colour.
     pub fn restyle(&mut self, st: &State, motion: Motion, solid: bool, wall: Option<&Rc<Bitmap>>, live: bool) -> Result<()> {
         let mut still = None;
-        if !live || solid || !st.permanent.active { self.clear_frost(); }
+        if !live || solid || !st.permanent.active || self.soft != Self::soft(st) { self.clear_frost(); }
+        self.soft = Self::soft(st);
         self.frame_layer = None;
         if !live || solid || !st.permanent.active { self.panel_frame = None; }
 
@@ -1454,7 +1461,7 @@ impl Overlay {
             // one after the other, and could be seen where that panel was.
             seen.push(key);
             let at = self.frost.iter().position(|f| f.0 == key).unwrap_or_else(|| {
-                self.frost.push((key, bounds, win::Frost::new(self.show, bounds, if s.what == What::Run { run.0 } else { tint }, if s.what == What::Run { run.1 } else { 2 }).ok()));
+                self.frost.push((key, bounds, win::Frost::new(self.show, bounds, if s.what == What::Run { run.0 } else { tint }, if s.what == What::Run { run.1 } else { self.soft }).ok()));
                 self.frost.len() - 1
             });
             let tint = if s.what == What::Run { run.0 } else { tint };
@@ -1479,7 +1486,7 @@ impl Overlay {
                 let key = b.root.as_raw() as usize;
                 seen.push(key);
                 let at = self.frost.iter().position(|f| f.0 == key).unwrap_or_else(|| {
-                    self.frost.push((key, bounds, win::Frost::new(self.show, bounds, tint, 2).ok()));
+                    self.frost.push((key, bounds, win::Frost::new(self.show, bounds, tint, self.soft).ok()));
                     self.frost.len() - 1
                 });
                 let (_, old, frost) = &mut self.frost[at];

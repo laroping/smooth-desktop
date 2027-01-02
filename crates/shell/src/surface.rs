@@ -69,23 +69,31 @@ pub struct Cx<'a> {
     pub lens: &'a Lens,
 }
 
+/// The palette of the islands and panels, with what the settings say of their glass.
+pub fn palette(dark: bool, accent: smooth_core::color::Color, look: &smooth_core::config::Look) -> smooth_core::color::Palette {
+    let mut p = smooth_core::color::Palette::new(dark, accent, look.tint);
+    let veiled = |c: smooth_core::color::Color| frosted(c, c.a, look.island_frost);
+    p.tint = (veiled(p.tint.0), veiled(p.tint.1));
+    p.rim = p.rim.alpha((p.rim.a * 2.0 * look.island_gloss).min(1.0));
+    p
+}
+/// `a` of a colour, with frost behind it: a white that covers up to half of what the colour leaves.
+fn frosted(c: smooth_core::color::Color, a: f32, frost: f32) -> smooth_core::color::Color {
+    let veil = (1.0 - a) * frost * 0.5;
+    let all = (a + veil).max(0.001);
+    let part = |v: f32| (v * a + veil) / all;
+    smooth_core::color::Color { r: part(c.r), g: part(c.g), b: part(c.b), a: all }
+}
 /// The colours of the glass of a surface. The Run window is a window like the others: its glass has no colour of its own, and follows
 /// what the settings say of theirs.
 pub fn glass(st: &State, what: &What) -> smooth_core::color::Palette {
     let mut p = st.pal.clone();
     if *what == What::Run {
-        let (l, ice) = (&st.cfg.look, smooth_core::color::rgb(0x86909c));
-        let t = smooth_core::color::Palette::new(p.dark, ice, l.tint).tint;
-        let over = |c: smooth_core::color::Color| {
-            let a = f32::from(winrust_common::frost::covered((c.a * 255.0).round() as u8, l.cover)) / 255.0;
-            // the frost lies behind it
-            let veil = (1.0 - a) * l.frost * 0.5;
-            let all = (a + veil).max(0.001);
-            let part = |v: f32| (v * a + veil) / all;
-            smooth_core::color::Color { r: part(c.r), g: part(c.g), b: part(c.b), a: all }
-        };
-        p.tint = (over(t.0), over(t.1));
-        p.rim = p.rim.alpha((p.rim.a * 2.0 * l.gloss).min(1.0));
+        let l = &st.cfg.look;
+        let own = smooth_core::color::Palette::new(p.dark, smooth_core::color::rgb(0x86909c), l.of_windows());
+        let over = |c: smooth_core::color::Color| frosted(c, f32::from(winrust_common::frost::covered((c.a * 255.0).round() as u8, l.cover)) / 255.0, l.frost);
+        p.tint = (over(own.tint.0), over(own.tint.1));
+        p.rim = own.rim.alpha((own.rim.a * 2.0 * l.gloss).min(1.0));
     }
     p
 }

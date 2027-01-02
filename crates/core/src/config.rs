@@ -330,8 +330,15 @@ pub struct Look {
     pub gloss: f32,
     /// How white that glass is, 0 (clear) to 1.
     pub frost: f32,
-    /// 0.3 (clear) – 0.95 (nearly solid).
+    /// Of the islands and panels. 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
+    /// The same of the windows, where it is another one.
+    pub window_tint: Option<f32>,
+    /// The blur under the islands and panels, where Windows lets us choose: the one with its grain, or the smooth one.
+    pub island_blur: Blur,
+    /// The light along their edges, 0 to 1, and how white their glass is.
+    pub island_gloss: f32,
+    pub island_frost: f32,
     /// `#rrggbb`; empty follows the wallpaper.
     pub accent: String,
     pub font: String,
@@ -710,6 +717,12 @@ impl Default for General {
         }
     }
 }
+impl Look {
+    /// The tint of the windows.
+    pub fn of_windows(&self) -> f32 {
+        self.window_tint.unwrap_or(self.tint)
+    }
+}
 impl Default for Look {
     fn default() -> Self {
         Self {
@@ -721,6 +734,10 @@ impl Default for Look {
             gloss: 0.5,
             frost: 0.0,
             tint: 0.62,
+            window_tint: None,
+            island_blur: Blur::Frosted,
+            island_gloss: 0.5,
+            island_frost: 0.0,
             accent: String::new(),
             font: String::new(),
             style: MotionStyle::Springy,
@@ -952,10 +969,13 @@ impl Config {
             pins.adopt(&std::mem::take(&mut self.bar.start_folders));
             pins.repair();
         }
-        for v in [&mut self.look.cover, &mut self.look.gloss] {
+        for v in [&mut self.look.cover, &mut self.look.gloss, &mut self.look.island_gloss] {
             *v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.5 };
         }
-        self.look.frost = if self.look.frost.is_finite() { self.look.frost.clamp(0.0, 1.0) } else { 0.0 };
+        for v in [&mut self.look.frost, &mut self.look.island_frost] {
+            *v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+        }
+        self.look.window_tint = self.look.window_tint.filter(|t| t.is_finite()).map(|t| t.clamp(0.3, 0.95));
         self.look.corners = if self.look.corners.is_finite() { self.look.corners.clamp(0.0, 100.0).round() } else { 100.0 };
         self.look.shadow.repair();
         self.bar.work_area_gap = self.bar.work_area_gap.min(Bar::GAP_MAX);

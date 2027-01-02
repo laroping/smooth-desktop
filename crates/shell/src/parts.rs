@@ -183,9 +183,10 @@ fn look() -> home::Look {
     home::Look {
         light,
         accent: byte(accent.r) | byte(accent.g) << 8 | byte(accent.b) << 16,
-        clear: !cfg.look.old_files && sys.transparency && cfg.look.glass != smooth_core::config::Glass::Solid,
-        glass: sys.transparency && cfg.look.glass != smooth_core::config::Glass::Solid,
-        tint: cfg.look.tint,
+        // whatever the background of the bar is
+        clear: !cfg.look.old_files && sys.transparency,
+        glass: sys.transparency && (!cfg.look.old_files || cfg.look.glass != smooth_core::config::Glass::Solid),
+        tint: cfg.look.of_windows(),
         blur: blur(cfg.look.blur),
         cover: cfg.look.cover,
         gloss: cfg.look.gloss,
@@ -214,7 +215,7 @@ pub fn share_accent(c: Color) {
 pub fn share_shape(look: &smooth_core::config::Look, written: bool) {
     use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
     static SAID: AtomicU32 = AtomicU32::new(0);
-    let now = [look.corners.to_bits(), look.cover.to_bits(), look.gloss.to_bits(), look.frost.to_bits(), look.blur as u32, u32::from(look.tiles)].into_iter().fold(look.tint.to_bits(), |a, b| a.rotate_left(7).wrapping_mul(31) ^ b) | 1;
+    let now = [look.corners.to_bits(), look.cover.to_bits(), look.gloss.to_bits(), look.frost.to_bits(), look.blur as u32, u32::from(look.tiles)].into_iter().fold(look.of_windows().to_bits(), |a, b| a.rotate_left(7).wrapping_mul(31) ^ b) | 1;
     if !written {
         // as it was when the program started
         let _ = SAID.compare_exchange(0, now, Relaxed, Relaxed);
@@ -265,7 +266,12 @@ pub fn take_rest() {
 const REST: [&str; 2] = [r"Software\Classes\CompressedFolder\shell\open", r"Software\Classes\Folder\shell\explore"];
 /// Folders are Explorer's again.
 pub fn give_folders() {
-    FOLDERS.into_iter().chain(REST).for_each(give);
+    let all = FOLDERS.into_iter().chain(REST).filter(|k| give(k)).count();
+    if all > 0 {
+        // Explorer keeps in mind what it has read there, and would go on asking for what is gone.
+        use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_FLUSHNOWAIT, SHCNF_IDLIST};
+        unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST | SHCNF_FLUSHNOWAIT, None, None) };
+    }
 }
 /// `None`: nobody has said anything there.
 pub fn ours(root: HKEY, key: &str) -> Option<bool> {
@@ -276,6 +282,9 @@ pub fn ours(root: HKEY, key: &str) -> Option<bool> {
     Some(command.is_some_and(|c| c.contains(&format!("\" {FILES} \""))))
 }
 fn take(key: &str, line: &str) {
+    if hollow(key) {
+        util::reg_delete_tree(HKEY_CURRENT_USER, key);
+    }
     if ours(HKEY_CURRENT_USER, key) == Some(false) {
         return;
     }
@@ -288,10 +297,22 @@ fn take(key: &str, line: &str) {
         util::reg_delete_tree(HKEY_CURRENT_USER, key);
     }
 }
-fn give(key: &str) {
-    if ours(HKEY_CURRENT_USER, key) == Some(true) {
+/// Gives it back. True: there was something.
+fn give(key: &str) -> bool {
+    let there = ours(HKEY_CURRENT_USER, key) == Some(true) || hollow(key);
+    if there {
         util::reg_delete_tree(HKEY_CURRENT_USER, key);
     }
+    there
+}
+/// A place that says it opens folders, but not with what: nobody's, and with it Windows opens none at all ("does not have an app associated").
+fn hollow(key: &str) -> bool {
+    let said = |at: &str, name: &str| util::reg_text(HKEY_CURRENT_USER, at, name).is_some_and(|t| !t.trim().is_empty());
+    let command = format!(r"{key}\command");
+    util::reg_exists(HKEY_CURRENT_USER, key)
+        && util::reg_keys(HKEY_CURRENT_USER, key).iter().all(|k| k.eq_ignore_ascii_case("command"))
+        && !["", "DelegateExecute"].iter().any(|n| said(&command, n))
+        && !["DelegateExecute", "ExplorerCommandHandler", "SubCommands"].iter().any(|n| said(key, n))
 }
 
 pub fn start(args: &str) -> bool {
@@ -489,6 +510,13 @@ mod tests {
         assert!(command("").is_some_and(|c| c.ends_with("--files \"%1\"")) && command("DelegateExecute").as_deref() == Some(""));
         give(&key);
         assert_eq!((ours(HKEY_CURRENT_USER, &key), command("")), (None, None));
+        // What was left half done goes, whoever did it: with it no folder could be opened.
+        for half in [key.clone(), format!(r"{key}\command")] {
+            util::reg_delete_tree(HKEY_CURRENT_USER, &root);
+            util::reg_set_text(HKEY_CURRENT_USER, &half, "DelegateExecute", "").unwrap();
+            assert!(hollow(&key) && give(&key) && !util::reg_exists(HKEY_CURRENT_USER, &key), "{half}");
+        }
+        assert!(!hollow(&key) && !give(&key));
         // Simulate the other application on a fresh, non-volatile class.
         util::reg_delete_tree(HKEY_CURRENT_USER, &root);
         // Another program's is left alone, both ways.

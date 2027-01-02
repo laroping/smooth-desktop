@@ -149,7 +149,7 @@ unsafe extern "system" fn hint_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> 
                     let round = if winrust_common::style::style().square() { 0 } else { sc(16) };
                     winrust_common::ice::shine(dc, r, round, 0.7, SCALE.get());
                     GdiFlush();
-                    winrust_common::frost::alpha(bits, &[pal().bg], winrust_common::frost::tinted(150).into());
+                    winrust_common::frost::alpha(bits, &[pal().bg], winrust_common::frost::tinted(80).into());
                     BitBlt(to, 0, 0, r.right, r.bottom, dc, 0, 0, SRCCOPY);
                 });
             }

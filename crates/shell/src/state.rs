@@ -145,6 +145,9 @@ pub enum Slide {
     Cover,
     Gloss,
     Frost,
+    WindowTint,
+    IslandGloss,
+    IslandFrost,
     IconSize,
     BarHeight,
     WorkAreaGap,
@@ -613,7 +616,7 @@ impl State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
         let now = os::util::local_now();
         State {
-            pal: Palette::new(true, accent, cfg.look.tint),
+            pal: crate::surface::palette(true, accent, &cfg.look),
             cfg,
             look,
             accent,

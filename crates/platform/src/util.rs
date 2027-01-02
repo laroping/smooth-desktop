@@ -131,6 +131,16 @@ pub fn reg_delete(root: HKEY, path: &str, name: &str) {
     }
 }
 
+pub fn reg_exists(root: HKEY, path: &str) -> bool {
+    unsafe {
+        let mut k = HKEY::default();
+        let there = RegOpenKeyExW(root, &HSTRING::from(path), None, KEY_READ, &mut k).is_ok();
+        if there {
+            let _ = RegCloseKey(k);
+        }
+        there
+    }
+}
 /// Removes a key and everything in it.
 pub fn reg_delete_tree(root: HKEY, path: &str) {
     unsafe {
