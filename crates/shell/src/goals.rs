@@ -176,7 +176,9 @@ impl Drop for Flight {
         // What hides the window goes first, or for a moment there would be nothing where it is.
         self.hides = None;
         self.glaze = None;
-        win::destroy(self.show);
+        if self.show != 0 {
+            win::destroy(self.show);
+        }
     }
 }
 
@@ -262,7 +264,7 @@ pub fn front(h: isize) {
             return;
         }
         // One on glass tells us before it goes.
-        if !known || sheer(h).is_some() || unsafe { IsIconic(hwnd(h)) }.as_bool() {
+        if !known || sheer(h).is_some() || other(h) || unsafe { IsIconic(hwnd(h)) }.as_bool() {
             *s = None;
             return;
         }
@@ -410,7 +412,10 @@ fn sheer(h: isize) -> Option<bool> {
     let glass = unsafe { GetPropW(w, PCWSTR(winrust_common::frost::MARK.as_ptr())) }.0 as usize;
     (matches!(glass, 1 | 2) && mine(h)).then_some(glass == 2)
 }
-/// Not one that belongs to another bar.
+/// That of another bar, which has other data: that one lets it fly.
+fn other(h: isize) -> bool {
+    does(h) && !mine(h)
+}
 fn mine(h: isize) -> bool {
     let of = unsafe { GetPropW(hwnd(h), PCWSTR(winrust_common::veil::DOES)) }.0 as usize;
     of == own()
@@ -431,6 +436,9 @@ pub fn poised(of: usize, h: isize) -> bool {
     FLIGHTS.with_borrow_mut(|f| f.iter_mut().find(|f| f.window == h && !f.comes).is_some_and(|f| f.left.is_some() || f.go(false)))
 }
 fn go(h: isize, closing: bool, ours: bool) {
+    if other(h) {
+        return;
+    }
     let cover = STILL.with_borrow_mut(|s| s.take_if(|s| s.shown.is_some())).filter(|s| s.window == h);
     let Some((upright, (place, bar))) = GOALS.with_borrow(|g| g.windows.get(&h).filter(|_| g.genie).map(|w| (g.upright, *w))) else { return };
     // One that is still on its way out of the bar turns round. What hides the window stays until that is gone.
@@ -471,8 +479,7 @@ pub fn arrive(h: isize, from: Option<(RECT, isize)>) {
     if unsafe { GetWindowLongW(hwnd(h), GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0 {
         return;
     }
-    // That of another bar, which is being tried out.
-    if does(h) && !mine(h) {
+    if other(h) {
         return;
     }
     let Some((upright, (place, bar))) = GOALS.with_borrow(|g| Some((g.upright, from.or_else(|| g.windows.get(&h).copied())?)).filter(|_| g.genie)) else { return };
@@ -529,7 +536,11 @@ pub fn advance() {
                     // The window looks as its picture does: one for the other, in one image of the screen.
                     let there = over > Duration::from_millis(12);
                     if there {
+                        let _first = Hurry::new();
                         let _ = unsafe { DwmFlush() };
+                        f.hides = None;
+                        f.glaze = None;
+                        win::destroy(std::mem::take(&mut f.show));
                     }
                     return !there;
                 }
