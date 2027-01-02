@@ -157,9 +157,16 @@ pub fn cover() {
         }
     }
 }
-/// Is the taskbar of Explorer there?
+/// Is the taskbar of Explorer there? We have a window of that name, too, for the icons in the tray.
 pub fn there() -> bool {
-    unsafe { FindWindowW(w!("Shell_TrayWnd"), None) }.is_ok()
+    let mut last = None;
+    while let Ok(h) = unsafe { FindWindowExW(None, last, w!("Shell_TrayWnd"), None) } {
+        if crate::wins::pid(h) != std::process::id() {
+            return true;
+        }
+        last = Some(h);
+    }
+    false
 }
 /// After Explorer restarted: its new taskbar knows nothing of the old one.
 pub fn cover_again() {

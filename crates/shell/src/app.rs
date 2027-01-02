@@ -1129,7 +1129,9 @@ impl App {
                 }
                 self.reserve();
                 self.after(Tick::Cover, 1500);
-                if std::mem::take(&mut self.early) {
+                // Our own tray says the same, and that changes nothing.
+                if self.early && taskbar::there() {
+                    self.early = false;
                     self.after(Tick::Early, 2500);
                 }
             }
