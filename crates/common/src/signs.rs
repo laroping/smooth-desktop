@@ -90,18 +90,22 @@ pub unsafe fn strokes(dc: HDC, r: RECT, scale: f32, points: &[[(f32, f32); 2]], 
 pub fn tab_height(scale: f32) -> i32 {
     (28.0 * scale).round() as i32 | 1
 }
+/// How wide the button for another tab is: smaller than the tab beside it, which comes first.
+pub fn plus_width(scale: f32) -> i32 {
+    (22.0 * scale).round() as i32 | 1
+}
 /// The button for another tab, on glass: a round tile that is always there, in the middle of `cell`. The same in all of our windows.
 /// `lit`: how far the pointer is on it.
 pub unsafe fn plus(dc: HDC, cell: RECT, scale: f32, ground: u32, lit: f32) {
     let text = crate::style::pal().text;
     let mix = crate::style::mix;
-    let side = (26.0 * scale).round() as i32 | 1;
+    let side = plus_width(scale);
     let (left, top) = ((cell.left + cell.right - side) / 2, (cell.top + cell.bottom - side) / 2);
     let r = RECT { left, top, right: left + side, bottom: top + side };
     unsafe {
         round(dc, r, mix(ground, text, 0.12 + 0.07 * lit), side);
         ice(dc, r, side, 0.85 + 0.15 * lit, scale);
-        strokes(dc, r, scale, &PLUS, mix(mix(ground, text, 0.9), text, lit));
+        strokes(dc, r, scale, &PLUS.map(|l| l.map(|p| (p.0 * 0.85, p.1 * 0.85))), mix(mix(ground, text, 0.9), text, lit));
     }
 }
 pub const CROSS: [[(f32, f32); 2]; 2] = [[(-3.5, -3.5), (3.5, 3.5)], [(-3.5, 3.5), (3.5, -3.5)]];

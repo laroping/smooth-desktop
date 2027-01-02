@@ -138,7 +138,7 @@ impl App {
             p.closes.push(RECT { left: left + wide - inset - close, top: top + inset, right: left + wide - inset, bottom: top + inset + close });
         }
         let after = p.tabs.last().map_or(first, |t| t.right + gap).min(end + gap);
-        p.add = RECT { left: after, top, right: after + (px(26) | 1), bottom };
+        p.add = RECT { left: after, top, right: after + winrust_common::signs::plus_width(self.dpi as f32 / 96.0), bottom };
         self.menu_row(&mut p, title, w);
         let mut y = title + px(MENU);
         if self.pages.now().is_some_and(|p| p.news) {

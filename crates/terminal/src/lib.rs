@@ -218,7 +218,7 @@ impl App {
             x += w + gap;
         }
         // as wide as its round tile, so that it is as far from the tab as in the file manager
-        let plus = self.px(26) | 1;
+        let plus = winrust_common::signs::plus_width(self.dpi as f32 / 96.0);
         let add = RECT { left: x, top, right: x + plus, bottom };
         let choose = RECT { left: x + plus + gap, top, right: x + plus + side + gap, bottom };
         Layout { tabs, closes, add, choose }
