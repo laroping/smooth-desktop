@@ -49,6 +49,8 @@ const SETTLES: Duration = Duration::from_millis(130);
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
+    /// The open windows of the parts are to have the glass that was chosen.
+    Glass,
     /// The window in front has been there for a moment.
     Front,
     /// A screenshot is being taken while something is open.
@@ -979,6 +981,11 @@ impl App {
             }
             Tick::Save => self.save(),
             Tick::Restyle => self.restyle(),
+            Tick::Glass => {
+                // They read the settings themselves.
+                self.save();
+                crate::parts::reglass();
+            }
             Tick::Display => self.rebuild(),
             Tick::Trim => {
                 if self.shown.panel.is_none() {
@@ -2929,6 +2936,12 @@ impl App {
 
     // Settings and files.
 
+    /// Soon, and not more often than that while a slider is moved.
+    fn reglass(&mut self) {
+        if !self.waiting(Tick::Glass) {
+            self.after(Tick::Glass, 60);
+        }
+    }
     pub(crate) fn set_tint(&mut self, tint: f32) {
         let tint = tint.clamp(0.3, 0.95);
         if (self.st.cfg.look.tint - tint).abs() < 0.0001 { return; }
@@ -2936,6 +2949,7 @@ impl App {
         self.st.pal = Palette::new(self.st.pal.dark, self.st.pal.accent, tint);
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        self.reglass();
         let mut refresh = false;
         for screen in &mut self.screens {
             refresh |= screen.retint(&self.st, self.motion).is_err();
@@ -2980,6 +2994,10 @@ impl App {
             if was.look.theme != now.look.theme || was.look.old_files != now.look.old_files || (was.look.glass == Glass::Solid) != (now.look.glass == Glass::Solid) || was.general.language != now.general.language {
                 self.save();
                 crate::parts::restyle();
+            }
+            let glass = |l: &smooth_core::config::Look| (l.blur, l.cover, l.gloss, l.tiles, l.corners, l.tint, l.genie);
+            if glass(&was.look) != glass(&now.look) {
+                self.reglass();
             }
             self.look();
             if was.look.glass != now.look.glass {

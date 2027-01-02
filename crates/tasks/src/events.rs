@@ -62,7 +62,9 @@ pub(crate) fn run_loop(app: Rc<App>, show: bool) {
                 None
             }
             m if style_msg != 0 && m == style_msg => {
-                unsafe { winrust_common::xfade::over(hwnd as _) };
+                if w != winrust_common::style::GLASS {
+                    unsafe { winrust_common::xfade::over(hwnd as _) };
+                }
                 winrust_common::style::reload();
                 a.apply_theme();
                 a.update_tray_meter();

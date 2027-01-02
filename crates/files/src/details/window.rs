@@ -139,10 +139,9 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
             } else if inside(&btn_rect(cr), x, y) {
                 let info = snapshot();
                 if info.can_props {
-                    ui::press(PROP_KEY);
+                    HELD.set(true);
+                    SetCapture(h);
                     InvalidateRect(h, ptr::null(), 0);
-                    UpdateWindow(h);
-                    properties(&info.path);
                 }
             } else {
                 SetFocus(h);
@@ -158,6 +157,17 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
             0
         }
         WM_LBUTTONUP => {
+            if HELD.take() {
+                ReleaseCapture();
+                ui::press(PROP_KEY);
+                InvalidateRect(h, ptr::null(), 0);
+                UpdateWindow(h);
+                let mut cr: RECT = std::mem::zeroed();
+                GetClientRect(h, &mut cr);
+                let info = snapshot();
+                if inside(&btn_rect(cr), x, y) && info.can_props { properties(&info.path); }
+                return 0;
+            }
             if let Some((start_x, start_w)) = DRAG.take() {
                 ReleaseCapture();
                 finish_drag(h, start_x, start_w);
@@ -177,6 +187,7 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
         }
         // the capture went elsewhere (Alt+Tab, a popup): the drag ends at the last width
         WM_CAPTURECHANGED => {
+            if HELD.take() { InvalidateRect(h, ptr::null(), 0); }
             if let Some((start_x, start_w)) = DRAG.take() {
                 finish_drag(h, start_x, start_w);
             }

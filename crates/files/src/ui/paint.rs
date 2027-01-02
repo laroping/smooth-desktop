@@ -126,11 +126,13 @@ pub(crate) unsafe fn glow(dc: HDC, key: i32, r: RECT, base: u32, to: u32, rad: i
 
 /// A button with a word on it, as a tile of ice. `main`: the one that is meant, which is a little brighter. False: there is no ice, and
 /// nothing was painted.
-pub(crate) unsafe fn tile(dc: HDC, r: RECT, main: bool, hot: bool, can: bool) -> bool {
+pub(crate) unsafe fn tile(dc: HDC, r: RECT, main: bool, hot: bool, can: bool) -> bool { tile_down(dc, r, main, hot, can, 0.0) }
+/// The same; `down`: how far it is pressed.
+pub(crate) unsafe fn tile_down(dc: HDC, r: RECT, main: bool, hot: bool, can: bool, down: f32) -> bool {
     if !winrust_common::ice::on() { return false; }
     let base = if main { 0.12 } else { 0.06 };
-    fill(dc, r, mix(pal().bg, pal().text, if can { base + if hot { 0.06 } else { 0.0 } } else { 0.04 }), sc(16));
-    ice(dc, r, sc(16), if !can { 0.25 } else if main { 0.75 } else { 0.5 } + if can && hot { 0.2 } else { 0.0 });
+    fill(dc, r, mix(pal().bg, pal().text, if can { base + if hot { 0.06 } else { 0.0 } + 0.16 * down } else { 0.04 }), sc(16));
+    ice(dc, r, sc(16), if !can { 0.25 } else if main { 0.75 } else { 0.5 } + if can && hot { 0.2 } else { 0.0 } + 0.3 * down);
     true
 }
 /// What is clicked lights up: in white where it is of ice, and else in the accent.

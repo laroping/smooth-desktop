@@ -51,7 +51,10 @@ pub fn on(h: HWND) -> bool { unsafe { !GetPropW(root(h), MARK.as_ptr()).is_null(
 /// under ours and a pixel beside them. An empty region for its old blur only makes it look at the alpha.
 pub fn frame(h: HWND) {
     let (wanted, was) = (crate::home::look().is_some_and(|l| l.clear), on(h));
-    if wanted == was || root(h) != h { return; }
+    if root(h) != h { return; }
+    // It has glass already, but another kind of it was chosen meanwhile.
+    if wanted && was && unsafe { GetPropW(h, MARK.as_ptr()) } as usize != 1 + usize::from(crate::home::look().map_or(1, |l| l.blur)) { again(h); }
+    if wanted == was { return; }
     unsafe {
         let glass = tell(h, wanted);
         if glass { SetPropW(h, MARK.as_ptr(), (1 + usize::from(crate::home::look().map_or(1, |l| l.blur))) as _); } else { RemovePropW(h, MARK.as_ptr()); }
@@ -262,6 +265,44 @@ pub fn field(child: HWND, glass: bool, ground: u32, through: u32, kept: u32) {
         if glass { laid(child); }
     }
 }
+/// What the window around it has painted where a field is, without the field: `Shown` keeps it here, and leaves the place on the screen alone.
+/// So the field is there in every image, and lies on just what is around it.
+struct Back { h: HWND, size: (i32, i32), px: Vec<u32> }
+thread_local!(static BACKS: std::cell::RefCell<Vec<Back>> = const { std::cell::RefCell::new(vec![]) });
+/// The fields that can be seen in the window of `to`, in the coordinates of that DC. What `px`, `size` large, has there is kept for them.
+unsafe fn backs(to: HDC, px: &[u32], size: (i32, i32)) -> Vec<RECT> {
+    unsafe {
+        let (up, mut org) = (WindowFromDC(to), windows_sys::Win32::Foundation::POINT { x: 0, y: 0 });
+        if up.is_null() { return vec![]; }
+        GetViewportOrgEx(to, &mut org);
+        let all: Vec<HWND> = FIELDS.with_borrow(|all| all.iter().map(|f| f.h).collect());
+        BACKS.with_borrow_mut(|b| b.retain(|b| all.contains(&b.h)));
+        let mut out = vec![];
+        for h in all {
+            if GetParent(h) != up || GetWindowLongW(h, GWL_STYLE) as u32 & WS_VISIBLE == 0 { continue; }
+            let mut r: RECT = std::mem::zeroed();
+            GetClientRect(h, &mut r);
+            MapWindowPoints(h, up, (&raw mut r).cast(), 2);
+            (r.left, r.right, r.top, r.bottom) = (r.left - org.x, r.right - org.x, r.top - org.y, r.bottom - org.y);
+            if r.left < 0 || r.top < 0 || r.right > size.0 || r.bottom > size.1 || r.right <= r.left || r.bottom <= r.top { continue; }
+            let part = (r.top..r.bottom).flat_map(|y| &px[(y * size.0 + r.left) as usize..(y * size.0 + r.right) as usize]).copied().collect();
+            let new = Back { h, size: (r.right - r.left, r.bottom - r.top), px: part };
+            BACKS.with_borrow_mut(|b| match b.iter_mut().find(|b| b.h == h) { Some(old) => *old = new, None => b.push(new) });
+            out.push(r);
+        }
+        out
+    }
+}
+/// A pixel of a field whose ground is `ground` (both as BGR), on `back`, which is premultiplied.
+fn on_back(rgb: u32, ground: u32, back: u32) -> u32 {
+    const FAR: u32 = 200; // as in `alpha`
+    let part = |c: u32, s: u32| c >> s & 0xFF;
+    let far = [16, 8, 0].into_iter().map(|s| part(rgb, s).abs_diff(part(ground, s))).max().unwrap_or(0).min(FAR);
+    let left = FAR - far;
+    let a = (part(back, 24) * left + 255 * far) / FAR;
+    let c = |s: u32| ((part(back, s) * left + FAR / 2) / FAR + part(rgb, s).saturating_sub((part(ground, s) * left + FAR / 2) / FAR)).min(a) << s;
+    a << 24 | c(16) | c(8) | c(0)
+}
 /// Lays the picture of a field where it belongs.
 fn laid(h: HWND) {
     let Some(f) = FIELDS.with_borrow(|all| all.iter().find(|f| f.h == h).copied()) else { return };
@@ -271,8 +312,29 @@ fn laid(h: HWND) {
         GetClientRect(h, &mut r);
         MapWindowPoints(h, up, &mut at, 1);
         let (from, to) = (GetDCEx(h, null_mut(), DCX_CACHE), GetDCEx(up, null_mut(), DCX_CACHE));
-        SetViewportOrgEx(to, at.x, at.y, null_mut());
-        put(to, from, r, &[f.through], f.kept);
+        let done = BACKS.with_borrow(|b| {
+            let Some(b) = b.iter().find(|b| b.h == h && b.size == (r.right, r.bottom)) else { return false };
+            let mut info: BITMAPINFO = std::mem::zeroed();
+            info.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: r.right, biHeight: -r.bottom, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
+            let (dc, mut bits) = (CreateCompatibleDC(from), null_mut());
+            let bmp = CreateDIBSection(from, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+            if !bmp.is_null() {
+                let old = SelectObject(dc, bmp as HGDIOBJ);
+                BitBlt(dc, 0, 0, r.right, r.bottom, from, 0, 0, SRCCOPY);
+                GdiFlush();
+                let ground = (f.ground & 0xFF) << 16 | (f.ground & 0xFF00) | (f.ground >> 16 & 0xFF);
+                for (p, back) in std::slice::from_raw_parts_mut(bits as *mut u32, b.px.len()).iter_mut().zip(&b.px) { *p = on_back(*p & 0x00FF_FFFF, ground, *back); }
+                BitBlt(to, at.x, at.y, r.right, r.bottom, dc, 0, 0, SRCCOPY);
+                SelectObject(dc, old);
+                DeleteObject(bmp as HGDIOBJ);
+            }
+            DeleteDC(dc);
+            !bmp.is_null()
+        });
+        if !done {
+            SetViewportOrgEx(to, at.x, at.y, null_mut());
+            put(to, from, r, &[f.through], f.kept);
+        }
         ReleaseDC(up, to);
         ReleaseDC(h, from);
     }
@@ -493,7 +555,12 @@ impl Shown {
                     alpha(&mut line[r.left as usize..r.right as usize], through, *kept);
                 }
             }
-            if let Some(r) = meet(&seen, &whole) { BitBlt(to, r.left, r.top, r.right - r.left, r.bottom - r.top, self.dc, r.left, r.top, SRCCOPY); }
+            if let Some(r) = meet(&seen, &whole) {
+                let was = SaveDC(to);
+                for f in backs(to, pixels, size) { ExcludeClipRect(to, f.left, f.top, f.right, f.bottom); }
+                BitBlt(to, r.left, r.top, r.right - r.left, r.bottom - r.top, self.dc, r.left, r.top, SRCCOPY);
+                RestoreDC(to, was);
+            }
         }
     }
     fn free(&mut self) {
@@ -575,6 +642,16 @@ mod tests {
     fn a_list_covers_more_or_less_and_usually_as_much_as_it_was_meant() {
         assert_eq!((covered(200, 0.5), covered(200, 1.0), covered(200, 0.0)), (200, 255, 50));
         assert!(covered(200, 0.3) < 200 && covered(200, 0.7) > 200);
+    }
+    #[test]
+    fn a_field_lies_on_what_is_around_it() {
+        let back = 0xA012_1416;
+        assert_eq!(on_back(0x0020_2020, 0x0020_2020, back), back, "its ground is not seen");
+        assert_eq!(on_back(0x00FF_FFFF, 0x0020_2020, back), 0xFFFF_FFFF, "letters are whole");
+        for v in (0x20..=0xFFu32).step_by(7) {
+            let p = on_back(v * 0x0001_0101, 0x0020_2020, back);
+            assert!([16, 8, 0].iter().all(|s| (p >> s & 255) <= p >> 24), "{p:x}");
+        }
     }
     #[test]
     fn a_light_window_lets_less_through() {

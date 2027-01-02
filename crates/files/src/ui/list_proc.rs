@@ -68,7 +68,18 @@ pub(crate) unsafe fn firm(h: HWND, r: Option<RECT>) {
     GetClientRect(h, &mut all);
     SendMessageW(h, LVM_GETORIGIN, 0, &mut at as *mut _ as isize);
     let now = (h as isize, SendMessageW(h, LVM_GETTOPINDEX, 0, 0), at.x, at.y, all.right, all.bottom);
-    let moved = STAND.replace(now) != now;
+    let was = STAND.replace(now);
+    let moved = was != now;
+    // Where its scroll bar is now there may have been the ends of rows before, and nobody paints anything there.
+    if moved {
+        let (up, mut out, mut from): (HWND, RECT, POINT) = (GetParent(h), std::mem::zeroed(), std::mem::zeroed());
+        GetWindowRect(h, &mut out);
+        MapWindowPoints(ptr::null_mut(), up, &mut out as *mut _ as *mut POINT, 2);
+        MapWindowPoints(h, up, &mut from, 1);
+        for r in [RECT { left: from.x + all.right, ..out }, RECT { top: from.y + all.bottom, ..out }] {
+            if r.right > r.left && r.bottom > r.top { winrust_common::frost::clear(up, r); }
+        }
+    }
     winrust_common::frost::beneath(h, r.filter(|_| !moved).unwrap_or(all), &[listbg(), headbg()]);
 }
 pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, id: usize, data: usize) -> LRESULT {

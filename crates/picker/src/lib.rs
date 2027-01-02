@@ -185,11 +185,50 @@ unsafe fn run(h: HWND,v: &View,folder: PathBuf, filters:&[(&str,&str)], host:HWN
     Choice::Windows
 }
 
+/// In the larger program a file is chosen in its file manager, here as everywhere else. None: there is none, or it did not start.
+fn file_manager(owner: HWND, start: Option<&Path>, spec: &str) -> Option<Option<PathBuf>> {
+    use std::{io::Read, os::windows::process::CommandExt, process::{Command, Stdio}, sync::mpsc};
+    winrust_common::home::dir()?;
+    let mut c=Command::new(std::env::current_exe().ok()?);
+    c.arg("--files").args(start).args(["--new-window","--pick=open"]).arg(format!("--pick-of={}",owner as isize)).arg(format!("--pick-kinds={}",spec.trim_end_matches('|')));
+    let mut it=c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(0x0800_0000).spawn().ok()?;
+    unsafe { AllowSetForegroundWindow(it.id()); }
+    let mut out=it.stdout.take()?;
+    let (tell,told)=mpsc::channel();
+    std::thread::spawn(move || { let mut said=vec![]; let _=out.read_to_end(&mut said); let _=it.wait(); let _=tell.send(said); });
+    unsafe {
+        // The window that asks waits, but goes on painting itself.
+        let disable=!owner.is_null() && IsWindowEnabled(owner)!=0;
+        if disable { EnableWindow(owner,0); }
+        let said=loop {
+            match told.try_recv() { Ok(s)=>break Some(s), Err(mpsc::TryRecvError::Disconnected)=>break None, Err(_)=>{} }
+            let mut m=MSG::default();
+            while PeekMessageW(&mut m,null_mut(),0,0,PM_REMOVE)!=0 {
+                if m.message==WM_QUIT {
+                    PostQuitMessage(m.wParam as i32);
+                    if disable { EnableWindow(owner,1); }
+                    return Some(None);
+                }
+                TranslateMessage(&m);
+                DispatchMessageW(&m);
+            }
+            MsgWaitForMultipleObjects(0,null(),0,30,QS_ALLINPUT);
+        };
+        if disable { EnableWindow(owner,1); }
+        if !owner.is_null() { SetForegroundWindow(owner); }
+        Some(String::from_utf8_lossy(&said?).lines().find(|l| !l.is_empty()).map(PathBuf::from))
+    }
+}
+
 /// Keep the last folder in this UI thread only. Do not feed an explicit switch
 /// to the Windows dialog back into the companion.
 pub fn choose(owner: HWND, spec: &str, fallback: impl FnOnce() -> Option<PathBuf>) -> Option<PathBuf> {
     thread_local! { static LAST: RefCell<Option<PathBuf>> = const { RefCell::new(None) }; }
     let start=LAST.with_borrow(Clone::clone);
+    if let Some(chosen)=file_manager(owner,start.as_deref(),spec) {
+        if let Some(f)=&chosen { LAST.set(f.parent().map(Path::to_owned)); }
+        return chosen;
+    }
     let file=match open(owner,start.as_deref(),spec,false) {
         Choice::Cancel=>return None,
         Choice::File(path)=>path,

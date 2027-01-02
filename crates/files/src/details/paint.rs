@@ -155,14 +155,16 @@ pub(super) unsafe fn paint(h: HWND) {
     let btn = geo.btn;
     SelectObject(dc, layout.fonts[2]);
     let on = HOVER.get() && info.can_props;
-    let (t, p) = if info.can_props { (ui::hover_amt(PROP_KEY, on), ui::press_amt(PROP_KEY)) } else { (0.0, 0.0) };
+    let (t, p) = if info.can_props { (ui::hover_amt(PROP_KEY, on), if HELD.get() { 1.0 } else { ui::press_amt(PROP_KEY) }) } else { (0.0, 0.0) };
     let edge = if info.can_props { pal().line } else { ui::mix(pal().line, pal().bg, 0.4) };
-    if !ui::tile(dc, btn, false, on || p > 0.0, info.can_props) {
+    if !ui::tile_down(dc, btn, false, on || p > 0.0, info.can_props, p) {
     ui::fill(dc, btn, ui::mix(edge, pal().text, 0.18 * t), sc(8));
     let inner = RECT { left: btn.left + 1, top: btn.top + 1, right: btn.right - 1, bottom: btn.bottom - 1 };
     let base = if info.can_props { ui::mix(ui::mix(ui::pill(), pal().hover, t), pal().accent, 0.35 * p) } else { ui::mix(ui::pill(), pal().bg, 0.3) };
     ui::fill(dc, inner, base, sc(7));
     }
+    // it goes down a little, too
+    let btn = RECT { top: btn.top + (sc(1) as f32 * 2.0 * p).round() as i32, ..btn };
     ui::text(dc, properties_label(), btn, if info.can_props { pal().text } else { ui::off() }, DT_CENTER);
     drop(layout);
 

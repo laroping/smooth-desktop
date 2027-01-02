@@ -172,6 +172,10 @@ fn store(s: Style) {
     READ_AT.store(now_ms().max(1), Relaxed);
 }
 
+/// The `WPARAM` of `msg` when nothing has changed but the glass: how it blurs, what it lets through, its light and its corners. It comes many
+/// times in a second while somebody moves a slider.
+pub const GLASS: usize = 1;
+
 /// Re-read every cached value on the next call (invoked when another program broadcasts a look change).
 pub fn reload() {
     crate::home::refresh_look();

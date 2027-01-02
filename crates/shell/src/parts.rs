@@ -227,11 +227,18 @@ pub fn share_shape(look: &smooth_core::config::Look, written: bool) {
 
 /// Tell the open ones that the colours or the language are others now.
 pub fn restyle() {
+    told(0);
+}
+/// The same, where only their glass is another one.
+pub fn reglass() {
+    told(winrust_common::style::GLASS);
+}
+fn told(what: usize) {
     use windows_core::w;
     use windows::Win32::Foundation::{LPARAM, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::*;
     unsafe {
-        let _ = PostMessageW(Some(HWND_BROADCAST), RegisterWindowMessageW(w!("WinRustStyleChanged")), WPARAM(0), LPARAM(0));
+        let _ = PostMessageW(Some(HWND_BROADCAST), RegisterWindowMessageW(w!("WinRustStyleChanged")), WPARAM(what), LPARAM(0));
     }
 }
 

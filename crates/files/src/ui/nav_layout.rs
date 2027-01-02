@@ -10,6 +10,13 @@ pub(crate) fn nav_fits(cw: i32) -> bool {
 
 /// Glass behind the window, where that was chosen. The lists and the field for addresses and names are windows of Windows that
 /// know nothing of it: each lies on it as a layer. Of the field only the text does, the rest is what the bar paints there.
+/// The settings of the glass are others now: all of it is painted with them.
+pub(crate) unsafe fn reglass(h: HWND) {
+    if crate::desk() { InvalidateRect(h, ptr::null(), 1); return; }
+    see_through(h);
+    for l in ST.with(|c| c.try_borrow().map_or([ptr::null_mut(); 2], |s| [s.main_list, s.glist])).into_iter().filter(|l| !l.is_null()) { super::list_proc::ground(l); }
+    RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_NOERASE);
+}
 unsafe fn see_through(h: HWND) {
     use winrust_common::frost;
     thread_local!(static WAS: Cell<bool> = const { Cell::new(false) });

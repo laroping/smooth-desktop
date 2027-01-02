@@ -59,8 +59,25 @@ unsafe fn pad_menu(m: HMENU) {
         mi.fMask = MIIM_DATA;
         if GetMenuItemInfoW(m, 0, 1, &mut mi) != 0 && ours(ODT_MENU, mi.dwItemData).is_some_and(is_pad) { return; }
     }
+    no_icons(m, count);
     insert_pad(m, 0);
     insert_pad(m, GetMenuItemCount(m).max(0) as u32);
+}
+
+/// Where no row of a menu has an icon no room is kept for one: the words begin at its left edge.
+unsafe fn no_icons(m: HMENU, count: i32) {
+    let mut rows = vec![];
+    for pos in 0..count as u32 {
+        let mut mi: MENUITEMINFOW = std::mem::zeroed();
+        mi.cbSize = size_of::<MENUITEMINFOW>() as u32;
+        mi.fMask = MIIM_DATA;
+        if GetMenuItemInfoW(m, pos, 1, &mut mi) == 0 { return; }
+        let Some(e) = ours(ODT_MENU, mi.dwItemData) else { return };
+        // those of other programs get theirs late, or paint them themselves
+        if e.shell || !e.glyph.is_empty() || !e.bitmap.is_null() || e.icon.is_some() || e.checkmarks.iter().any(|c| !c.is_null()) { return; }
+        rows.push(mi.dwItemData);
+    }
+    ITEMS.with_borrow_mut(|v| for e in v.iter_mut() { if rows.contains(&(&**e as *const Entry as usize)) { e.bare = true; } });
 }
 
 /// Called before a menu is shown: reserves the pixels `trim` removes. Works for our own and themed Shell menus.
@@ -135,6 +152,7 @@ mod tests {
             sep(sub);
             item(sub, 10, "", "List", false);
             pad_menu(m);
+            assert!(ITEMS.with_borrow(|v| v.iter().filter(|e| !is_pad(e)).all(|e| e.bare)), "no icon in them, and no room for one");
             pad_menu(m); // tracking must not stack a second pair of spacers
             assert_eq!(GetMenuItemCount(m), 6);
             assert_eq!(GetMenuItemCount(sub), 5);

@@ -118,7 +118,9 @@ impl Edit {
     }
     /// The free strip before the lines. A click in it marks them.
     pub unsafe fn margin(self, px: i32) {
-        unsafe { self.send(EM_SETMARGINS, EC_LEFTMARGIN as usize, px as isize) };
+        // on the right the scroll bar takes the most of it
+        let right = px / 7;
+        unsafe { self.send(EM_SETMARGINS, (EC_LEFTMARGIN | EC_RIGHTMARGIN) as usize, (px | right << 16) as isize) };
     }
     pub unsafe fn wrap(self, on: bool) {
         WRAPPED.set(on);

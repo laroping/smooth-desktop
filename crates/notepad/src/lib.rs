@@ -690,7 +690,23 @@ unsafe fn elsewhere(h: HWND, path: &Path) -> bool {
 
 unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     if m == style::msg() && m != 0 {
-        dress(h);
+        if wp == style::GLASS {
+            // the text itself stays as it is, which may be a long one
+            style::reload();
+            frost::frame(h);
+            let glass = frost::on(h);
+            with(|a| {
+                if let Some(e) = a.edit() {
+                    frost::sheer(e.0, glass, paint::kept(), None);
+                }
+                for f in a.fields {
+                    frost::field(f, glass, paint::field(), paint::ground(), frost::bars());
+                }
+            });
+            RedrawWindow(h, null(), null_mut(), RDW_INVALIDATE | RDW_ALLCHILDREN);
+        } else {
+            dress(h);
+        }
         return 0;
     }
     match m {

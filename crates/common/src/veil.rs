@@ -49,7 +49,7 @@ pub fn leaves(h: HWND) {
 }
 unsafe fn gone(h: HWND) -> bool {
     unsafe {
-        if layer(h).is_none() { return false; }
+        if layer(h).is_none() { SetWindowLongW(h, GWL_EXSTYLE, GetWindowLongW(h, GWL_EXSTYLE) | WS_EX_LAYERED as i32); }
         SetPropW(h, GONE, 1 as _);
         SetLayeredWindowAttributes(h, 0, 1, LWA_ALPHA);
         crate::frost::rests(h, false);
@@ -70,6 +70,8 @@ unsafe fn small(h: HWND) {
 /// From now on `h` can be hidden by the bar.
 pub fn ready(h: HWND) {
     unsafe {
+        // One inside of another window does not fly, and as a layer of its own it would lose the glass of that.
+        if GetAncestor(h, GA_ROOT) != h { return; }
         if message() == 0 || SetWindowSubclass(h, Some(proc), ID, 0) == 0 { return; }
         ChangeWindowMessageFilterEx(h, message(), MSGFLT_ALLOW, null_mut());
         SetPropW(h, DOES, crate::home::dir().map_or(1, |d| mark_of(d.as_ref())) as _);

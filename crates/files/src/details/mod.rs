@@ -59,6 +59,7 @@ thread_local! {
     static WND: Cell<isize> = const { Cell::new(0) };
     static ENABLED: Cell<bool> = const { Cell::new(false) };
     static HOVER: Cell<bool> = const { Cell::new(false) }; // the pointer rests on the Properties button
+    static HELD: Cell<bool> = const { Cell::new(false) }; // that button is held down
     static GRIP_HOT: Cell<bool> = const { Cell::new(false) }; // the pointer rests on the left-edge grip
     static W_CUR: Cell<i32> = const { Cell::new(-1) }; // remembered width in DIP
     static DRAG: Cell<Option<(i32, i32)>> = const { Cell::new(None) }; // (screen x at drag start, pane width px at drag start)
