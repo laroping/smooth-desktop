@@ -169,7 +169,7 @@ impl App {
             }
             let r = R::new(x, y, x + w, y + h);
             let ink = if th.dark { Rgb(255, 255, 255) } else { Rgb(0, 0, 0) };
-            g.glass(r, g.px(9.0), th.panel, 1.0, th.bg.lerp(ink, 0.16));
+            g.glass(r, g.px(9.0), th.panel, if winrust_common::ice::on() { f32::from(winrust_common::frost::tinted(150)) / 255.0 } else { 1.0 }, th.bg.lerp(ink, 0.16));
             // one line stands in the middle, with as much room on every side; capitals sit below the middle of their line
             if one { g.text_center(R::new(r.l, r.t - g.px(1.0), r.r, r.b - g.px(1.0)), text, Font::Small, th.text) } else { g.text_wrapped(R::new(r.l + side, r.t + over, r.r - side, r.b - over), text, Font::Small, th.text) }
         }

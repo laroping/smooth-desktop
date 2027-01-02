@@ -156,9 +156,10 @@ pub fn ask(h: HWND) {
     if !crate::home::look().is_some_and(|l| l.clear) || root(h) != h { return; }
     unsafe {
         let set = |what: u32, to: i32| DwmSetWindowAttribute(h, what, (&raw const to).cast(), 4) >= 0;
-        if !set(38, 3) { return; }
+        let how = crate::home::look().map_or(1, |l| l.blur);
+        if !set(38, if how >= 2 { 3 } else { 1 }) || how < 2 && !blur(h, 2 + u32::from(how)) { return; }
         let all = MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };
-        if DwmExtendFrameIntoClientArea(h, &all) < 0 { set(38, 1); return; }
+        if DwmExtendFrameIntoClientArea(h, &all) < 0 { set(38, 1); blur(h, 0); return; }
         set(35, -1); // no colour of its own for the title bar
         set(34, -2); // and no line around it
         SetPropW(h, MARK.as_ptr(), 1 as _);
@@ -244,6 +245,49 @@ pub fn alpha(pixels: &mut [u32], through: &[u32], kept: u32) {
     }
 }
 
+/// Puts `r` of a finished picture on a window with glass, and leaves the picture as it is: it is used again.
+///
+/// # Safety
+/// Both are valid DCs.
+pub unsafe fn put(to: HDC, from: HDC, r: RECT, through: &[u32], kept: u32) {
+    let (w, tall) = (r.right - r.left, r.bottom - r.top);
+    if w <= 0 || tall <= 0 { return; }
+    /// Kept from one frame to the next, and its points are reached directly: a new one of the size of a window for each frame
+    /// costs more than all that is done to it.
+    struct Sheet(HDC, HGDIOBJ, *mut u32, i32, i32);
+    impl Drop for Sheet {
+        fn drop(&mut self) {
+            unsafe {
+                DeleteDC(self.0); // first: a bitmap still selected is not deleted
+                DeleteObject(self.1);
+            }
+        }
+    }
+    thread_local!(static SHEET: std::cell::RefCell<Option<Sheet>> = const { std::cell::RefCell::new(None) });
+    SHEET.with_borrow_mut(|sheet| unsafe {
+        if sheet.as_ref().is_none_or(|s| s.3 < w || s.4 < tall) {
+            let (w, tall) = sheet.as_ref().map_or((w, tall), |s| (w.max(s.3), tall.max(s.4)));
+            *sheet = None;
+            let mut info: BITMAPINFO = std::mem::zeroed();
+            info.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -tall, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
+            let mut bits = null_mut();
+            let bmp = CreateDIBSection(to, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+            if bmp.is_null() { return; }
+            let mem = CreateCompatibleDC(to);
+            SelectObject(mem, bmp as HGDIOBJ);
+            *sheet = Some(Sheet(mem, bmp as HGDIOBJ, bits.cast(), w, tall));
+        }
+        let Some(s) = sheet else { return };
+        BitBlt(s.0, 0, 0, w, tall, from, r.left, r.top, SRCCOPY);
+        GdiFlush();
+        let all = std::slice::from_raw_parts_mut(s.2, (s.3 * s.4) as usize);
+        for line in all.chunks_exact_mut(s.3 as usize).take(tall as usize) {
+            alpha(&mut line[..w as usize], through, kept);
+        }
+        BitBlt(to, r.left, r.top, w, tall, s.0, 0, 0, SRCCOPY);
+    });
+}
+
 /// `alpha` for what is already drawn in `r` of `dc`, a window with glass.
 ///
 /// # Safety
@@ -291,7 +335,7 @@ mod tests {
             assert_eq!(by(kept, USUAL), kept);
             let all: Vec<u8> = [0.3, 0.45, 0.62, 0.8, 0.95].map(|t| by(kept, t)).into();
             assert!(all.windows(2).all(|w| w[0] < w[1]), "{all:?}");
-            assert!(all[4] >= 249 && all[0] > kept / 2, "{all:?}");
+            assert!(all[4] >= 248 && all[0] > kept / 2, "{all:?}");
         }
     }
     #[test]

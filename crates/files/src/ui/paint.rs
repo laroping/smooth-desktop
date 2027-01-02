@@ -243,11 +243,16 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     // the details pane toggle: lit while the pane is shown
     if l.side.right > l.side.left {
         let side_on = crate::details::enabled();
-        let side_base = if side_on { mix(pal().bg, pal().accent, 0.16) } else { pal().bg };
+        // of ice, as everything else that is open, or in the accent where there is none
+        let iced = winrust_common::ice::on();
+        let side_base = if !side_on { pal().bg } else if iced { lit() } else { mix(pal().bg, pal().accent, 0.16) };
         let side = glyph::fit(dc, "\u{E946}", l.side);
-        if side_on { fill(dc, side, side_base, sc(8)); }
+        if side_on {
+            fill(dc, side, side_base, sc(8));
+            ice(dc, side, sc(8), 1.0);
+        }
         glow(dc, SIDE, side, side_base, pal().hover, sc(8), hot == SIDE);
-        text(dc, "\u{E946}", side, if side_on { pal().accent } else { pal().text }, DT_CENTER);
+        text(dc, "\u{E946}", side, if side_on && !iced { pal().accent } else { pal().text }, DT_CENTER);
     }
 
     // New button with its drop-down chevron

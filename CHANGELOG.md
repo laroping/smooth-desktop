@@ -14,6 +14,9 @@
 - Start with Windows holds: besides its task it has an entry among the startup apps of Windows now, and what another program takes away of that comes back the next time Smooth Desktop runs. Switched off in the Task Manager it stays off.
 - Smooth Notepad: text files in tabs, laid out like the Notepad of Windows, on glass. With finding and replacing, buttons for Markdown, every usual encoding and line ending, and files of many megabytes. It can take the place of the one of Windows, in Start, the bar, Win+R and folders. Off until you switch it on, and on in Permanent mode (Settings, General).
 - Our terminal can take the place of the ones of Windows: from Start, the bar, the search, Win+R, the menu of the Start button and folders. On in Permanent mode (Settings, General; #112).
+- The task manager is of glass, too, with the same tiles of ice. Its tips, and those of the file manager and the Notepad, are glass as well.
+- Win+R opens only the Run window where the bar is hidden. The bar no longer comes out with it (#124).
+- The red behind the × of a window reaches the very edge: there was a thin line left above it.
 - Deleting what only an administrator may delete no longer shows an error about a "NAP packet" although it worked (#120).
 - Whoever chose the full menu of Windows for the desktop gets back to ours: in that menu, and in Settings, General (#119).
 - The home panel fits on low screens: its list is shorter there, and the field at the bottom is no longer cut off (#116).

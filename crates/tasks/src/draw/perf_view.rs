@@ -21,7 +21,13 @@ impl App {
             }
             let box_r = R::new(r.l + dx, r.t, r.r, r.b);
             if sel || hov {
-                g.round(box_r.inset(g.px(2.0)), g.px(6.0), Some(if sel { th.sel } else { th.hover }), None);
+                let tile = box_r.inset(g.px(2.0));
+                if winrust_common::ice::on() {
+                    g.soft(tile, g.px(12.0), if sel { g.open(th.bg, th.sel) } else { th.hover });
+                    g.ice(tile, g.px(12.0), if sel { 1.0 } else { winrust_common::ice::FAINT });
+                } else {
+                    g.round(tile, g.px(6.0), Some(if sel { th.sel } else { th.hover }), None);
+                }
             }
             let pad = g.px(10.0).min(r.h() / 7);
             let tw = if it.indent > 0 { g.px(56.0) } else { g.px(72.0) };

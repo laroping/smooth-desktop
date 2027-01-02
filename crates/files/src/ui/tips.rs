@@ -93,10 +93,23 @@ unsafe fn tip_size(tw: HWND, text: &str) -> (i32, i32) {
 }
 
 /// The tip follows the current style, so its label stays readable in dark and light themes.
-unsafe fn tip_picture(tw: HWND, at: POINT, size: (i32, i32)) {
+/// One that stays where it is can be of glass: what it shows of the ground is taken once.
+unsafe fn tip_picture(tw: HWND, at: POINT, size: (i32, i32), glass: bool) {
     let (tip_w, tip_h) = size;
+    let round = if winrust_common::style::style().square() { 0.0 } else { winrust_common::home::rounded(size.0 as f32, size.1 as f32, sc(if winrust_common::ice::on() { 9 } else { 6 }) as f32, SCALE.get()) };
+    let glass = glass && winrust_common::ice::on();
     menu::ghost::canvas(tip_w, tip_h, |dc, bits| {
-        fill(dc, rc(0, 0, tip_w, tip_h), pal().bg, 0);
+        if glass {
+            // What lies under it, as it is now: a tip is there for a moment only.
+            let screen = GetDC(ptr::null_mut());
+            BitBlt(dc, 0, 0, tip_w, tip_h, screen, at.x, at.y, SRCCOPY);
+            ReleaseDC(ptr::null_mut(), screen);
+            GdiFlush();
+            winrust_common::ice::pane(bits, tip_w as usize, tip_h as usize, sc(5) as usize, pal().bg);
+            winrust_common::ice::shine(dc, rc(0, 0, tip_w, tip_h), (round * 2.0).round() as i32, 0.7, SCALE.get());
+        } else {
+            fill(dc, rc(0, 0, tip_w, tip_h), pal().bg, 0);
+        }
         let f = font(12, 400, ui_face()) as HFONT;
         let of = SelectObject(dc, f);
         SetBkMode(dc, TRANSPARENT as i32);
@@ -108,7 +121,7 @@ unsafe fn tip_picture(tw: HWND, at: POINT, size: (i32, i32)) {
         GdiFlush();
         let line = pal().line;
         let line = (line & 255) << 16 | line & 0xFF00 | line >> 16 & 255;
-        menu::ghost::cut(bits, tip_w, if winrust_common::style::style().square() { 0.0 } else { winrust_common::home::rounded(size.0 as f32, size.1 as f32, sc(6) as f32, SCALE.get()) }, Some(line));
+        menu::ghost::cut(bits, tip_w, round, (!glass).then_some(line));
         menu::ghost::put(tw, dc, at, size, 255);
     });
 }
@@ -133,6 +146,11 @@ pub(crate) unsafe fn show_tip(hwnd: HWND, k: i32) {
 pub(crate) unsafe fn tip_at(hwnd: HWND, text: String, r: RECT) {
     let tw = tip_window(hwnd);
     if tw.is_null() { return; }
+    // The one before is not to be seen through this one.
+    if winrust_common::ice::on() && IsWindowVisible(tw) != 0 {
+        ShowWindow(tw, SW_HIDE);
+        windows_sys::Win32::Graphics::Dwm::DwmFlush();
+    }
     let (t_w, t_h) = tip_size(tw, &text);
     let mut at = POINT { x: r.left, y: r.top };
     ClientToScreen(hwnd, &mut at);
@@ -147,7 +165,7 @@ pub(crate) unsafe fn tip_at(hwnd: HWND, text: String, r: RECT) {
     };
     let (x, y) = tip_pos(anchor, (t_w, t_h), area, sc(TIP_GAP));
     TIPTEXT.replace(text);
-    tip_picture(tw, POINT { x, y }, (t_w, t_h));
+    tip_picture(tw, POINT { x, y }, (t_w, t_h), true);
     SetWindowPos(tw, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOMOVE | SWP_NOSIZE);
 }
 
@@ -162,7 +180,7 @@ pub(crate) unsafe fn show_drag_hint(hwnd: HWND, x: i32, y: i32, text: &str) {
         TIPTEXT.replace(text.to_owned());
         let mut r = rc(0, 0, 0, 0);
         GetWindowRect(tw, &mut r);
-        tip_picture(tw, POINT { x: r.left, y: r.top }, size);
+        tip_picture(tw, POINT { x: r.left, y: r.top }, size, false);
     }
     let (t_w, t_h) = TIPSIZE.get();
     let mut pt = POINT { x, y };

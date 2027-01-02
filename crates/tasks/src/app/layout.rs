@@ -322,7 +322,22 @@ impl App {
                     self.fresh.set((false, d.ticks));
                 }
                 RestoreDC(mem, kept);
-                winapi::um::wingdi::BitBlt(hdc, 0, 0, w, h, mem, 0, 0, winapi::um::wingdi::SRCCOPY);
+                let whole = R::new(0, 0, w, h);
+                if winrust_common::frost::on(hwnd.cast()) {
+                    // The bars let more through than what is read.
+                    let (bars, page) = (winrust_common::frost::bars(), u32::from(winrust_common::frost::list()));
+                    let seen = |r: R| {
+                        let p = ps.rcPaint;
+                        windows_sys::Win32::Foundation::RECT { left: r.l.max(p.left), top: r.t.max(p.top), right: r.r.min(p.right), bottom: r.b.min(p.bottom) }
+                    };
+                    let through = [ui.th.bg.c(), ui.th.nav.c()];
+                    let top = lay.band.b.clamp(0, h);
+                    for (r, kept) in [(R::new(0, 0, lay.nav.r, h), bars), (R::new(lay.nav.r, 0, w, top), bars), (R::new(lay.nav.r, top, w, h), page)] {
+                        winrust_common::frost::put(hdc.cast(), mem.cast(), seen(r), &through, kept);
+                    }
+                } else {
+                    winapi::um::wingdi::BitBlt(hdc, whole.l, whole.t, w, h, mem, 0, 0, winapi::um::wingdi::SRCCOPY);
+                }
                 if let Some(path) = layout_log_path() {
                     // только для автотестов: где лежат кнопки, шапка и первая строка (физические пиксели клиентской области)
                     let mut t = format!("scale={}\nrow0={:?}\nheader={:?}\n", self.scale, (lay.rows_area.l, lay.rows_area.t, lay.rows_area.r, lay.rows_area.b), (lay.header.l, lay.header.t, lay.header.r, lay.header.b));

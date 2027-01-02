@@ -200,6 +200,17 @@ impl<'a> G<'a> {
         self.soft_at(r, r.t as f32, r.b as f32, radius, c);
     }
 
+    /// The light on a tile that is there already, where there is glass: see `winrust_common::ice`.
+    pub fn ice(&self, r: R, radius: i32, much: f32) {
+        let across = self.rounded(r, radius) * 2;
+        let at = windows_sys::Win32::Foundation::RECT { left: r.l, top: r.t, right: r.r, bottom: r.b };
+        unsafe { winrust_common::ice::shine(self.dc as _, at, across, much, self.s as f32) };
+    }
+    /// The colour of what is open on `ground`: clear where there is glass, or `own`.
+    pub fn open(&self, ground: Rgb, own: Rgb) -> Rgb {
+        if winrust_common::ice::on() { ground.lerp(self.th.text, 0.12) } else { own }
+    }
+
     /// The same between any two heights, not only whole pixels, for what is moving.
     pub fn soft_at(&self, r: R, top: f32, bottom: f32, radius: i32, c: Rgb) {
         let r = R::new(r.l, top.round() as i32, r.r, bottom.round() as i32);

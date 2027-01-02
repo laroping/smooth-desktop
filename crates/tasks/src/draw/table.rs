@@ -1,4 +1,5 @@
 use crate::{app::*, data::*, model::*, ui::*};
+use winrust_common::ice::FAINT;
 use super::{NAV_W, NAV_W_OPEN, ROW_H, agg_text, agg_value, draw_vbar};
 
 fn has_icon(page: Page, row: &Row) -> bool {
@@ -24,6 +25,7 @@ impl App {
         let lit = motion::glow("menu", ui.hit == Hit::NavToggle, lay.nav_toggle);
         if lit > 0.0 {
             g.soft(menu, g.px(12.0), th.nav.lerp(th.sel, lit));
+            g.ice(menu, g.px(12.0), FAINT * lit);
         }
         g.glyph(menu, '\u{E700}', th.text, false);
         // one highlight glides after the pointer, and the marker to the page that was chosen
@@ -35,10 +37,13 @@ impl App {
         if let Some((top, lit)) = motion::follow("pages", over.map(|r| r.t as f32), lay.nav) {
             let first = over.or_else(|| lay.nav_items.first().map(|r| pill(0, r))).unwrap_or(lay.nav);
             g.soft_at(first, top, top + first.h() as f32, g.px(12.0), th.nav.lerp(th.sel, lit * 0.6));
+            let y = top.round() as i32;
+            g.ice(R::new(first.l, y, first.r, y + first.h()), g.px(12.0), FAINT * lit);
         }
         if let Some(at) = NAV.iter().position(|n| n.0 == ui.page).and_then(|i| lay.nav_items.get(i).map(|r| pill(i, r))) {
             let (top, bottom) = motion::marker("page marker", at.t as f32, at.b as f32, lay.nav);
-            g.soft_at(at, top, bottom, g.px(12.0), th.sel);
+            g.soft_at(at, top, bottom, g.px(12.0), g.open(th.nav, th.sel));
+            g.ice(R::new(at.l, top.round() as i32, at.r, bottom.round() as i32), g.px(12.0), 1.0);
         }
         // the names fade in while the bar gets wider
         let wide = g.px(NAV_W_OPEN);
@@ -66,6 +71,7 @@ impl App {
         g.text(lay.title, page_title(ui.page), Font::Title, th.text);
         if ui.page_has_search() {
             g.soft(lay.search, g.px(12.0), th.panel);
+            g.ice(lay.search, g.px(12.0), 0.2);
             g.glyph(R::new(lay.search.r - g.px(32.0), lay.search.t, lay.search.r - g.px(4.0), lay.search.b), '\u{E721}', th.dim, true);
         }
         for (r, btn, label, glyph) in &lay.buttons {
@@ -76,6 +82,7 @@ impl App {
             let lit = motion::glow(("button", *btn as usize), hov, *r);
             if lit > 0.0 {
                 g.soft(*r, g.px(12.0), th.bg.lerp(th.sel, lit));
+                g.ice(*r, g.px(12.0), FAINT * lit);
             }
             let c = if enabled { th.text } else { th.dim.lerp(th.bg, 0.35) };
             // Centre the visible glyph and caption together at each DPI.
@@ -117,7 +124,13 @@ impl App {
                 _ if hov || sort.0 == n => if th.dark { th.heat1.lerp(th.bg, 0.45).lerp(fill.unwrap_or(th.bg), 0.5) } else { th.hover },
                 _ => th.bg,
             };
-            g.fill(cell, back);
+            // On glass the numbers at the top are tiles of ice, each for itself.
+            let tile = (c.metric.is_some() && page == Page::Processes && winrust_common::ice::on()).then(|| R::new(cell.l + g.px(2.0), cell.t + g.px(3.0), cell.r - g.px(1.0), cell.b - g.px(4.0)));
+            g.fill(cell, if tile.is_some() { th.bg } else { back });
+            if let Some(t) = tile {
+                g.soft(t, g.px(10.0), back);
+                g.ice(t, g.px(10.0), if sort.0 == n { 1.0 } else { 0.45 });
+            }
             let dim = th.dim.readable_on(back, th.text);
             let inner = cell.inset(g.px(8.0));
             if let Some(m) = c.metric {
@@ -144,7 +157,7 @@ impl App {
                     g.glyph(R::new(cell.r - g.px(24.0), cell.t, cell.r - g.px(4.0), cell.t + g.px(14.0)), ch, dim, true);
                 }
             }
-            if i > 0 {
+            if i > 0 && tile.is_none() {
                 g.vline(cell.l, lay.header.t, lay.header.b, th.border);
             }
         }

@@ -142,7 +142,21 @@ pub fn set_titlebar(h: winapi::shared::windef::HWND, th: crate::ui::Theme) {
     ] {
         unsafe { DwmSetWindowAttribute(h, attr, std::ptr::from_ref(&value).cast(), 4) };
     }
+    // first: with glass the title bar is measured differently
+    winrust_common::frost::frame(h.cast());
     winrust_common::caption::dress(h.cast(), th.bg.c(), th.text.c());
+}
+/// On glass a field for text is a layer: what has the colour of its ground is not there, and the one that is painted for it is seen.
+pub fn sheer(edit: winapi::shared::windef::HWND, ground: crate::ui::Rgb) {
+    unsafe {
+        let up = winapi::um::winuser::GetParent(edit);
+        let glass = winrust_common::frost::on(up.cast());
+        if glass {
+            use winapi::um::winuser::*;
+            SetWindowLongW(up, GWL_STYLE, GetWindowLongW(up, GWL_STYLE) & !(WS_CLIPCHILDREN as i32));
+        }
+        winrust_common::frost::sheer(edit.cast(), glass, 255, Some(ground.c()));
+    }
 }
 
 /// Paints a part of the page again. Its place is counted from below the title bar.

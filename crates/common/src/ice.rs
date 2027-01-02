@@ -102,6 +102,54 @@ pub unsafe fn shine(dc: HDC, r: RECT, across: i32, much: f32, scale: f32) {
     }
 }
 
+/// Each pixel becomes the middle of those around it, along rows and then along columns.
+pub fn soften(px: &mut [u32], w: usize, h: usize, by: usize) {
+    let mut line = vec![];
+    for (count, long, step, next) in [(h, w, 1, w), (w, h, w, 1)] {
+        for n in 0..count {
+            line.clear();
+            line.extend((0..long).map(|i| px[n * next + i * step]));
+            let (mut sum, mut many) = ([0u32; 3], 0);
+            let add = |sum: &mut [u32; 3], c: u32, plus: bool| for (k, v) in sum.iter_mut().enumerate() {
+                let part = c >> (8 * k) & 255;
+                *v = if plus { *v + part } else { *v - part };
+            };
+            for c in line.iter().take(by.min(long)) {
+                add(&mut sum, *c, true);
+                many += 1;
+            }
+            for i in 0..long {
+                if i + by < long {
+                    add(&mut sum, line[i + by], true);
+                    many += 1;
+                }
+                if i > by {
+                    add(&mut sum, line[i - by - 1], false);
+                    many -= 1;
+                }
+                px[n * next + i * step] = (sum[0] / many) | (sum[1] / many) << 8 | (sum[2] / many) << 16;
+            }
+        }
+    }
+}
+
+/// A small piece of glass over what is on the screen already, such as a tip: that, made soft, under as much of `ground` as the tint of
+/// the settings wants. `under` is what was there, `w` * `h` pixels.
+pub fn pane(under: &mut [u32], w: usize, h: usize, by: usize, ground: u32) {
+    let look = crate::home::look();
+    if look.is_some_and(|l| l.blur > 0) {
+        for _ in 0..3 {
+            soften(under, w, h, by.max(1));
+        }
+    }
+    let kept = u32::from(crate::frost::tinted(150));
+    let own = (ground & 0xFF) << 16 | (ground & 0xFF00) | (ground >> 16 & 0xFF);
+    for p in under {
+        let mix = |s: u32| (((*p >> s & 255) * (255 - kept) + (own >> s & 255) * kept) / 255) << s;
+        *p = mix(0) | mix(8) | mix(16);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,6 +172,13 @@ mod tests {
             }
         }
         println!("{:?} for a tile ({sum})", t.elapsed() / 200);
+    }
+    #[test]
+    fn a_pane_shows_a_little_of_what_is_behind_it() {
+        let (mut light, mut dark) = (vec![0x00FF_FFFF; 300], vec![0; 300]);
+        pane(&mut light, 30, 10, 2, 0x0020_2020);
+        pane(&mut dark, 30, 10, 2, 0x0020_2020);
+        assert!(light[155] & 255 > dark[155] & 255 && light[155] & 255 < 200 && dark[155] & 255 <= 0x20);
     }
     #[test]
     fn the_gloss_is_as_strong_along_the_whole_of_an_edge_and_gone_inside() {

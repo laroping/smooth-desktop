@@ -4,7 +4,7 @@ use crate::{App, Hot};
 use std::ptr::null;
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::Graphics::Gdi::*;
-use winrust_common::ice::FAINT;
+use winrust_common::ice::{soften as blur, FAINT};
 use winrust_common::signs::{fill, ice, label, round, strokes, CROSS, PLUS};
 use winrust_common::style::{mix, pal, rgb, style};
 
@@ -249,36 +249,6 @@ fn outside(x: i32, y: i32, w: i32, h: i32, r: f32) -> f32 {
     let (hw, hh) = (w as f32 / 2.0, h as f32 / 2.0);
     let (qx, qy) = ((x as f32 + 0.5 - hw).abs() - hw + r, (y as f32 + 0.5 - hh).abs() - hh + r);
     qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r
-}
-/// Each pixel becomes the middle of those around it, along rows and then along columns.
-fn blur(px: &mut [u32], w: usize, h: usize, by: usize) {
-    let mut line = vec![];
-    for (count, long, step, next) in [(h, w, 1, w), (w, h, w, 1)] {
-        for n in 0..count {
-            line.clear();
-            line.extend((0..long).map(|i| px[n * next + i * step]));
-            let (mut sum, mut many) = ([0u32; 3], 0);
-            let add = |sum: &mut [u32; 3], c: u32, plus: bool| for (k, v) in sum.iter_mut().enumerate() {
-                let part = c >> (8 * k) & 255;
-                *v = if plus { *v + part } else { *v - part };
-            };
-            for c in line.iter().take(by.min(long)) {
-                add(&mut sum, *c, true);
-                many += 1;
-            }
-            for i in 0..long {
-                if i + by < long {
-                    add(&mut sum, line[i + by], true);
-                    many += 1;
-                }
-                if i > by {
-                    add(&mut sum, line[i - by - 1], false);
-                    many -= 1;
-                }
-                px[n * next + i * step] = (sum[0] / many) | (sum[1] / many) << 8 | (sum[2] / many) << 16;
-            }
-        }
-    }
 }
 
 /// The list of shells, over everything, shaped like the menus of the file manager and of the same glass: what is written under

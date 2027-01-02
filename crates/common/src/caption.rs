@@ -170,11 +170,13 @@ unsafe fn paint(h: HWND) {
             for (hit, r) in all {
                 let (r, hot, down) = (r, l.hot == hit, l.hot == hit && l.pressed == hit);
                 let mut c = ink;
+                // Up to the very edge, and not from where the sign has its middle: a line of the title bar would be left above.
+                let ground = RECT { top: 0, ..r };
                 if hot && hit == HTCLOSE {
-                    fill(&r, mix(0x001C_2BC4, l.bg, if down { 0.15 } else { 0.0 }));
+                    fill(&ground, mix(0x001C_2BC4, l.bg, if down { 0.15 } else { 0.0 }));
                     c = 0x00FF_FFFF;
                 } else if hot {
-                    fill(&r, mix(l.bg, l.text, if down { 0.07 } else { 0.105 }));
+                    fill(&ground, mix(l.bg, l.text, if down { 0.07 } else { 0.105 }));
                     c = l.text;
                 }
                 SetTextColor(mem, c);

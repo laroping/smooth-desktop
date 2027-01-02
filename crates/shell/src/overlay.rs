@@ -84,6 +84,10 @@ pub fn panel_owner(w: &What) -> Option<Island> {
         _ => None,
     }
 }
+/// Panels that need nothing of the bar: one that is hidden stays so, as with the Run window of Windows.
+pub fn alone(w: &What) -> bool {
+    in_the_middle(w) || *w == What::Run
+}
 /// The panel of one thing in the bar, such as the memory or the weather.
 pub fn tile(w: &What) -> bool {
     matches!(w, What::Weather | What::Widget(_))
@@ -1636,6 +1640,7 @@ mod tests {
         assert_eq!(Side::of(Scene { used: true, news: true, ..away }), Side::Here);
         assert_eq!(Side::of(Scene { news: true, middle: true, ..away }), Side::Pill);
         assert_eq!(Side::of(Scene { middle: true, ..away }), Side::Panel);
+        assert!(alone(&What::Run) && !alone(&What::Start));
         assert!(Side::Pill.shows(Island::Pill) && !Side::Pill.shows(Island::Apps));
     }
 }
