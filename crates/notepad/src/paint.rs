@@ -381,7 +381,7 @@ pub unsafe fn window(app: &mut App, h: HWND, dc: HDC, part: RECT) {
                     if y >= p.text.top && y < p.text.bottom {
                         // The text field is a layer with a ground of its own: nothing but the glass is under it.
                         let (from, to) = ((p.text.left - part.left).clamp(0, w), (p.text.right - part.left).clamp(0, w));
-                        row[from as usize..to as usize].fill(0);
+                        row[from as usize..to as usize].fill(frost::bare());
                     }
                 }
             } else {

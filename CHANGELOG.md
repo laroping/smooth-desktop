@@ -22,6 +22,8 @@
 - What you choose for the glass is seen in the open windows at once, while the slider moves.
 - A split view comes in from the right, and goes the same way.
 - All of these windows open where they were and as large as the last time: the terminal, the Notepad, the Recycle Bin and the window for choosing a file, too.
+- Settings, Appearance has the glass in two parts now: one for the islands and panels, and one for the windows, each with its own tint, gloss and frost, which makes the glass whiter. The windows are of glass whatever the background of the bar is, and if Windows has its transparency effects switched off, it says so there.
+- A tab that is dragged, the hint beside it and the half it will open in are of glass, too.
 - Menus, questions such as "Delete this file?" and the buttons in all of these windows are of the same glass and ice. Settings, Appearance switches the tiles off. Whoever had chosen the old file manager sees the new look once, and can go back.
 - What you type on glass has clean letters, and the caret glides in the Notepad, too.
 - In the genie a window of glass stays one: what is behind it is blurred all the way, without stripes, and nothing blinks when it arrives. So does the task manager, also when Windows starts it with the rights of an administrator.
@@ -39,6 +41,7 @@
 - A button in the settings that has been scrolled out of view can no longer be pressed (#125).
 - The red behind the × of a window reaches the very edge: there was a thin line left above it.
 - Deleting what only an administrator may delete no longer shows an error about a "NAP packet" although it worked (#120).
+- Folders and drives open in Explorer again once the program has been closed: "This file does not have an app associated with it" is gone.
 - Removing the program works in Permanent mode, too: Windows asks for an administrator once, and its own desktop comes back first. If the answer is no, nothing is changed (#132).
 - Whoever chose the full menu of Windows for the desktop gets back to ours: in that menu, and in Settings, General (#119).
 - The home panel fits on low screens: its list is shorter there, and the field at the bottom is no longer cut off (#116).

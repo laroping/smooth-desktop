@@ -191,6 +191,7 @@ pub const ASKS: u32 = 0x1_0000;
 pub fn veil() -> u32 { crate::home::look().map_or(0, |l| (l.frost.clamp(0.0, 1.0) * 128.0).round() as u32) }
 /// The same as a pixel with nothing else on it, premultiplied.
 fn white(much: u32) -> u32 { much * 0x0101_0101 }
+pub fn bare() -> u32 { white(veil()) }
 
 unsafe fn dress(h: HWND) -> bool {
     unsafe {
