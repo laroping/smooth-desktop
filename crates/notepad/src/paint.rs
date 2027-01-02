@@ -282,6 +282,17 @@ pub unsafe fn title(app: &mut App, dc: HDC) {
         }
     }
 }
+/// Round enough for a tab to be a pill, as long as the corners of the settings are.
+const PILL: i32 = 20;
+/// How much of the text and its ground stays over the glass, of 255. They are one layer, and letters have to be strong.
+pub fn kept() -> u8 {
+    frost::tinted(212)
+}
+/// The colour of the text. As it lies on the glass it is a little weaker than elsewhere, and so it begins stronger.
+pub fn ink() -> u32 {
+    let p = pal();
+    if winrust_common::ice::on() { mix(p.text, if style().light() { 0 } else { 0x00FF_FFFF }, 0.7) } else { p.text }
+}
 /// The picture that the bar shows for it, or a tile with lines if there is none.
 unsafe fn icon(dc: HDC, r: RECT) {
     thread_local!(static KEPT: std::cell::RefCell<(i32, Option<(i32, i32, Vec<u8>)>)> = const { std::cell::RefCell::new((0, None)) });
@@ -360,7 +371,7 @@ pub unsafe fn window(app: &mut App, h: HWND, dc: HDC, part: RECT) {
                         continue;
                     }
                     // what is read for long is on a thicker glass
-                    frost::alpha(row, &[sheet()], frost::list().into());
+                    frost::alpha(row, &[sheet()], kept().into());
                     if y >= p.text.top && y < p.text.bottom {
                         // The text field is a layer with a ground of its own: nothing but the glass is under it.
                         let (from, to) = ((p.text.left - part.left).clamp(0, w), (p.text.right - part.left).clamp(0, w));
@@ -413,8 +424,8 @@ unsafe fn tabs(app: &mut App, dc: HDC, l: &Places) {
             let r = RECT { left: x.round() as i32, right: (x + w).round() as i32, ..*r };
             let back = mix(mix(ground, p.hover, lit), ice::open(ground), on);
             if on > 0.01 || lit > 0.01 {
-                round(dc, r, back, app.px(11));
-                ice(dc, r, app.px(11), on.max(FAINT * lit), scale);
+                round(dc, r, back, app.px(PILL));
+                ice(dc, r, app.px(PILL), on.max(FAINT * lit), scale);
             }
             let close = RECT { left: r.right - room - (at.right - at.left), right: r.right - room, ..at };
             let ends = !narrow || i == now;

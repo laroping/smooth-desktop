@@ -246,7 +246,7 @@ impl App {
         RECT { left: r.left + self.px(11), top, right: (r.right - self.px(end)).max(r.left + self.px(30)), bottom: top + high }
     }
     unsafe fn dress_page(&self, e: Edit) {
-        e.dress(self.face, self.kept.size, paint::sheet(), style::pal().text);
+        e.dress(self.face, self.kept.size, paint::sheet(), paint::ink());
         e.margin(self.px(14));
         e.zoom(self.kept.zoom);
         e.wrap(self.kept.wrap);
@@ -379,7 +379,7 @@ unsafe fn shown(h: HWND) {
     } else {
         arrange(h);
     }
-    frost::sheer(e.0, glass, frost::list(), None);
+    frost::sheer(e.0, glass, paint::kept(), None);
     let others: Vec<Edit> = with(|a| a.pages.all().iter().map(|p| p.edit).filter(|o| *o != e).collect()).unwrap_or_default();
     for o in others {
         ShowWindow(o.0, SW_HIDE);
@@ -425,8 +425,8 @@ unsafe fn dress(h: HWND) {
         paint::fonts(a);
         let now = a.edit();
         for e in a.pages.all().iter().map(|p| p.edit).collect::<Vec<_>>() {
-            e.dress(a.face, a.kept.size, paint::sheet(), p.text);
-            frost::sheer(e.0, glass, if Some(e) == now { frost::list() } else { 0 }, None);
+            e.dress(a.face, a.kept.size, paint::sheet(), paint::ink());
+            frost::sheer(e.0, glass, if Some(e) == now { paint::kept() } else { 0 }, None);
         }
         let old = std::mem::replace(&mut a.brush, CreateSolidBrush(paint::field()));
         DeleteObject(old as _);
