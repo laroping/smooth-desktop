@@ -67,8 +67,20 @@ pub(crate) unsafe fn firm(h: HWND, r: Option<RECT>) {
     let (mut all, mut at): (RECT, POINT) = std::mem::zeroed();
     GetClientRect(h, &mut all);
     SendMessageW(h, LVM_GETORIGIN, 0, &mut at as *mut _ as isize);
+    let pictures = SendMessageW(h, LVM_GETVIEW, 0, 0) == LV_VIEW_ICON as isize;
+    if pictures { at.y = scrolled(h); }
     let now = (h as isize, SendMessageW(h, LVM_GETTOPINDEX, 0, 0), at.x, at.y, all.right, all.bottom);
     let was = STAND.replace(now);
+    // Pictures go up or down: what lies beneath them goes with them, and only what has come into view is worked out. For all of a large
+    // window that takes a tenth of a second, and the pictures would be seen twice meanwhile.
+    let by = was.3 - at.y;
+    if let Some(new) = r.filter(|_| by != 0 && by.abs() < all.bottom && (was.0, was.2, was.4, was.5) == (now.0, now.2, now.4, now.5) && pictures) {
+        winrust_common::frost::move_beneath(h, all, by);
+        let came = if by < 0 { RECT { top: all.bottom + by, ..all } } else { RECT { bottom: by, ..all } };
+        let inside = new.top >= came.top && new.bottom <= came.bottom;
+        for part in std::iter::once(came).chain((!inside).then_some(new)) { winrust_common::frost::beneath(h, part, &[listbg(), headbg()]); }
+        return;
+    }
     let moved = was != now;
     // Where its scroll bar is now there may have been the ends of rows before, and nobody paints anything there.
     if moved {
@@ -83,6 +95,7 @@ pub(crate) unsafe fn firm(h: HWND, r: Option<RECT>) {
     winrust_common::frost::beneath(h, r.filter(|_| !moved).unwrap_or(all), &[listbg(), headbg()]);
 }
 pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, id: usize, data: usize) -> LRESULT {
+    if m == WM_PAINT && MOVING.get() { ValidateRect(h, ptr::null()); return 0; }
     if m != WM_PAINT || !winrust_common::frost::on(h) { return list_step(h, m, wp, lp, id, data); }
     let mut r: RECT = std::mem::zeroed();
     GetUpdateRect(h, &mut r, 0);
@@ -91,7 +104,32 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
     if slide::moving(h) { STAND.set((0, 0, 0, 0, 0, 0)); } else { firm(h, Some(r)); }
     done
 }
+/// How far a list of pictures is scrolled. In groups it does not say so by its origin.
+unsafe fn scrolled(h: HWND) -> i32 {
+    let mut is: SCROLLINFO = std::mem::zeroed();
+    (is.cbSize, is.fMask) = (size_of::<SCROLLINFO>() as u32, SIF_POS);
+    if GetScrollInfo(h, SB_VERT, &mut is) != 0 { is.nPos } else { 0 }
+}
+thread_local!(static MOVING: Cell<bool> = const { Cell::new(false) });
+/// Windows moves a list of pictures by eight pixels at a time and paints after each of these, a dozen times for a single turn of the wheel.
+/// How it moves is up to us, see `smooth_scroll`: so what comes into view is painted once, when it is there.
+unsafe fn at_once(h: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    UpdateWindow(h); // what waits to be painted does so where it is now
+    let was = scrolled(h);
+    MOVING.set(true);
+    let done = DefSubclassProc(h, LVM_SCROLL, wp, lp);
+    MOVING.set(false);
+    let mut all: RECT = std::mem::zeroed();
+    GetClientRect(h, &mut all);
+    let by = scrolled(h) - was;
+    if wp != 0 || by.abs() >= all.bottom { InvalidateRect(h, ptr::null(), 0); } else if by != 0 {
+        InvalidateRect(h, &if by > 0 { RECT { top: all.bottom - by, ..all } } else { RECT { bottom: -by, ..all } }, 0);
+    }
+    UpdateWindow(h);
+    done
+}
 unsafe fn list_step(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {
+    if m == LVM_SCROLL && lp != 0 && !desk() && IsWindowVisible(h) != 0 && SendMessageW(h, LVM_GETVIEW, 0, 0) == LV_VIEW_ICON as isize  { return at_once(h, wp, lp); }
     if m == WM_PAINT && viewmode::compact_icon() { crate::listing::small_columns(h); } // a new size reset them some messages ago
     if matches!(m, LVM_SETITEMCOUNT | WM_NCHITTEST) && ST.with(|c| c.try_borrow().is_ok_and(|s| s.main_list == h || s.glist == h)) {
         if m == LVM_SETITEMCOUNT {

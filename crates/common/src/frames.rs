@@ -87,6 +87,39 @@ fn deliver(due: Vec<Entry>, retry_at: Instant) {
     }
 }
 
+/// Something moves now: a screen whose refresh rate is dynamic goes up to the higher one. Windows 11 keeps the desktop at the lower one
+/// there, half of it mostly, unless a program says so, as its own taskbar does. It is over by itself when nobody has asked for a moment.
+pub fn swift() {
+    type Boost = unsafe extern "system" fn(i32) -> i32;
+    const LASTS: Duration = Duration::from_millis(600);
+    static BOOST: std::sync::OnceLock<Option<Boost>> = std::sync::OnceLock::new();
+    static UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
+    let find = || unsafe {
+        use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
+        let dll = LoadLibraryExW(windows_sys::core::w!("dcomp.dll"), std::ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if dll.is_null() { return None; }
+        GetProcAddress(dll, c"DCompositionBoostCompositorClock".as_ptr().cast()).map(|f| std::mem::transmute::<_, Boost>(f))
+    };
+    let Some(boost) = *BOOST.get_or_init(find) else { return }; // before Windows 11
+    let running = UNTIL.lock().unwrap_or_else(|e| e.into_inner()).replace(Instant::now() + LASTS).is_some();
+    if running { return; }
+    let wait = move || {
+        unsafe { boost(1) };
+        loop {
+            let left = {
+                let mut until = UNTIL.lock().unwrap_or_else(|e| e.into_inner());
+                let left = until.map_or(Duration::ZERO, |t| t.saturating_duration_since(Instant::now()));
+                if left.is_zero() { *until = None; }
+                left
+            };
+            if left.is_zero() { break; }
+            std::thread::sleep(left);
+        }
+        unsafe { boost(0) };
+    };
+    if std::thread::Builder::new().name("swift".into()).spawn(wait).is_err() { *UNTIL.lock().unwrap_or_else(|e| e.into_inner()) = None; }
+}
+
 /// One `WM_TIMER` with `wparam == id` for `h` after the next frame; a `SetTimer` of the same id is stopped.
 /// Call it on the window's own thread.
 ///
@@ -102,6 +135,7 @@ pub unsafe fn next(h: HWND, id: usize) {
         }
         let _ = std::thread::Builder::new().name("winrust-frames-wd".into()).spawn(watchdog);
     }
+    swift();
     unsafe { KillTimer(h, id) };
     let mut q = WAITING.lock().unwrap_or_else(|e| e.into_inner());
     enqueue(&mut q, h as isize, id, Instant::now());

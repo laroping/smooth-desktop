@@ -1467,6 +1467,7 @@ impl Overlay {
             let tint = if s.what == What::Run { run.0 } else { tint };
             let (_, old, frost) = &mut self.frost[at];
             if let Some(f) = frost {
+                if out { f.goes() } else { f.stays() }
                 // Also when something else moved it.
                 if (*old != bounds || !f.lies(bounds)) && f.place(self.show, bounds, true).is_err() || f.dense(tint, s.glass.strength(then) * if s.what == What::Run { run.2 } else { 1.0 }).is_err() { *frost = None; }
             }

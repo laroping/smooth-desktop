@@ -439,9 +439,9 @@ mod tests {
 
     #[test]
     fn prune_keeps_the_everywhere_view_entry() {
-        let mut v = vec![Folder { sort: None, view: Some((true, 256)), score: 1.0, day: 0, path: EVERYWHERE.to_string() }];
+        let mut v = vec![Folder { sort: None, mixed: None, view: Some((true, 256)), score: 1.0, day: 0, path: EVERYWHERE.to_string() }];
         for i in 0..=VIEW_LIMIT {
-            v.push(Folder { sort: None, view: Some((true, 48)), score: 10.0, day: 100, path: format!(r"C:\dir_{i}") });
+            v.push(Folder { sort: None, mixed: None, view: Some((true, 48)), score: 10.0, day: 100, path: format!(r"C:\dir_{i}") });
         }
         prune(&mut v, r"C:\dir_0", 100);
         assert_eq!(find(&v, EVERYWHERE).and_then(|f| f.view), Some((true, 256)));

@@ -458,6 +458,18 @@ pub unsafe fn beneath_from(child: HWND, r: RECT, from: HDC, top: i32) {
         ReleaseDC(up, to);
     }
 }
+/// What lies beneath such a layer goes `by` pixels down, or up, as what is on it has just done. `r` is in the client area of `child`.
+pub fn move_beneath(child: HWND, r: RECT, by: i32) {
+    unsafe {
+        let up = GetParent(child);
+        if up.is_null() || !on(child) { return; }
+        let mut at = windows_sys::Win32::Foundation::POINT { x: r.left, y: r.top };
+        MapWindowPoints(child, up, &mut at, 1);
+        let dc = GetDCEx(up, null_mut(), DCX_CACHE);
+        BitBlt(dc, at.x, at.y + by.max(0), r.right - r.left, r.bottom - r.top - by.abs(), dc, at.x, at.y + (-by).max(0), SRCCOPY);
+        ReleaseDC(up, dc);
+    }
+}
 /// Such a layer makes all that is on it see-through, its text and its pictures too, and they look faded. So what is not its ground
 /// is laid beneath it once more: both together are solid, and only the ground lets the glass through. `r` is in the client area of `child`.
 pub fn beneath(child: HWND, r: RECT, through: &[u32]) {
@@ -494,30 +506,68 @@ pub fn set_kept(h: HWND, kept: u8) {
 /// GDI leaves alpha at zero, so every pixel has to be set.
 pub fn alpha(pixels: &mut [u32], through: &[u32], kept: u32) { frosted(pixels, through, kept & 0xFFFF, if kept == ASKS { 0 } else { veil() }) }
 fn frosted(pixels: &mut [u32], through: &[u32], kept: u32, veil: u32) {
-    /// Colours this far apart have nothing to do with each other: about as far as a text is from its ground. Nearer, and the
-    /// edges of letters would be solid while they are still dark, which is seen as a rough seam around them.
-    const FAR: u32 = 200;
-    let bgra = |c: u32| (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16 & 0xFF);
-    let part = |c: u32, s: u32| c >> s & 0xFF;
-    let apart = |a: u32, b: u32| [16, 8, 0].into_iter().map(|s| part(a, s).abs_diff(part(b, s))).max().unwrap_or(0);
-    let one = |rgb: u32| {
-        let (near, far) = through.iter().map(|&c| (bgra(c), apart(bgra(c), rgb))).min_by_key(|c| c.1).unwrap_or((0, FAR));
-        // how much is missing for a solid pixel, of 255
-        let open = (255 - kept.min(255)) * FAR.saturating_sub(far) / FAR;
-        let a = 255 - open;
-        let mixed = |s: u32| part(rgb, s).saturating_sub((part(near, s) * open + 127) / 255).min(a) << s;
-        // the frost is behind what is painted, so there is only as much of it as of the glass
-        (a << 24 | mixed(16) | mixed(8) | mixed(0)) + white(open * veil / 255)
-    };
-    // Whole areas have one colour: those are passed in steps of eight.
-    let (mut at, n) = (0, pixels.len());
-    while at < n {
-        let was = pixels[at];
-        let mut to = at + 1;
-        while to + 8 <= n && pixels[to..to + 8] == [was; 8] { to += 8; }
-        while to < n && pixels[to] == was { to += 1; }
-        pixels[at..to].fill(one(was & 0x00FF_FFFF));
-        at = to;
+    thread_local!(static WAYS: std::cell::RefCell<Vec<Ways>> = const { std::cell::RefCell::new(vec![]) });
+    WAYS.with_borrow_mut(|all| {
+        // The bars and the page take turns, line by line.
+        let at = all.iter().position(|w| w.is(through, kept, veil)).unwrap_or_else(|| {
+            if all.len() >= 8 { all.remove(0); }
+            all.push(Ways::new(through, kept, veil));
+            all.len() - 1
+        });
+        all[at].go(pixels);
+    });
+}
+/// Colours this far apart have nothing to do with each other: about as far as a text is from its ground. Nearer, and the
+/// edges of letters would be solid while they are still dark, which is seen as a rough seam around them.
+const FAR: usize = 200;
+/// What becomes of a pixel, worked out beforehand for each distance from a colour that is see-through: a photograph has as many colours
+/// as pixels, and a large window millions of those.
+struct Ways {
+    from: (Vec<u32>, u32, u32),
+    /// The colours as red, green and blue.
+    near: Vec<[i32; 3]>,
+    /// For each of them and each distance: how solid, what goes off each channel, and the frost.
+    steps: Vec<[(u32, [u32; 3], u32); FAR + 1]>,
+}
+impl Ways {
+    fn is(&self, through: &[u32], kept: u32, veil: u32) -> bool { self.from.1 == kept && self.from.2 == veil && self.from.0 == through }
+    fn new(through: &[u32], kept: u32, veil: u32) -> Ways {
+        let part = |c: u32, s: u32| c >> s & 0xFF;
+        let near: Vec<[i32; 3]> = through.iter().map(|c| [0, 8, 16].map(|s| part(*c, s) as i32)).collect();
+        let step = |c: &[i32; 3], far: usize| {
+            // how much is missing for a solid pixel, of 255
+            let open = (255 - kept.min(255)) * (FAR - far) as u32 / FAR as u32;
+            // the frost is behind what is painted, so there is only as much of it as of the glass
+            (255 - open, c.map(|c| (c as u32 * open + 127) / 255), white(open * veil / 255))
+        };
+        let steps = near.iter().map(|c| std::array::from_fn(|far| step(c, far))).collect();
+        Ways { from: (through.to_vec(), kept, veil), near, steps }
+    }
+    #[inline]
+    fn one(&self, rgb: u32) -> u32 {
+        let [r, g, b] = [rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF];
+        let (mut at, mut far) = (usize::MAX, usize::MAX);
+        for (i, c) in self.near.iter().enumerate() {
+            let d = (r as i32 - c[0]).abs().max((g as i32 - c[1]).abs()).max((b as i32 - c[2]).abs()) as usize;
+            if d < far { (at, far) = (i, d); }
+        }
+        if far >= FAR { return 0xFF00_0000 | rgb; }
+        let (a, off, frost) = &self.steps[at][far];
+        let mixed = |v: u32, off: u32| v.saturating_sub(off).min(*a);
+        (a << 24 | mixed(r, off[0]) << 16 | mixed(g, off[1]) << 8 | mixed(b, off[2])) + frost
+    }
+    fn go(&self, pixels: &mut [u32]) {
+        // Whole areas have one colour: those are passed in steps of eight.
+        let (mut at, n) = (0, pixels.len());
+        while at < n {
+            let was = pixels[at];
+            let mut to = at + 1;
+            while to + 8 <= n && pixels[to..to + 8] == [was; 8] { to += 8; }
+            while to < n && pixels[to] == was { to += 1; }
+            let is = self.one(was & 0x00FF_FFFF);
+            if to == at + 1 { pixels[at] = is } else { pixels[at..to].fill(is) }
+            at = to;
+        }
     }
 }
 
@@ -704,6 +754,29 @@ mod tests {
         assert!(some[0] >> 24 > none[0] >> 24 && some[0] & 255 > none[0] & 255 && some[0] >> 24 < 255, "{:x} {:x}", none[0], some[0]);
         assert_eq!(all(0, 128)[0], white(128), "a list lies on nothing but the frost");
         for kept in [0, 73, 200, 255] { for veil in [0, 40, 128] { for v in all(kept, veil) { assert!([16, 8, 0].iter().all(|s| (v >> s & 255) <= v >> 24), "{v:x}"); } } }
+    }
+    /// As it was worked out for each pixel by itself.
+    fn slowly(rgb: u32, through: &[u32], kept: u32, veil: u32) -> u32 {
+        const FAR: u32 = 200;
+        let bgra = |c: u32| (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16 & 0xFF);
+        let part = |c: u32, s: u32| c >> s & 0xFF;
+        let apart = |a: u32, b: u32| [16, 8, 0].into_iter().map(|s| part(a, s).abs_diff(part(b, s))).max().unwrap_or(0);
+        let (near, far) = through.iter().map(|&c| (bgra(c), apart(bgra(c), rgb))).min_by_key(|c| c.1).unwrap_or((0, FAR));
+        let open = (255 - kept.min(255)) * FAR.saturating_sub(far) / FAR;
+        let a = 255 - open;
+        let mixed = |s: u32| part(rgb, s).saturating_sub((part(near, s) * open + 127) / 255).min(a) << s;
+        (a << 24 | mixed(16) | mixed(8) | mixed(0)) + white(open * veil / 255)
+    }
+    #[test]
+    fn the_table_says_what_each_pixel_would_be_by_itself() {
+        let mut seed = 7u32;
+        let mut next = || { seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); seed >> 8 };
+        for (through, kept, veil) in [(vec![0x0020_2020, 0x0011_1a14], 0, 0), (vec![0x0020_2020], 180, 64), (vec![0x00F3_F5F9, 0x00FF_FFFF], 120, 190), (vec![], 90, 10)] {
+            let all: Vec<u32> = (0..20_000).map(|i| if i % 3 == 0 { next() & 0x003F_3F3F } else { next() & 0x00FF_FFFF }).collect();
+            let mut got = all.clone();
+            frosted(&mut got, &through, kept, veil);
+            for (p, g) in all.iter().zip(got) { assert_eq!(g, slowly(*p, &through, kept, veil), "{p:06x} {through:x?} {kept} {veil}"); }
+        }
     }
     #[test]
     fn areas_and_single_pixels_come_out_the_same() {

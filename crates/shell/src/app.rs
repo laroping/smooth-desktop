@@ -612,6 +612,10 @@ impl App {
             self.aside();
             self.sync_bar_clock();
             let dirty = std::mem::take(&mut self.dirty);
+            // What is opened or comes along moves.
+            if dirty & (topic::VIEW | topic::APPS) != 0 {
+                winrust_common::frames::swift();
+            }
             self.refresh(dirty);
             self.rehover();
             let seen = self.panel().map(std::mem::discriminant);
@@ -1085,6 +1089,9 @@ impl App {
         }
     }
     fn event(&mut self, e: Ev) {
+        if matches!(e, Ev::Move(..) | Ev::Leave(_) | Ev::Press(..) | Ev::Release(..) | Ev::Wheel(..) | Ev::Pan(..) | Ev::Key(_)) {
+            winrust_common::frames::swift();
+        }
         match e {
             Ev::Active(h, on) => {
                 if !self.screens.iter().any(|s| s.input == h) {

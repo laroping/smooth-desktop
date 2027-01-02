@@ -598,6 +598,7 @@ enum How {
     Coming,
 }
 fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Flight> {
+    winrust_common::frames::swift();
     let none = || Error::empty();
     // One that has just been opened is hidden already, and has no more to wait for.
     let size = if how == How::Coming && !unsafe { IsIconic(hwnd(h)) }.as_bool() { None } else { Some(Genie::size(bar, h).ok_or_else(none)?) };

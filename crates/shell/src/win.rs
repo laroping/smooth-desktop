@@ -512,12 +512,60 @@ mod frost_tests {
         assert_eq!(through(1.0, 0.4), 1.0);
     }
 }
+/// Panes of panels on their way out, and when they have to be gone.
+static GOING: std::sync::Mutex<Vec<(std::time::Instant, [isize; STEPS])>> = std::sync::Mutex::new(vec![]);
+/// A way out takes much less.
+const LONGEST: std::time::Duration = std::time::Duration::from_millis(700);
+fn going() -> std::sync::MutexGuard<'static, Vec<(std::time::Instant, [isize; STEPS])>> {
+    GOING.lock().unwrap_or_else(|e| e.into_inner())
+}
+/// Takes those out whose time is over.
+fn overdue(all: &mut Vec<(std::time::Instant, [isize; STEPS])>, now: std::time::Instant) -> Vec<[isize; STEPS]> {
+    all.extract_if(.., |g| g.0 <= now).map(|g| g.1).collect()
+}
+#[cfg(test)]
+#[test]
+fn glass_of_a_panel_that_left_does_not_stay() {
+    let now = std::time::Instant::now();
+    let mut all = vec![(now, [1; STEPS]), (now + LONGEST, [2; STEPS])];
+    assert_eq!(overdue(&mut all, now), [[1; STEPS]]);
+    assert_eq!(all.len(), 1);
+}
+
 impl Drop for Frost {
     fn drop(&mut self) {
+        self.stays();
         self.panes.iter().filter(|p| **p != 0).for_each(|p| destroy(*p));
     }
 }
 impl Frost {
+    /// Its panel is leaving. What is painted fades by itself, but this window only when our thread has the time for it. While a program
+    /// starts that can take long, and then glass without anything in it would lie on that program. So another thread sees to it.
+    pub fn goes(&self) {
+        let mut all = going();
+        if all.iter().any(|g| g.1 == self.panes) {
+            return;
+        }
+        all.push((std::time::Instant::now() + LONGEST, self.panes));
+        drop(all);
+        smooth_platform::util::thread("glass goes", || {
+            std::thread::sleep(LONGEST + std::time::Duration::from_millis(10));
+            let mut all = going();
+            for pane in overdue(&mut all, std::time::Instant::now()).into_iter().flatten().filter(|p| *p != 0) {
+                let _ = unsafe { SetLayeredWindowAttributes(hwnd(pane), COLORREF(0), 0, LWA_ALPHA) };
+            }
+        });
+    }
+    /// It came back, or is gone.
+    pub fn stays(&self) {
+        let mut all = going();
+        let before = all.len();
+        all.retain(|g| g.1 != self.panes);
+        if before != all.len() {
+            // Whatever it was told last is told again.
+            self.tint.set((-1.0, 1.0));
+        }
+    }
     /// `blur`: what it does to what is behind it, as `home::Look` has it.
     pub fn new(show: isize, at: [i32; 5], tint: f32, blur: u8) -> Result<Self> {
         let [x, y, w, h, _] = at;
