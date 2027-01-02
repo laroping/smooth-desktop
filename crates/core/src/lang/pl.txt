@@ -773,6 +773,8 @@ Ours opens for Terminal, PowerShell and the Command Prompt, also with Win+R and 
 Smooth = Gładkie
 Frosted = Mrożone
 Blur of the windows = Rozmycie okien
+Tiles of ice = Lodowe kafelki
+Tabs, buttons and what you point at, in all of these windows = Karty, przyciski i to, na co wskazujesz, we wszystkich tych oknach
 Gloss on the glass = Połysk szkła
 The light along the edges of tabs and buttons = Światło na krawędziach kart i przycisków
 Glass as it was = Szkło jak na początku

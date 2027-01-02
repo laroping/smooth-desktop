@@ -773,6 +773,8 @@ Ours opens for Terminal, PowerShell and the Command Prompt, also with Win+R and 
 Smooth = Liscio
 Frosted = Smerigliato
 Blur of the windows = Sfocatura delle finestre
+Tiles of ice = Riquadri di ghiaccio
+Tabs, buttons and what you point at, in all of these windows = Schede, pulsanti e ciò che indichi, in tutte queste finestre
 Gloss on the glass = Lucentezza del vetro
 The light along the edges of tabs and buttons = La luce sui bordi di schede e pulsanti
 Glass as it was = Vetro come all’inizio

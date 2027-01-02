@@ -776,6 +776,8 @@ Ours opens for Terminal, PowerShell and the Command Prompt, also with Win+R and 
 Smooth = 平滑
 Frosted = 霧面
 Blur of the windows = 視窗模糊
+Tiles of ice = 冰塊
+Tabs, buttons and what you point at, in all of these windows = 所有這些視窗中的分頁、按鈕和指向的項目
 Gloss on the glass = 玻璃光澤
 The light along the edges of tabs and buttons = 分頁和按鈕邊緣的光
 Glass as it was = 恢復玻璃預設

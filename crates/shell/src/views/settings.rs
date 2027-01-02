@@ -523,6 +523,7 @@ fn rows(l: &mut List, p: Page) {
             }
             if !cfg.look.old_files && cfg.look.glass != Glass::Solid {
                 l.pick(tr("Blur of the windows"), tr("File manager, terminal, notepad and the Run window"), picks!(cfg.look.blur, look.blur; tr("Off") => Blur::Clear, tr("Smooth") => Blur::Smooth, tr("Frosted") => Blur::Frosted));
+                l.toggle(tr("Tiles of ice"), tr("Tabs, buttons and what you point at, in all of these windows"), cfg.look.tiles, |c| c.look.tiles ^= true);
                 for (name, sub, v, slide) in [(tr("Cover of files and text"), tr("Less lets more of what is behind the windows through"), cfg.look.cover, Slide::Cover), (tr("Gloss on the glass"), tr("The light along the edges of tabs and buttons"), cfg.look.gloss, Slide::Gloss)] {
                     if let Some(mut q) = l.row(name, sub, 230.0) {
                         let value = q.cut_right(48.0);

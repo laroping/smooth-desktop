@@ -774,6 +774,8 @@ Ours opens for Terminal, PowerShell and the Command Prompt, also with Win+R and 
 Smooth = Lisse
 Frosted = Givré
 Blur of the windows = Flou des fenêtres
+Tiles of ice = Tuiles de glace
+Tabs, buttons and what you point at, in all of these windows = Onglets, boutons et ce que vous pointez, dans toutes ces fenêtres
 Gloss on the glass = Brillance du verre
 The light along the edges of tabs and buttons = La lumière sur les bords des onglets et des boutons
 Glass as it was = Verre comme au départ

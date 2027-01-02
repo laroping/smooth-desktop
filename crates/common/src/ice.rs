@@ -6,7 +6,7 @@ use windows_sys::Win32::Graphics::Gdi::*;
 
 /// Is there ice at all? It belongs to the glass.
 pub fn on() -> bool {
-    crate::home::look().is_some_and(|l| l.clear) && !crate::style::style().square()
+    crate::home::look().is_some_and(|l| l.clear && l.tiles) && !crate::style::style().square()
 }
 
 /// The colour of a tab or a place that is open, on `ground`: clear, and with no colour of its own. Without ice it is the one of the

@@ -774,6 +774,8 @@ Ours opens for Terminal, PowerShell and the Command Prompt, also with Win+R and 
 Smooth = Sima
 Frosted = Jeges
 Blur of the windows = Ablakok elmosása
+Tiles of ice = Jégcsempék
+Tabs, buttons and what you point at, in all of these windows = Fülek, gombok és amire mutatsz, mindezekben az ablakokban
 Gloss on the glass = Az üveg fénye
 The light along the edges of tabs and buttons = A fény a lapok és gombok szélén
 Glass as it was = Üveg, mint az elején

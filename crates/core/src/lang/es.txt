@@ -776,6 +776,8 @@ Ours opens for Terminal, PowerShell and the Command Prompt, also with Win+R and 
 Smooth = Suave
 Frosted = Esmerilado
 Blur of the windows = Desenfoque de las ventanas
+Tiles of ice = Mosaicos de hielo
+Tabs, buttons and what you point at, in all of these windows = Pestañas, botones y lo que señalas, en todas estas ventanas
 Gloss on the glass = Brillo del cristal
 The light along the edges of tabs and buttons = La luz en los bordes de pestañas y botones
 Glass as it was = Cristal como al principio

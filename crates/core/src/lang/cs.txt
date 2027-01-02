@@ -774,6 +774,8 @@ Ours opens for Terminal, PowerShell and the Command Prompt, also with Win+R and 
 Smooth = Hladké
 Frosted = Matné
 Blur of the windows = Rozostření oken
+Tiles of ice = Ledové dlaždice
+Tabs, buttons and what you point at, in all of these windows = Karty, tlačítka a to, na co ukážete, ve všech těchto oknech
 Gloss on the glass = Lesk skla
 The light along the edges of tabs and buttons = Světlo na hranách karet a tlačítek
 Glass as it was = Sklo jako na začátku

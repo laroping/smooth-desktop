@@ -776,6 +776,8 @@ Ours opens for Terminal, PowerShell and the Command Prompt, also with Win+R and 
 Smooth = なめらか
 Frosted = すりガラス
 Blur of the windows = ウィンドウのぼかし
+Tiles of ice = 氷のタイル
+Tabs, buttons and what you point at, in all of these windows = これらのウィンドウのタブ、ボタン、ポインターの下の項目
 Gloss on the glass = ガラスのつや
 The light along the edges of tabs and buttons = タブとボタンの縁の光
 Glass as it was = ガラスを最初の状態に

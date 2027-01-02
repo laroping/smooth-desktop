@@ -777,6 +777,8 @@ Ours opens for Terminal, PowerShell and the Command Prompt, also with Win+R and 
 Smooth = Mịn
 Frosted = Mờ sương
 Blur of the windows = Độ mờ của cửa sổ
+Tiles of ice = Ô băng
+Tabs, buttons and what you point at, in all of these windows = Thẻ, nút và mục bạn trỏ tới, trong tất cả các cửa sổ này
 Gloss on the glass = Độ bóng của kính
 The light along the edges of tabs and buttons = Ánh sáng dọc theo mép thẻ và nút
 Glass as it was = Kính như ban đầu

@@ -775,6 +775,8 @@ Ours opens for Terminal, PowerShell and the Command Prompt, also with Win+R and 
 Smooth = 부드럽게
 Frosted = 서리
 Blur of the windows = 창 흐림
+Tiles of ice = 얼음 타일
+Tabs, buttons and what you point at, in all of these windows = 이 모든 창의 탭, 버튼, 가리키는 항목
 Gloss on the glass = 유리 광택
 The light along the edges of tabs and buttons = 탭과 버튼 가장자리의 빛
 Glass as it was = 유리를 처음처럼

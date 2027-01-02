@@ -776,6 +776,8 @@ Ours opens for Terminal, PowerShell and the Command Prompt, also with Win+R and 
 Smooth = Pürüzsüz
 Frosted = Buzlu
 Blur of the windows = Pencerelerin bulanıklığı
+Tiles of ice = Buz döşemeler
+Tabs, buttons and what you point at, in all of these windows = Tüm bu pencerelerde sekmeler, düğmeler ve işaret ettiğiniz öğeler
 Gloss on the glass = Camın parlaklığı
 The light along the edges of tabs and buttons = Sekme ve düğme kenarlarındaki ışık
 Glass as it was = Cam ilk hâline

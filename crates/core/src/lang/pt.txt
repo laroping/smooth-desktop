@@ -777,6 +777,8 @@ Ours opens for Terminal, PowerShell and the Command Prompt, also with Win+R and 
 Smooth = Suave
 Frosted = Fosco
 Blur of the windows = Desfoque das janelas
+Tiles of ice = Blocos de gelo
+Tabs, buttons and what you point at, in all of these windows = Guias, botões e o que você aponta, em todas essas janelas
 Gloss on the glass = Brilho do vidro
 The light along the edges of tabs and buttons = A luz nas bordas das guias e dos botões
 Glass as it was = Vidro como no início

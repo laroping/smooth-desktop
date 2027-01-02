@@ -774,6 +774,8 @@ Ours opens for Terminal, PowerShell and the Command Prompt, also with Win+R and 
 Smooth = Glatt
 Frosted = Gefrostet
 Blur of the windows = Unschärfe der Fenster
+Tiles of ice = Kacheln aus Eis
+Tabs, buttons and what you point at, in all of these windows = Tabs, Schaltflächen und worauf du zeigst, in allen diesen Fenstern
 Gloss on the glass = Glanz auf dem Glas
 The light along the edges of tabs and buttons = Das Licht an den Kanten von Tabs und Schaltflächen
 Glass as it was = Glas wie am Anfang

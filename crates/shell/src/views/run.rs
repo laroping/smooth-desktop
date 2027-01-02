@@ -22,7 +22,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
 /// A tile of ice as in the other windows, where there is glass. False: there is none.
 fn tile(ui: &Ui, r: Rect, radius: f32, fill: f32, much: f32) -> bool {
     let l = &ui.st.cfg.look;
-    if l.old_files || l.glass == smooth_core::config::Glass::Solid {
+    if l.old_files || !l.tiles || l.glass == smooth_core::config::Glass::Solid {
         return false;
     }
     ui.p.fill(r, radius, ui.c.text.alpha(fill));

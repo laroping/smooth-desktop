@@ -337,8 +337,11 @@ pub struct Look {
     pub speed: MotionSpeed,
     pub genie: bool,
     /// The file manager and the terminal are solid, as they were until 1.0.13. Otherwise their bars are see-through, in the
-    /// colours of the bar.
+    /// colours of the bar. By another name than until 1.0.14: with 1.0.15 everybody sees the new look once, and can go back.
+    #[serde(rename = "solid_files")]
     pub old_files: bool,
+    /// Tabs, buttons and what is pointed at are tiles of ice in the windows of glass.
+    pub tiles: bool,
     pub marquee: bool,
     pub album_colour: bool,
     /// The pill is equally wide for every song.
@@ -721,6 +724,7 @@ impl Default for Look {
             speed: MotionSpeed::Normal,
             genie: false,
             old_files: false,
+            tiles: true,
             marquee: true,
             album_colour: true,
             steady_song: false,

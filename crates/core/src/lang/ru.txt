@@ -773,6 +773,8 @@ Ours opens for Terminal, PowerShell and the Command Prompt, also with Win+R and 
 Smooth = Гладкое
 Frosted = Матовое
 Blur of the windows = Размытие окон
+Tiles of ice = Ледяные плитки
+Tabs, buttons and what you point at, in all of these windows = Вкладки, кнопки и то, на что вы указываете, во всех этих окнах
 Gloss on the glass = Блеск стекла
 The light along the edges of tabs and buttons = Свет по краям вкладок и кнопок
 Glass as it was = Стекло как вначале
