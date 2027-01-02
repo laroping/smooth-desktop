@@ -245,6 +245,24 @@ pub(crate) fn tracked_copy_as(h: *mut c_void, from: &Path, to: &Path, tracker: O
     }
 }
 
+/// Deletes for good what this program may not delete, with the question of Windows for an administrator. The user has agreed to the deleting
+/// itself already. What is left afterwards was not deleted.
+pub(crate) fn erase_as_admin(h: *mut c_void, paths: &[PathBuf]) -> Outcome {
+    unsafe {
+        let run = || -> Result<IFileOperation> {
+            let fo: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+            fo.SetOwnerWindow(HWND(h))?;
+            fo.SetOperationFlags(FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOFX_SHOWELEVATIONPROMPT)?;
+            for p in paths { fo.DeleteItem(&item(p)?, None)?; }
+            Ok(fo)
+        };
+        match run() {
+            Ok(fo) => perform(fo),
+            Err(e) => failed(e),
+        }
+    }
+}
+
 /// Delete to the Recycle Bin with a progress sink, so the undo record knows exactly which items succeeded and
 /// where the shell put them without scanning every drive twice. `asked`: the user agreed in our own box already.
 pub fn delete_recycle(h: *mut c_void, from: &PathBuf, asked: bool, job: std::sync::Arc<crate::jobs::Progress>) -> DeleteResult {

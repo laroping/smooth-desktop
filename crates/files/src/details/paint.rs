@@ -163,8 +163,6 @@ pub(super) unsafe fn paint(h: HWND) {
     let base = if info.can_props { ui::mix(ui::mix(ui::pill(), pal().hover, t), pal().accent, 0.35 * p) } else { ui::mix(ui::pill(), pal().bg, 0.3) };
     ui::fill(dc, inner, base, sc(7));
     }
-    // it goes down a little, too
-    let btn = RECT { top: btn.top + (sc(1) as f32 * 2.0 * p).round() as i32, ..btn };
     ui::text(dc, properties_label(), btn, if info.can_props { pal().text } else { ui::off() }, DT_CENTER);
     drop(layout);
 

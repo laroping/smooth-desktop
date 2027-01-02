@@ -140,6 +140,16 @@ pub(super) fn finish_move_with(tops: &[(PathBuf, PathBuf)], entries: &[Entry], p
             moved.push((src.clone(), dst.clone()));
         }
     }
+    let denied = super::delete::for_admin(&left);
+    if !denied.is_empty() && !cancelled {
+        // It is copied, and from where it was only an administrator can take it away.
+        crate::sh::init();
+        let _ = crate::sh::erase_as_admin(unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() }, &denied);
+        left.retain(|(path, _)| crate::exact::symlink_metadata(path).is_ok());
+        for (src, dst) in tops {
+            if !moved.iter().any(|m| m.0 == *src) && crate::exact::symlink_metadata(src).is_err() { moved.push((src.clone(), dst.clone())); }
+        }
+    }
     if let Some((path, e)) = left.first() {
         let message = tf!("Скопировано, но не удалось удалить {}: {}", "Copied, but {} could not be removed: {}", ar: "نُسخ، لكن تعذرت إزالة {}: {}", ja: "コピーしましたが、{} を削除できませんでした: {}", pt: "Copiado, mas não foi possível remover {}: {}", zh: "已复制，但无法删除 {}：{}", es: "Copiado, pero no se pudo eliminar {}: {}", de: "Kopiert, aber {} konnte nicht entfernt werden: {}", fr: "Copié, mais impossible de supprimer {} : {}", tr: "Kopyalandı, ancak {} kaldırılamadı: {}", tw: "已複製，但無法刪除 {}：{}", uk: "Скопійовано, але не вдалося видалити {}: {}", pl: "Skopiowano, ale nie udało się usunąć {}: {}", path.display(), e);
         return Err(MoveError { message, moved });

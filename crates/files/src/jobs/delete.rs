@@ -25,7 +25,7 @@ pub fn delete(h: isize, from: Vec<PathBuf>) -> bool {
         p.total_bytes.store(files.iter().map(|f| f.1).fold(0u64, u64::saturating_add), Relaxed);
         let threads = io_threads(&from, None);
         let next = AtomicU64::new(0);
-        let errors: Mutex<Vec<String>> = Mutex::new(vec![]);
+        let errors: Mutex<Vec<(PathBuf, std::io::Error)>> = Mutex::new(vec![]);
         let keep = Mutex::new(std::collections::HashSet::<PathBuf>::new());
         std::thread::scope(|s| {
             for _ in 0..threads {
@@ -45,7 +45,7 @@ pub fn delete(h: isize, from: Vec<PathBuf>) -> bool {
                                 p.total_bytes.fetch_sub(*len, Relaxed);
                                 p.total_files.fetch_sub(1, Relaxed);
                             }
-                            Err(e) => errors.lock().unwrap_or_else(|e| e.into_inner()).push(format!("{}: {e}", path.display())),
+                            Err(e) => errors.lock().unwrap_or_else(|e| e.into_inner()).push((path.clone(), e)),
                         }
                     }
                 });
@@ -65,17 +65,43 @@ pub fn delete(h: isize, from: Vec<PathBuf>) -> bool {
             match p.run_item(dir, || remove_entry(dir, true)) {
                 Ok(false) => keep.extend(dir.ancestors().skip(1).map(Path::to_owned)),
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                    errors.lock().unwrap_or_else(|e| e.into_inner()).push(format!("{}: {e}", dir.display()));
+                    errors.lock().unwrap_or_else(|e| e.into_inner()).push((dir.clone(), e));
                 }
                 _ => {}
             }
         }
-        let errors = errors.into_inner().unwrap_or_else(|e| e.into_inner());
+        let mut errors = errors.into_inner().unwrap_or_else(|e| e.into_inner());
+        let denied = for_admin(&errors);
+        if !denied.is_empty() && !p.cancelled() {
+            crate::sh::init();
+            let said = crate::sh::erase_as_admin(h as _, &denied);
+            errors.retain(|(path, _)| crate::exact::symlink_metadata(path).is_ok());
+            // The user knows that it was not deleted: it was their answer.
+            if matches!(said, crate::sh::Outcome::Cancelled) { errors.retain(|(path, _)| !denied.iter().any(|d| path.starts_with(d))); }
+        }
+        let errors: Vec<String> = errors.into_iter().map(|(path, e)| format!("{}: {e}", path.display())).collect();
         if !errors.is_empty() {
             return Err(JobError { message: tf!("Не удалено: {}", "Could not delete: {}", ar: "تعذر الحذف: {}", ja: "削除できませんでした: {}", pt: "Não foi possível excluir: {}", zh: "无法删除：{}", es: "No se pudo eliminar: {}", de: "Konnte nicht löschen: {}", fr: "Impossible de supprimer : {}", tr: "Silinemedi: {}", tw: "無法刪除：{}", uk: "Не видалено: {}", pl: "Nie udało się usunąć: {}", errors[..errors.len().min(5)].join("\n")), invalidate_undo: true });
         }
         Ok(JobProduct::Invalidate)
     })
+}
+
+/// What of all that could not be deleted an administrator could delete: it was forbidden, or it is a folder in which nothing else is left.
+/// What is inside of a folder comes before it. Anything else in there stays, whoever asks.
+pub(super) fn for_admin(failed: &[(PathBuf, std::io::Error)]) -> Vec<PathBuf> {
+    let mut all: std::collections::HashSet<&Path> = Default::default();
+    for (path, e) in failed {
+        let Ok(what) = crate::exact::symlink_metadata(path) else { continue };
+        let empty = || std::fs::read_dir(path).is_ok_and(|mut d| d.all(|c| c.is_ok_and(|c| all.contains(c.path().as_path()))));
+        let may = match e.kind() {
+            std::io::ErrorKind::PermissionDenied => !what.is_dir() || empty(),
+            std::io::ErrorKind::DirectoryNotEmpty => empty(),
+            _ => false,
+        };
+        if may { all.insert(path); }
+    }
+    outermost(&failed.iter().map(|f| f.0.clone()).filter(|p| all.contains(p.as_path())).collect::<Vec<_>>())
 }
 
 fn recycle_title() -> String {
@@ -230,6 +256,25 @@ mod copy_tests {
         let dir = std::env::temp_dir().join(format!("rx-undo-copy-{name}-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn an_administrator_is_asked_for_what_was_forbidden_and_nothing_else_goes() {
+        use std::io::{Error, ErrorKind::*};
+        let d = temp("admin");
+        for f in ["a/x", "a/y", "b/x", "b/kept"] { let f = d.join(f); fs::create_dir_all(f.parent().unwrap()).unwrap(); fs::write(f, "").unwrap(); }
+        let no = |p: &str, k: std::io::ErrorKind| (d.join(p), Error::from(k));
+        // all of `a` was forbidden; in `b` there is a file nobody spoke of
+        let failed = [no("a/x", PermissionDenied), no("a/y", PermissionDenied), no("b/x", PermissionDenied), no("a", DirectoryNotEmpty), no("b", DirectoryNotEmpty), no("gone", PermissionDenied)];
+        let mut all = for_admin(&failed);
+        all.sort();
+        assert_eq!(all, [d.join("a"), d.join("b/x")]);
+        assert!(for_admin(&[no("b/kept", Other), no("b", DirectoryNotEmpty)]).is_empty());
+        // and the same way of deleting, where nobody has to be asked
+        crate::sh::init();
+        assert!(matches!(crate::sh::erase_as_admin(std::ptr::null_mut(), &all), Outcome::Done));
+        assert!(!d.join("a").exists() && !d.join("b/x").exists() && d.join("b/kept").exists());
+        fs::remove_dir_all(d).unwrap();
     }
 
     #[test]

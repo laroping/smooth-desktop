@@ -103,7 +103,9 @@ fn host_colors(dark: bool, l: crate::home::Look) -> [u32; 7] {
     let over = |c: Color| mix(bg, flat(c), c.a);
     let accent = flat(own.accent);
     let active = mix(over(if dark { p.raised } else { p.well }), flat(p.text), if dark { 0.10 } else { 0.06 });
-    [bg, over(p.line), over(p.track), active, accent, flat(p.text), over(p.dim)]
+    // Grey on glass is soon as bright as what is behind it: there what matters less is not that much darker.
+    let dim = if dark { mix(over(p.dim), flat(p.text), 0.3) } else { over(p.dim) };
+    [bg, over(p.line), over(p.track), active, accent, flat(p.text), dim]
 }
 
 fn find_pair(names: &WindowsLooks, themes: &[Theme]) -> Option<[Look; 2]> {

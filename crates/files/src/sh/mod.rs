@@ -25,7 +25,7 @@ pub(crate) use portable::this_pc_drive_mask;
 pub use portable::{PORTABLE, is_portable, paste_target, portable_devices, portable_rows, portable_read, portable_listed, open_portable, PortablePidl, marshal_portable, enter_portable};
 use portable::name_of;
 
-pub(crate) use fileop::{fileop_with, tracked_copy_as};
+pub(crate) use fileop::{erase_as_admin, fileop_with, tracked_copy_as};
 #[cfg(test)]
 pub(crate) use fileop::tracked_fileop;
 mod desk_bg;

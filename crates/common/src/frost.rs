@@ -16,8 +16,12 @@ const USUAL: f32 = 0.62;
 /// `kept` of 255 as the tint of the bar wants it.
 pub fn tinted(kept: u8) -> u8 {
     let light = crate::style::style().light();
-    by(if light { paper(kept) } else { kept }, crate::home::look().map_or(USUAL, |l| l.tint))
+    let kept = by(if light { paper(kept) } else { kept }, crate::home::look().map_or(USUAL, |l| l.tint));
+    if light { kept } else { dimmed(kept) }
 }
+/// Over something bright the light letters of a dark window would be hard to read: so much less of it is let through. In front of what is
+/// dark hardly anything is seen of that.
+fn dimmed(kept: u8) -> u8 { (255.0 - (255.0 - f32::from(kept)) * 0.65).round() as u8 }
 /// Dark letters need a light ground, whatever is behind the window: so a light one covers twice as much of it.
 fn paper(kept: u8) -> u8 { 255 - (255 - kept) / 2 }
 fn by(kept: u8, tint: f32) -> u8 {
@@ -181,7 +185,9 @@ unsafe fn dress(h: HWND) -> bool {
     unsafe {
         let set = |what: u32, to: i32| DwmSetWindowAttribute(h, what, (&raw const to).cast(), 4) >= 0;
         let how = crate::home::look().map_or(1, |l| l.blur);
-        if how >= 2 { blur(h, 0); }
+        // From the beginning: the same once more Windows takes for nothing new, although it has lost it, and then the window is black.
+        blur(h, 0);
+        set(38, 0);
         if !set(38, if how >= 2 { 3 } else { 1 }) || how < 2 && !blur(h, 2 + u32::from(how)) { return false; }
         let all = MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };
         if DwmExtendFrameIntoClientArea(h, &all) < 0 { set(38, 1); blur(h, 0); return false; }
@@ -652,6 +658,10 @@ mod tests {
             let p = on_back(v * 0x0001_0101, 0x0020_2020, back);
             assert!([16, 8, 0].iter().all(|s| (p >> s & 255) <= p >> 24), "{p:x}");
         }
+    }
+    #[test]
+    fn a_dark_window_lets_less_through_than_was_meant_for_dark_things() {
+        assert!([73u8, 120, 180].iter().all(|k| dimmed(*k) > *k && dimmed(*k) < 255) && dimmed(255) == 255);
     }
     #[test]
     fn a_light_window_lets_less_through() {
