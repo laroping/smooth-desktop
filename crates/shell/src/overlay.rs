@@ -80,7 +80,7 @@ pub fn apart(st: &State, w: &What) -> bool {
 pub fn panel_owner(w: &What) -> Option<Island> {
     match w {
         What::Home | What::Start | What::Code | What::Clips | What::Shot => Some(Island::Pill),
-        What::Quick(_) => Some(Island::Status),
+        What::Quick(_) | What::Calendar => Some(Island::Status),
         _ => None,
     }
 }
@@ -1632,6 +1632,7 @@ mod tests {
                 assert_eq!(grows_from(&st, &what), (!floating).then_some(Island::Pill));
             }
             assert_eq!(grows_from(&st, &What::Quick(Quick::Main)), (!floating).then_some(Island::Status));
+            assert_eq!(grows_from(&st, &What::Calendar), (!floating).then_some(Island::Status));
             assert_eq!(grows_from(&st, &What::Widget(Island::Github)), None);
         }
         // An upright bar is too narrow to grow into a panel.

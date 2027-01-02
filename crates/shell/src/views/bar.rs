@@ -520,7 +520,8 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let time = st.bar_clock(&g.clock_format);
             let custom = !g.clock_format.is_empty();
             let detail = if custom { time.clone() } else { smooth_core::i18n::long_date(day) + ", " + &time };
-            chunk(f, tr("Home"), detail, Act::Toggle(What::Home), &mut |f| {
+            let (name, opens) = if g.clock_calendar { (tr("Calendar"), What::Calendar) } else { (tr("Home"), What::Home) };
+            chunk(f, name, detail, Act::Toggle(opens), &mut |f| {
                 if f.down {
                     return lines(f, st, &st.bar_clock(""), &[weekday_short(day.weekday()), &day.d.to_string()]);
                 }

@@ -98,7 +98,12 @@ impl Glaze {
                 let _ = DestroyWindow(hwnd(win));
             }
         });
-        told.recv_timeout(Duration::from_millis(100)).ok().map(|wins| Glaze { way, wins })
+        let wins = told.recv_timeout(Duration::from_millis(100)).ok();
+        if wins.is_none() {
+            // Nobody will ever tell it that it is over.
+            way.lock().unwrap_or_else(|e| e.into_inner()).over = true;
+        }
+        wins.map(|wins| Glaze { way, wins })
     }
     fn seen(&self, part: u8) {
         for (win, whole) in &self.wins {

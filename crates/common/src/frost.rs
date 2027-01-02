@@ -15,9 +15,15 @@ const USUAL: f32 = 0.62;
 
 /// `kept` of 255 as the tint of the bar wants it.
 pub fn tinted(kept: u8) -> u8 {
-    let light = crate::style::style().light();
-    let kept = by(if light { paper(kept) } else { kept }, crate::home::look().map_or(USUAL, |l| l.tint));
-    if light { kept } else { dimmed(kept) }
+    let (light, tint) = (crate::style::style().light(), crate::home::look().map_or(USUAL, |l| l.tint));
+    let kept = by(if light { paper(kept) } else { kept }, tint);
+    clearer(if light { kept } else { dimmed(kept) }, tint)
+}
+/// Below what is usual for a window there is a long way to clear glass, for whoever wants that more than easy reading.
+fn clearer(kept: u8, tint: f32) -> u8 {
+    const LEAST: f32 = 0.06;
+    let part = (tint / 0.3).clamp(0.0, 1.0);
+    (f32::from(kept) * (LEAST + (1.0 - LEAST) * part)).round() as u8
 }
 /// Over something bright the light letters of a dark window would be hard to read: so much less of it is let through. In front of what is
 /// dark hardly anything is seen of that.
@@ -37,7 +43,7 @@ pub fn over(kept: u8) -> u8 { covered(tinted(kept), crate::home::look().map_or(0
 /// More or less of that, as somebody wants it: all of it at 1, and hardly any at 0.
 pub fn covered(kept: u8, cover: f32) -> u8 {
     let (k, c) = (f32::from(kept), cover.clamp(0.0, 1.0));
-    (if c >= 0.5 { k + (255.0 - k) * (c - 0.5) * 2.0 } else { k * (0.25 + 1.5 * c) }).round() as u8
+    (if c >= 0.5 { k + (255.0 - k) * (c - 0.5) * 2.0 } else { k * (0.04 + 1.92 * c) }).round() as u8
 }
 /// On a window with glass, one more than what that does to what is behind it, as `home::Look` has it. The bar reads it, too.
 pub const MARK: [u16; 12] = [b'S' as u16, b'm' as u16, b'o' as u16, b'o' as u16, b't' as u16, b'h' as u16, b'F' as u16, b'r' as u16, b'o' as u16, b's' as u16, b't' as u16, 0];
@@ -201,8 +207,8 @@ pub fn again(h: HWND) {
 /// How much of its ground a small window asking something keeps: its title bar, which Windows paints, is nothing but glass. So there is no
 /// frost on the rest of it either, or the two would not look like one.
 pub const ASKS: u32 = 0x1_0000;
-/// How much white lies on the glass, of 255: the frost of the settings. Even all of it leaves the glass half of what is behind.
-pub fn veil() -> u32 { crate::home::look().map_or(0, |l| (l.frost.clamp(0.0, 1.0) * 128.0).round() as u32) }
+/// How much white lies on the glass, of 255: the frost of the settings. Even all of it leaves the glass a little of what is behind.
+pub fn veil() -> u32 { crate::home::look().map_or(0, |l| (l.frost.clamp(0.0, 1.0) * 190.0).round() as u32) }
 /// The same as a pixel with nothing else on it, premultiplied.
 fn white(much: u32) -> u32 { much * 0x0101_0101 }
 pub fn bare() -> u32 { white(veil()) }
@@ -718,7 +724,9 @@ mod tests {
     }
     #[test]
     fn a_list_covers_more_or_less_and_usually_as_much_as_it_was_meant() {
-        assert_eq!((covered(200, 0.5), covered(200, 1.0), covered(200, 0.0)), (200, 255, 50));
+        assert_eq!((covered(200, 0.5), covered(200, 1.0), covered(200, 0.0)), (200, 255, 8));
+        assert!([0.3f32, 0.62, 0.95].iter().all(|t| clearer(180, *t) == 180), "from there on nothing is taken away");
+        assert!(clearer(180, 0.0) < 12 && clearer(180, 0.15) > 80 && clearer(180, 0.15) < 110);
         assert!(covered(200, 0.3) < 200 && covered(200, 0.7) > 200);
     }
     #[test]

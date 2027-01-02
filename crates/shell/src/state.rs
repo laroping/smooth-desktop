@@ -41,6 +41,8 @@ pub enum What {
     Quick(Quick),
     Widget(Island),
     Weather,
+    /// The month alone, from the clock.
+    Calendar,
     /// The windows of one app.
     Windows(String),
     /// One of them, taken from there by the pointer.
@@ -146,6 +148,7 @@ pub enum Slide {
     Gloss,
     Frost,
     WindowTint,
+    TileWhite,
     Strength,
     IslandGloss,
     IslandFrost,

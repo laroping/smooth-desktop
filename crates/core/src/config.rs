@@ -307,6 +307,8 @@ pub struct General {
     pub home_chord: u16,
     pub clock: Clock,
     pub show_seconds: bool,
+    /// A click on the clock opens a calendar, and not all that the pill has.
+    pub clock_calendar: bool,
     pub uniform_clock_style: bool,
     pub clock_format: String,
     pub week_starts_monday: bool,
@@ -330,11 +332,13 @@ pub struct Look {
     pub cover: f32,
     /// How strong the gloss along the edges of its tiles is, 0 to 1, with the usual one in the middle.
     pub gloss: f32,
+    /// How white the tiles of ice on it are, 0 to 1, with the usual one in the middle.
+    pub tile_white: f32,
     /// How white that glass is, 0 (clear) to 1.
     pub frost: f32,
     /// Of the islands and panels. 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
-    /// The same of the windows: clear, whatever the bar is like.
+    /// The same of the windows, from 0 (nothing but glass): clear, whatever the bar is like.
     pub window_tint: f32,
     /// The blur under the islands and panels, where Windows lets us choose: the one with its grain, or the smooth one.
     pub island_blur: Blur,
@@ -712,6 +716,7 @@ impl Default for General {
             clock: Clock::Auto,
             show_seconds: false,
             uniform_clock_style: false,
+            clock_calendar: false,
             clock_format: String::new(),
             week_starts_monday: true,
             updates: true,
@@ -729,6 +734,7 @@ impl Default for Look {
             blur_strength: 0.5,
             cover: 0.5,
             gloss: 0.5,
+            tile_white: 0.5,
             frost: 0.0,
             tint: 0.62,
             window_tint: 0.3,
@@ -966,13 +972,13 @@ impl Config {
             pins.adopt(&std::mem::take(&mut self.bar.start_folders));
             pins.repair();
         }
-        for v in [&mut self.look.cover, &mut self.look.blur_strength, &mut self.look.gloss, &mut self.look.island_gloss] {
+        for v in [&mut self.look.cover, &mut self.look.tile_white, &mut self.look.blur_strength, &mut self.look.gloss, &mut self.look.island_gloss] {
             *v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.5 };
         }
         for v in [&mut self.look.frost, &mut self.look.island_frost] {
             *v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
         }
-        self.look.window_tint = if self.look.window_tint.is_finite() { self.look.window_tint.clamp(0.3, 0.95) } else { 0.3 };
+        self.look.window_tint = if self.look.window_tint.is_finite() { self.look.window_tint.clamp(0.0, 0.95) } else { 0.3 };
         self.look.corners = if self.look.corners.is_finite() { self.look.corners.clamp(0.0, 100.0).round() } else { 100.0 };
         self.look.shadow.repair();
         self.bar.work_area_gap = self.bar.work_area_gap.min(Bar::GAP_MAX);

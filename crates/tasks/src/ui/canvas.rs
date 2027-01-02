@@ -211,7 +211,7 @@ impl<'a> G<'a> {
     }
     /// The colour of what is open on `ground`: clear where there is glass, or `own`.
     pub fn open(&self, ground: Rgb, own: Rgb) -> Rgb {
-        if winrust_common::ice::on() { ground.lerp(self.th.text, 0.12) } else { own }
+        if winrust_common::ice::on() { ground.lerp(self.th.text, winrust_common::ice::white(0.085) as _) } else { own }
     }
 
     /// The same between any two heights, not only whole pixels, for what is moving.

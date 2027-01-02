@@ -79,7 +79,7 @@ pub fn palette(dark: bool, accent: smooth_core::color::Color, look: &smooth_core
 }
 /// `a` of a colour, with frost behind it: a white that covers up to half of what the colour leaves.
 fn frosted(c: smooth_core::color::Color, a: f32, frost: f32) -> smooth_core::color::Color {
-    let veil = (1.0 - a) * frost * 0.5;
+    let veil = (1.0 - a) * frost * 0.74;
     let all = (a + veil).max(0.001);
     let part = |v: f32| (v * a + veil) / all;
     smooth_core::color::Color { r: part(c.r), g: part(c.g), b: part(c.b), a: all }

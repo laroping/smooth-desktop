@@ -32,6 +32,8 @@ pub struct Look {
     /// How much a list covers the glass, and how strong the gloss of its tiles is: 0 to 1, usually in the middle.
     pub cover: f32,
     pub gloss: f32,
+    /// How white its tiles of ice are, 0 to 1, as they were meant in the middle.
+    pub white: f32,
     /// How white the glass is, as if there were frost on it: 0 to 1, usually none.
     pub frost: f32,
     /// Are there tiles of ice on the glass?

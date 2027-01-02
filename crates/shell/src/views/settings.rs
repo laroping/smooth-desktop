@@ -434,6 +434,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Clock"));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, tr("24 h") => Clock::H24, tr("12 h") => Clock::H12));
             l.toggle(tr("Show seconds"), "", cfg.general.show_seconds, |c| c.general.show_seconds ^= true);
+            l.pick(tr("A click on the clock opens"), "", picks!(cfg.general.clock_calendar, general.clock_calendar; tr("Home") => false, tr("Calendar") => true));
             l.toggle(tr("Use the same style for date and time"), "", cfg.general.uniform_clock_style, |c| c.general.uniform_clock_style ^= true);
             let format = smooth_core::bar_clock::pattern(st.draft(Field::ClockFormat));
             l.field(tr("Custom format"), tr("Leave blank to use the clock settings above."), Field::ClockFormat, "ddd d mmm yyyy | HH:nn");
@@ -547,7 +548,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Windows of Smooth Desktop"));
             l.toggle(tr("Glass"), tr("File manager, terminal, notepad, task manager and the Run window"), !cfg.look.old_files, |c| c.look.old_files ^= true);
             if st.look.transparency && !cfg.look.old_files {
-                percent(l, tr("Tint"), "", (cfg.look.window_tint - 0.3) / 0.65, Slide::WindowTint);
+                percent(l, tr("Tint"), "", cfg.look.window_tint / 0.95, Slide::WindowTint);
                 l.pick(tr("Blur"), "", picks!(cfg.look.blur, look.blur; tr("Off") => Blur::Clear, tr("Smooth") => Blur::Smooth, tr("Frosted") => Blur::Frosted));
                 if cfg.look.blur == Blur::Smooth {
                     percent(l, tr("Strength of the blur"), tr("In the middle it is the one of Windows"), cfg.look.blur_strength, Slide::Strength);
@@ -556,10 +557,11 @@ fn rows(l: &mut List, p: Page) {
                 percent(l, tr("Frost"), tr("More makes it whiter, like a window on a cold day"), cfg.look.frost, Slide::Frost);
                 l.toggle(tr("Tiles of ice"), tr("Tabs, buttons and what you point at, in all of these windows"), cfg.look.tiles, |c| c.look.tiles ^= true);
                 if cfg.look.tiles {
+                    percent(l, tr("White of the tiles"), tr("How bright the tab in front and the buttons are"), cfg.look.tile_white, Slide::TileWhite);
                     percent(l, tr("Gloss"), tr("The light along the edges of tabs and buttons"), cfg.look.gloss, Slide::Gloss);
                 }
-                if (cfg.look.window_tint, cfg.look.blur, cfg.look.blur_strength, cfg.look.cover, cfg.look.gloss, cfg.look.frost) != (d.window_tint, d.blur, d.blur_strength, d.cover, d.gloss, d.frost) {
-                    l.button(tr("Glass as it was"), "", tr("Restore"), Act::Set(Rc::new(move |c| (c.look.window_tint, c.look.blur, c.look.blur_strength, c.look.cover, c.look.gloss, c.look.frost) = (d.window_tint, d.blur, d.blur_strength, d.cover, d.gloss, d.frost))));
+                if (cfg.look.window_tint, cfg.look.blur, cfg.look.blur_strength, cfg.look.cover, cfg.look.gloss, cfg.look.frost, cfg.look.tile_white) != (d.window_tint, d.blur, d.blur_strength, d.cover, d.gloss, d.frost, d.tile_white) {
+                    l.button(tr("Glass as it was"), "", tr("Restore"), Act::Set(Rc::new(move |c| (c.look.window_tint, c.look.blur, c.look.blur_strength, c.look.cover, c.look.gloss, c.look.frost, c.look.tile_white) = (d.window_tint, d.blur, d.blur_strength, d.cover, d.gloss, d.frost, d.tile_white))));
                 }
             }
             l.section(tr("Colour and text"));

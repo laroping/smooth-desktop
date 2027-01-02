@@ -130,7 +130,7 @@ pub(crate) unsafe fn tile(dc: HDC, r: RECT, main: bool, hot: bool, can: bool) ->
 /// The same; `down`: how far it is pressed.
 pub(crate) unsafe fn tile_down(dc: HDC, r: RECT, main: bool, hot: bool, can: bool, down: f32) -> bool {
     if !winrust_common::ice::on() { return false; }
-    let base = if main { 0.12 } else { 0.06 };
+    let base = winrust_common::ice::white(if main { 0.09 } else { 0.045 });
     fill(dc, r, mix(pal().bg, pal().text, if can { base + if hot { 0.06 } else { 0.0 } + 0.16 * down } else { 0.04 }), sc(16));
     ice(dc, r, sc(16), if !can { 0.25 } else if main { 0.75 } else { 0.5 } + if can && hot { 0.2 } else { 0.0 } + 0.3 * down);
     true

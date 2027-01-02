@@ -13,7 +13,14 @@ pub fn on() -> bool {
 /// style.
 pub fn open(ground: u32) -> u32 {
     let p = crate::style::pal();
-    if on() { crate::style::mix(ground, p.text, 0.12) } else { p.active }
+    if on() { crate::style::mix(ground, p.text, white(0.085)) } else { p.active }
+}
+/// So much of the colour of the text lies on a tile, as the settings want it: none of it, or up to three times as much.
+pub fn white(much: f32) -> f32 {
+    white_by(crate::home::look().map_or(0.5, |l| l.white), much)
+}
+pub fn white_by(chosen: f32, much: f32) -> f32 {
+    (much * strength(chosen, 3.0)).min(0.6)
 }
 /// What is only pointed at has this much of the light: a tile, but hardly a frame.
 pub const FAINT: f32 = 0.55;
@@ -55,7 +62,7 @@ fn light_at(x: f32, y: f32, (w, h): (f32, f32), r: f32, scale: f32, light: bool)
     let deep = (-out).max(0.0) / scale;
     let edge = gloss(nx, ny) * within(deep);
     // All of it is a little lighter above, and right inside of the lower edge there is a little shade.
-    let soft = 0.04 * (1.0 - y / h);
+    let soft = 0.03 * (1.0 - y / h);
 // Not on a light ground: there it is stronger than the light, and the tile would seem to hang to one side.
     let shade = if light { 0.0 } else { 0.07 * (nx + ny).clamp(0.0, 1.0) * ((6.0 - deep) / 4.0).clamp(0.0, 1.0) };
     // White on white needs a line to be seen at all, the same on every side.
@@ -206,6 +213,11 @@ pub fn pane(under: &mut [u32], w: usize, h: usize, by: usize, ground: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tiles_are_as_white_as_it_was_chosen() {
+        assert_eq!([0.0, 0.5, 1.0].map(|c| white_by(c, 0.1)), [0.0, 0.1, 0.3]);
+        assert!(white_by(1.0, 0.5) <= 0.6, "a word on it can still be read");
+    }
     #[test]
     fn the_usual_gloss_is_in_the_middle() {
         assert_eq!([0.0, 0.25, 0.5, 1.0].map(|g| strength(g, 5.0)), [0.0, 0.5, 1.0, 5.0]);

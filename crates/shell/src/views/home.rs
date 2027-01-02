@@ -161,7 +161,7 @@ pub fn draw(ui: &mut Ui) {
         }
     }
     if h.calendar {
-        calendar(ui, a, fits.plans);
+        calendar(ui, a, fits.plans, None);
     }
 }
 
@@ -485,13 +485,31 @@ pub fn body(ui: &mut Ui) {
     }
 }
 
-/// `plans`: how many rows there are for what is planned.
-fn calendar(ui: &mut Ui, mut a: Rect, plans: usize) {
+/// How many weeks the calendar of the clock has: always as many as the longest month, so that it stays as it is from one to the next.
+const WEEKS: usize = 6;
+fn month_plans(st: &State, ctx: Ctx) -> (usize, f32) {
+    let rest = PAD + 34.0 + 22.0 + WEEKS as f32 * 40.0 + 8.0 + 8.0 + 40.0 + PAD - 4.0;
+    let most = ((ctx.h - 90.0 - rest) / 40.0).max(1.0) as usize;
+    let n = st.agenda(st.day).len().clamp(1, 4).min(most);
+    (n, rest + n as f32 * 40.0)
+}
+pub fn month_size(st: &State, ctx: Ctx) -> (f32, f32) {
+    (384.0, month_plans(st, ctx).1)
+}
+/// The month on its own, for the clock. From Smooth by fursonek.
+pub fn month(ui: &mut Ui) {
+    let a = ui.p.area().inset(PAD, PAD);
+    calendar(ui, a, month_plans(ui.st, ui.ctx).0, Some(WEEKS));
+}
+
+/// `plans`: how many rows there are for what is planned. `fixed`: so many weeks of the whole month, whatever was chosen in the home panel.
+fn calendar(ui: &mut Ui, mut a: Rect, plans: usize, fixed: Option<usize>) {
     let (st, c) = (ui.st, ui.c);
+    let (whole, weeks) = (fixed.is_some() || st.month, fixed.unwrap_or_else(|| weeks(st)));
     let monday = st.cfg.general.week_starts_monday;
     let today = st.today();
     let mut head = a.cut_top(34.0);
-    let step = |n: i64| Act::Day(if st.month { st.day.add_months(n as i32) } else { st.day.add(n * 7) });
+    let step = |n: i64| Act::Day(if whole { st.day.add_months(n as i32) } else { st.day.add(n * 7) });
     ui.icon_button(head.cut_right(32.0).center(28.0, 28.0), g::RIGHT, tr("Later"), step(1));
     ui.icon_button(head.cut_right(32.0).center(28.0, 28.0), g::LEFT, tr("Earlier"), step(-1));
     if st.day != today {
@@ -500,18 +518,22 @@ fn calendar(ui: &mut Ui, mut a: Rect, plans: usize) {
     let title = smooth_core::i18n::month_year(st.day);
     let w = ui.p.measure(&title, 14.0, 600) + 36.0;
     let t = head.cut_left(w);
-    ui.spot(t.inset(0.0, 3.0), tr("Whole month"), 9.0, Act::Month).role = Role::Toggle(st.month);
+    if fixed.is_none() {
+        ui.spot(t.inset(0.0, 3.0), tr("Whole month"), 9.0, Act::Month).role = Role::Toggle(st.month);
+    }
     // As much room before the name as after the arrow.
     let mut t = t.inset(10.0, 0.0);
-    ui.p.icon(g::DOWN, t.cut_right(10.0), 10.0, c.dim);
+    if fixed.is_none() {
+        ui.p.icon(g::DOWN, t.cut_right(10.0), 10.0, c.dim);
+    }
     ui.text(&title, t, 14.0, 600, c.text);
 
-    let first = if st.month { smooth_core::date::Date::new(st.day.y, st.day.m, 1) } else { st.day }.week_start(monday);
+    let first = if whole { smooth_core::date::Date::new(st.day.y, st.day.m, 1) } else { st.day }.week_start(monday);
     let names = a.cut_top(22.0).columns(7, 4.0);
     for (i, r) in names.into_iter().enumerate() {
         ui.center(weekday_short(first.add(i as i64).weekday()).trim_end_matches('.'), r, 11.5, 400, c.faint);
     }
-    for week in 0..weeks(st) {
+    for week in 0..weeks {
         for (i, r) in a.cut_top(40.0).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {
             let d = first.add((week * 7 + i) as i64);
             let on = d == st.day;
@@ -523,7 +545,7 @@ fn calendar(ui: &mut Ui, mut a: Rect, plans: usize) {
             }
             let col = if on {
                 c.on_accent
-            } else if st.month && d.m != st.day.m {
+            } else if whole && d.m != st.day.m {
                 c.faint
             } else {
                 c.text

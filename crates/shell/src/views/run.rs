@@ -25,12 +25,12 @@ fn tile(ui: &Ui, r: Rect, radius: f32, fill: f32, much: f32) -> bool {
     if l.old_files || !l.tiles || l.glass == smooth_core::config::Glass::Solid {
         return false;
     }
-    ui.p.fill(r, radius, ui.c.text.alpha(fill));
+    ui.p.fill(r, radius, ui.c.text.alpha(winrust_common::ice::white_by(l.tile_white, fill)));
     ui.p.ice(r, radius, much * winrust_common::ice::strength(l.gloss, 3.5) * if ui.st.pal.dark { 1.0 } else { 0.8 });
     true
 }
 fn button(ui: &mut Ui, r: Rect, label: &str, kind: Kind, act: Act) {
-    let (fill, much) = if kind == Kind::Primary { (0.13, 0.75) } else { (0.07, 0.5) };
+    let (fill, much) = if kind == Kind::Primary { (0.1, 0.75) } else { (0.055, 0.5) };
     let q = r.h / 2.0;
     if tile(ui, r, q, fill, much) {
         ui.center(label, r.inset(8.0, 0.0), 13.0, 600, ui.c.text);

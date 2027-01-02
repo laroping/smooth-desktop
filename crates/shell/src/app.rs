@@ -2349,7 +2349,7 @@ impl App {
         let apart = crate::overlay::apart(&self.st, what);
         let island = match what {
             What::Widget(i) => *i,
-            What::Weather | What::Quick(_) => Island::Status,
+            What::Weather | What::Calendar | What::Quick(_) => Island::Status,
             What::Start if apart => Island::Apps,
             What::Windows(_) => Island::Apps,
             _ => Island::Pill,
@@ -2494,7 +2494,7 @@ impl App {
                 self.st.drafts.insert(Field::Run, line);
                 self.set_field(Some(Field::Run));
             }
-            What::Home => {
+            What::Home | What::Calendar => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
             }
@@ -2996,7 +2996,7 @@ impl App {
                 self.save();
                 crate::parts::restyle();
             }
-            let glass = |l: &smooth_core::config::Look| ((l.blur, l.blur_strength), l.cover, l.gloss, l.frost, l.tiles, l.corners, l.window_tint, l.genie);
+            let glass = |l: &smooth_core::config::Look| ((l.blur, l.blur_strength), l.cover, l.gloss, (l.frost, l.tile_white), l.tiles, l.corners, l.window_tint, l.genie);
             if glass(&was.look) != glass(&now.look) {
                 self.reglass();
             }
