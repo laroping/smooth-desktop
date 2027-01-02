@@ -70,4 +70,22 @@ mod tests {
         let win = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
         assert!(closed(&Into(&win, false)) && closed(&Into(&win, true)) && guarded(&win.join("explorer.exe")));
     }
+    #[test]
+    #[ignore = "shows a window for a moment"]
+    fn copying_to_where_it_is_forbidden_asks_once_and_no_is_no() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        if winrust_common::proc::elevated() { return; }
+        let (f, root) = (std::env::temp_dir().join(format!("rx-never-{}.txt", std::process::id())), PathBuf::from(r"C:\"));
+        std::fs::write(&f, "x").unwrap();
+        let no = std::thread::spawn(|| (0..100).find_map(|_| unsafe {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            let h = FindWindowW(crate::w("RxAskBox").as_ptr(), std::ptr::null());
+            (!h.is_null()).then(|| { std::thread::sleep(std::time::Duration::from_millis(600)); PostMessageW(h, WM_CLOSE, 0, 0) })
+        }));
+        crate::sh::init();
+        let said = crate::sh::fileop(std::ptr::null_mut(), crate::sh::Op::Copy, &[f.clone()], &root);
+        assert!(no.join().unwrap().is_some(), "our window came");
+        assert!(said == crate::sh::Outcome::Cancelled && !root.join(f.file_name().unwrap()).exists());
+        std::fs::remove_file(f).unwrap();
+    }
 }
