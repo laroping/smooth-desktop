@@ -46,9 +46,11 @@ struct Glide {
     to: (f32, f32),
     since: Instant,
 }
-/// Are long lines wrapped, in every field? Then nothing is scrolled across, whatever the bar of Windows still says.
-thread_local!(static WRAPPED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
-thread_local!(static GLIDING: RefCell<Option<Glide>> = const { RefCell::new(None) });
+thread_local! {
+    static GLIDING: RefCell<Option<Glide>> = const { RefCell::new(None) };
+    /// Are long lines wrapped, in every field? Then nothing is scrolled across, whatever the bar of Windows still says.
+    static WRAPPED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 pub(crate) fn library() -> HMODULE {
     static ONCE: std::sync::LazyLock<usize> = std::sync::LazyLock::new(|| unsafe {
