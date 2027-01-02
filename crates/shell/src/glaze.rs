@@ -54,7 +54,8 @@ impl Glaze {
                 }
                 if let Some(since) = now.since {
                     // What is set now is seen with the next image of the screen, as is the picture of then.
-                    let t = ((since.elapsed() + image()).as_secs_f32() / now.time.as_secs_f32().max(0.001)).min(1.0);
+                    let (drawn, image) = screen();
+                    let t = ((drawn + image).saturating_duration_since(since).as_secs_f32() / now.time.as_secs_f32().max(0.001)).min(1.0);
                     let k = now.from + (now.to - now.from) * t;
                     if k != last {
                         last = k;
@@ -76,7 +77,9 @@ impl Glaze {
     }
     /// As `Genie::go`, which has just been called. If that did not `wait`, the time of its curves began with the image before.
     pub fn go(&self, from: f32, to: f32, time: Duration, waited: bool) {
-        let since = Instant::now() - if waited { Duration::ZERO } else { image() };
+        let (drawn, image) = screen();
+        // Measured: so far its curves are ahead of the image that was drawn last.
+        let since = drawn.checked_sub(image.mul_f32(if waited { 0.5 } else { 0.7 })).unwrap_or(drawn);
         let mut w = self.way.lock().unwrap_or_else(|e| e.into_inner());
         // From its place it is to be there with the very next image: it has the shape of the window already.
         if from == 0.0 && w.since.is_none() {
@@ -92,14 +95,38 @@ impl Drop for Glaze {
         self.way.lock().unwrap_or_else(|e| e.into_inner()).over = true;
     }
 }
-/// How long one image of the screen is there.
-fn image() -> Duration {
+/// When the last image of the screen was drawn, and how long one is there. The curves of a flight are counted by the same clock: by the
+/// time at which a thread wakes up the blur would be an image too early now and then, or too late.
+fn screen() -> (Instant, Duration) {
     let mut t = DWM_TIMING_INFO { cbSize: size_of::<DWM_TIMING_INFO>() as u32, ..Default::default() };
-    let rate = unsafe { DwmGetCompositionTimingInfo(Default::default(), &mut t) }.ok().map(|_| t.rateRefresh).filter(|r| r.uiNumerator > 0 && r.uiDenominator > 0);
-    Duration::from_secs_f32(rate.map_or(1.0 / 60.0, |r| (r.uiDenominator as f32 / r.uiNumerator as f32).clamp(0.002, 0.05)))
+    let (now, mut count, mut second) = (Instant::now(), 0i64, 0i64);
+    unsafe {
+        let _ = QueryPerformanceCounter(&mut count);
+        let _ = QueryPerformanceFrequency(&mut second);
+        if DwmGetCompositionTimingInfo(Default::default(), &mut t).is_err() || second <= 0 || t.qpcRefreshPeriod == 0 {
+            return (now, Duration::from_micros(16_667));
+        }
+    }
+    let of = |n: i64| Duration::from_secs_f64(n.max(0) as f64 / second as f64);
+    let image = of(t.qpcRefreshPeriod as i64).clamp(Duration::from_millis(2), Duration::from_millis(50));
+    // That one may be said to be still to come.
+    let ago = count - t.qpcVBlank as i64;
+    let drawn = if ago >= 0 { now.checked_sub(of(ago).min(image * 4)).unwrap_or(now) } else { now + of(-ago).min(image) };
+    (drawn, image)
 }
+const INSIDE: f32 = 7.0;
 fn region(shape: &Shape, k: f32) -> HRGN {
-    let parts: Vec<RECT> = shape.parts(k).into_iter().map(|[l, t, r, b]| RECT { left: l, top: t, right: r, bottom: b }).collect();
+    let mut parts: Vec<RECT> = shape.parts(k).into_iter().map(|[l, t, r, b]| RECT { left: l, top: t, right: r, bottom: b }).collect();
+    // In full flight it ends a little inside of the picture: a few pixels without the blur are not seen there, but beside it they are.
+    let less = (INSIDE * 4.0 * k * (1.0 - k)).round() as i32;
+    if let (true, Some(a), Some(b)) = (less > 0, parts.first().copied(), parts.last().copied()) {
+        let all = if shape.upright() { RECT { left: a.left + less, top: i32::MIN, right: b.right - less, bottom: i32::MAX } } else { RECT { left: i32::MIN, top: a.top + less, right: i32::MAX, bottom: b.bottom - less } };
+        for p in &mut parts {
+            if shape.upright() { (p.top, p.bottom) = (p.top + less, p.bottom - less) } else { (p.left, p.right) = (p.left + less, p.right - less) }
+            *p = RECT { left: p.left.max(all.left), top: p.top.max(all.top), right: p.right.min(all.right), bottom: p.bottom.min(all.bottom) };
+        }
+        parts.retain(|p| p.right > p.left && p.bottom > p.top);
+    }
     unsafe {
         if !shape.upright() {
             return region_of(&parts);
@@ -113,4 +140,5 @@ fn region(shape: &Shape, k: f32) -> HRGN {
         all
     }
 }
+use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
