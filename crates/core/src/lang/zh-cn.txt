@@ -765,3 +765,6 @@ When maximised = 窗口最大化时
 Glow at the edge = 边缘光晕
 Where you touch it to bring the bar back = 在您触碰边缘以唤回任务栏的位置
 Restart it to get its own menu = 重新启动以使用其自带菜单
+Graphics card = 显卡
+On the graphics card island = 显卡岛上显示
+Temperature = 温度

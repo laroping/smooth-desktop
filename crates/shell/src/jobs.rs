@@ -221,11 +221,13 @@ fn keep_picture(p: &Pixels, png: Option<&[u8]>, from: &str) -> Option<Copied> {
     })
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct StatsAsk {
     pub network: bool,
     pub disks: bool,
     pub disk_activity: bool,
+    /// The graphics card, by its name, and if somebody looks at its panel.
+    pub card: Option<(String, bool)>,
     /// Also list which programs take the most.
     pub top: bool,
 }
@@ -256,12 +258,17 @@ pub fn stats(link: &Link) -> Sender<StatsAsk> {
                 ask = StatsAsk { top: ask.top || next.top, ..next };
             }
             // The list first: a disk that has to wake up can hold up the rest for seconds.
-            let mut top = ask.top.then(|| s.top(6));
+            let mut top = ask.top.then(|| s.top(6, ask.card.as_ref().filter(|c| c.1).map(|c| c.0.as_str())));
             if let Some(t) = top.take_if(|_| ask.disks) {
                 link.send(Msg::Top(t));
             }
             // Otherwise both at once, or the panel would be painted twice.
-            link.send(Msg::Stats(s.sample_requested(ask.disks, ask.disk_activity, ask.network), top));
+            let mut all = s.sample_requested(ask.disks, ask.disk_activity, ask.network);
+            match &ask.card {
+                Some((name, panel)) => (all.gpu, all.cards) = (s.cards.sample(name, *panel), s.cards.names()),
+                None => s.cards = Default::default(),
+            }
+            link.send(Msg::Stats(all, top));
         }
     });
     tx

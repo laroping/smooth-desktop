@@ -763,3 +763,6 @@ When maximised = Při maximalizaci
 Glow at the edge = Záře na okraji
 Where you touch it to bring the bar back = Tam, kde se ho dotknete, aby se lišta vrátila
 Restart it to get its own menu = Restartovat, aby bylo dostupné jeho menu
+Graphics card = Grafická karta
+On the graphics card island = Na ostrůvku grafické karty
+Temperature = Teplota

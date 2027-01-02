@@ -191,6 +191,7 @@ pub enum Island {
     Apps,
     Memory,
     Cpu,
+    Gpu,
     Disk,
     Network,
     Github,
@@ -207,6 +208,7 @@ impl Island {
         Island::Apps,
         Island::Memory,
         Island::Cpu,
+        Island::Gpu,
         Island::Disk,
         Island::Network,
         Island::Github,
@@ -444,6 +446,8 @@ pub struct Bar {
     /// So do a microphone and a camera while a program uses them.
     pub in_use: bool,
     pub disk: DiskShows,
+    /// The graphics card that is measured, by its name. Empty: the one with the most memory of its own.
+    pub card: String,
     /// Where islands stand that have been told. See `stand`.
     pub stands: BTreeMap<Island, Stand>,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
@@ -791,6 +795,7 @@ impl Default for Bar {
             in_use: true,
             stands: BTreeMap::new(),
             disk: DiskShows::Free,
+            card: String::new(),
             pins: None,
             hidden_apps: vec![],
             icons: BTreeMap::new(),

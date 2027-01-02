@@ -334,6 +334,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Apps => tr("Apps"),
         Island::Memory => tr("Memory"),
         Island::Cpu => tr("Processor"),
+        Island::Gpu => tr("Graphics card"),
         Island::Disk => tr("Disks"),
         Island::Network => tr("Network"),
         Island::Github => "GitHub",
@@ -587,6 +588,13 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Show the pill only during media playback"), "", cfg.bar.pill_only_playing, |c| c.bar.pill_only_playing ^= true);
             if cfg.bar.order.contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
+            }
+            if cfg.bar.order.contains(&Island::Gpu) && st.stats.cards.len() > 1 {
+                let all: Vec<(&str, bool, Change)> = st.stats.cards.iter().map(|n| {
+                    let name = n.clone();
+                    (n.as_str(), st.stats.gpu.as_ref().is_some_and(|g| g.name == *n), Rc::new(move |c: &mut Config| c.bar.card = name.clone()) as Change)
+                }).collect();
+                l.wide(tr("On the graphics card island"), &all);
             }
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray) {
                 let on = cfg.bar.order.contains(&i);

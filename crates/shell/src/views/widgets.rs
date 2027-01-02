@@ -37,6 +37,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Widget(i) => match i {
             Island::Memory => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0 + 42.0),
             Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
+            Island::Gpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 68.0 + 34.0 + TOP as f32 * 38.0),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Github => (400.0, 260.0),
@@ -89,21 +90,26 @@ pub fn draw(ui: &mut Ui, w: &What) {
             };
             ui.button(a.cut_bottom(34.0), None, &name, Kind::Normal, Act::Clean).tip = Some(tr("Ends what Windows keeps running for nothing. Your apps stay").into());
             a.cut_bottom(8.0);
-            top(ui, a, true);
+            top(ui, a, Island::Memory);
         }
         Island::Cpu => {
             title(ui, &mut a, tr("Processor"), "");
-            let mut r = a.cut_top(80.0);
+            load(ui, &mut a, st.stats.cpu, &st.cpu);
+            top(ui, a, Island::Cpu);
+        }
+        Island::Gpu => {
+            let g = st.stats.gpu.clone().unwrap_or_default();
+            title(ui, &mut a, tr("Graphics card"), &g.name);
+            load(ui, &mut a, g.load, &st.gpu);
+            let cells = a.cut_top(56.0).columns(2, 10.0);
             a.cut_top(12.0);
-            ui.card(r);
-            r = r.inset(14.0, 12.0);
-            ui.text(&percent(st.stats.cpu), r.cut_left(86.0), 26.0, 600, c.text);
-            let mut h: Vec<f32> = st.cpu.iter().copied().collect();
-            while h.len() < 60 {
-                h.insert(0, 0.0);
+            let heat = g.heat.map_or("–".into(), |t| format!("{t:.0} °C"));
+            for (r, (l, v)) in cells.into_iter().zip([(tr("Memory"), format!("{} / {}", bytes(g.used), bytes(g.total))), (tr("Temperature"), heat)]) {
+                ui.card(r);
+                ui.text(l, rect(r.x + 14.0, r.y + 9.0, r.w - 20.0, 16.0), 12.0, 400, c.dim);
+                ui.text(&v, rect(r.x + 14.0, r.y + 27.0, r.w - 20.0, 20.0), 13.0, 600, c.text);
             }
-            ui.p.chart(r, &h, 2.0, load_color(&c, st.stats.cpu), true);
-            top(ui, a, false);
+            top(ui, a, Island::Gpu);
         }
         Island::Network => {
             title(ui, &mut a, tr("Network"), if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name });
@@ -176,6 +182,20 @@ pub fn draw(ui: &mut Ui, w: &What) {
     }
 }
 
+/// How busy something is, and was.
+fn load(ui: &mut Ui, a: &mut Rect, v: f32, was: &std::collections::VecDeque<f32>) {
+    let c = ui.c;
+    let mut r = a.cut_top(80.0);
+    a.cut_top(12.0);
+    ui.card(r);
+    r = r.inset(14.0, 12.0);
+    ui.text(&percent(v), r.cut_left(86.0), 26.0, 600, c.text);
+    let mut h: Vec<f32> = was.iter().copied().collect();
+    while h.len() < 60 {
+        h.insert(0, 0.0);
+    }
+    ui.p.chart(r, &h, 2.0, load_color(&c, v), true);
+}
 fn big(ui: &mut Ui, a: &mut Rect, v: f32, what: &str) {
     let c = ui.c;
     let r = a.cut_top(80.0);
@@ -195,7 +215,8 @@ fn share(v: f32) -> String {
     let s = if p < 9.95 { format!("{p:.1}") } else { format!("{p:.0}") };
     smooth_core::i18n::percent(if smooth_core::i18n::decimal_comma() { s.replace('.', ",") } else { s })
 }
-fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
+fn top(ui: &mut Ui, mut a: Rect, by: Island) {
+    let memory = by == Island::Memory;
     let (st, c) = (ui.st, ui.c);
     ui.text(if memory { tr("Takes the most memory") } else { tr("Works the hardest") }, a.cut_top(28.0), 12.5, 600, c.dim);
     a.cut_top(6.0);
@@ -203,7 +224,7 @@ fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
         let mut r = a.cut_top(38.0);
         ui.picture(&IconRef::App(p.exe.clone()), r.cut_left(26.0).center(24.0, 24.0));
         r.cut_left(10.0);
-        ui.right(&if memory { bytes(p.memory) } else { share(p.cpu) }, r.cut_right(74.0), 12.5, 600, c.text);
+        ui.right(&if memory { bytes(p.memory) } else { share(if by == Island::Gpu { p.gpu } else { p.cpu }) }, r.cut_right(74.0), 12.5, 600, c.text);
         ui.text(&st.app_name(&p.exe), r, 13.0, 400, c.text);
     }
 }

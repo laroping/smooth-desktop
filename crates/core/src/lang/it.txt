@@ -762,3 +762,6 @@ When maximised = A finestra ingrandita
 Glow at the edge = Bagliore sul bordo
 Where you touch it to bring the bar back = Dove lo tocchi per far tornare la barra
 Restart it to get its own menu = Riavvialo per accedere al suo menu
+Graphics card = Scheda grafica
+On the graphics card island = Nell’isola della scheda grafica
+Temperature = Temperatura

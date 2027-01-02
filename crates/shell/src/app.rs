@@ -675,13 +675,13 @@ impl App {
             _ => None,
         };
         power::WATCHED.store(bar && self.st.cfg.general.brightness, Relaxed);
-        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
+        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Gpu | Island::Disk | Island::Network);
         let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
             self.after(
                 Tick::Stats,
-                if self.st.cpu.len() < 2 || widget.is_some() && self.st.top.iter().all(|p| p.cpu == 0.0) {
+                if self.st.cpu.len() < 2 || widget.is_some() && self.st.top.iter().all(|p| p.cpu == 0.0) || widget == Some(Island::Gpu) && self.st.gpu.len() < 2 {
                     250
                 } else if widget.is_some() {
                     1000
@@ -773,6 +773,7 @@ impl App {
                     network: widget == Some(Island::Network) || bar && self.st.cfg.bar.order.contains(&Island::Network),
                     disks: widget == Some(Island::Disk) || disk_bar,
                     disk_activity: widget == Some(Island::Disk) || disk_bar && self.st.cfg.bar.disk == DiskShows::Activity,
+                    card: (widget == Some(Island::Gpu) || bar && self.st.cfg.bar.order.contains(&Island::Gpu)).then(|| (self.st.cfg.bar.card.clone(), widget == Some(Island::Gpu))),
                     top: open || old,
                 };
                 let _ = self.to.stats.send(ask);
@@ -1479,11 +1480,23 @@ impl App {
                 let st = &mut self.st;
                 st.cpu.push_back(s.cpu);
                 st.traffic.push_back((s.down as f32, s.up as f32));
+                match &s.gpu {
+                    Some(g) => st.gpu.push_back(g.load),
+                    None => st.gpu.clear(),
+                }
+                while st.gpu.len() > 60 {
+                    st.gpu.pop_front();
+                }
                 while st.cpu.len() > 60 {
                     st.cpu.pop_front();
                 }
                 while st.traffic.len() > 60 {
                     st.traffic.pop_front();
+                }
+                let of = |s: &smooth_platform::stats::Stats| s.gpu.as_ref().map(|g| g.name.clone());
+                // The settings list the cards, and show which one it is.
+                if st.stats.cards != s.cards || of(&st.stats) != of(&s) {
+                    self.dirty |= topic::VIEW;
                 }
                 st.stats = s;
                 self.dirty |= topic::STATS;
@@ -2459,7 +2472,7 @@ impl App {
                 self.st.screen_day = 0;
                 self.screen_time();
             }
-            What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::Network) => {
+            What::Widget(Island::Memory | Island::Cpu | Island::Gpu | Island::Disk | Island::Network) => {
                 self.st.freed = self.st.freed.filter(|f| f.is_none());
                 // The last list is better than an empty panel while the new one is measured.
                 self.sort_top();
@@ -2476,17 +2489,17 @@ impl App {
             _ => {}
         }
     }
-    /// Which list of programs is open: by memory, or by load.
-    fn top_shown(&self) -> Option<bool> {
+    /// Which list of programs is open: by memory, or by the load of the processor or of a graphics card.
+    fn top_shown(&self) -> Option<Island> {
         match self.shown.panel.as_ref().map(|p| &p.what) {
-            Some(What::Widget(Island::Memory)) => Some(true),
-            Some(What::Widget(Island::Cpu)) => Some(false),
+            Some(What::Widget(i @ (Island::Memory | Island::Cpu | Island::Gpu))) => Some(*i),
             _ => None,
         }
     }
     fn sort_top(&mut self) {
         match self.top_shown() {
-            Some(false) => self.st.top.sort_by(|a, b| b.cpu.total_cmp(&a.cpu).then(b.memory.cmp(&a.memory))),
+            Some(Island::Gpu) => self.st.top.sort_by(|a, b| b.gpu.total_cmp(&a.gpu).then(b.memory.cmp(&a.memory))),
+            Some(Island::Cpu) => self.st.top.sort_by(|a, b| b.cpu.total_cmp(&a.cpu).then(b.memory.cmp(&a.memory))),
             _ => self.st.top.sort_by_key(|p| std::cmp::Reverse(p.memory)),
         }
     }
@@ -2995,6 +3008,12 @@ impl App {
             crate::search::pins_changed(&mut self.st);
         }
         if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {
+            self.later(Tick::Stats, 0);
+        }
+        if was.bar.card != now.bar.card {
+            self.st.gpu.clear();
+        }
+        if (was.bar.order != now.bar.order || was.bar.card != now.bar.card) && now.bar.order.contains(&Island::Gpu) {
             self.later(Tick::Stats, 0);
         }
         if (was.home.players, &was.home.player) != (now.home.players, &now.home.player) {

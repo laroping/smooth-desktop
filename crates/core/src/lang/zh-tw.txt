@@ -765,3 +765,6 @@ When maximised = 視窗最大化時
 Glow at the edge = 邊緣光暈
 Where you touch it to bring the bar back = 在您觸碰邊緣以喚回工作列的位置
 Restart it to get its own menu = 重新啟動以使用其自帶選單
+Graphics card = 顯示卡
+On the graphics card island = 顯示卡島上顯示
+Temperature = 溫度

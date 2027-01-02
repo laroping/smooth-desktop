@@ -765,3 +765,6 @@ When maximised = Pencere büyütülünce
 Glow at the edge = Kenarda parıltı
 Where you touch it to bring the bar back = Çubuğu geri getirmek için dokunduğunuz yerde
 Restart it to get its own menu = Kendi menüsü için yeniden başlat
+Graphics card = Ekran kartı
+On the graphics card island = Ekran kartı adasında
+Temperature = Sıcaklık

@@ -766,3 +766,6 @@ When maximised = Khi phóng to
 Glow at the edge = Ánh sáng ở mép
 Where you touch it to bring the bar back = Nơi bạn chạm để gọi thanh trở lại
 Restart it to get its own menu = Khởi động lại để mở trình đơn riêng
+Graphics card = Card đồ họa
+On the graphics card island = Trên đảo card đồ họa
+Temperature = Nhiệt độ

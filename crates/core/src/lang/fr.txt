@@ -763,3 +763,6 @@ When maximised = Fenêtre agrandie
 Glow at the edge = Lueur au bord
 Where you touch it to bring the bar back = Là où vous le touchez pour faire revenir la barre
 Restart it to get its own menu = Le redémarrer pour accéder à son propre menu
+Graphics card = Carte graphique
+On the graphics card island = Sur l’îlot de la carte graphique
+Temperature = Température

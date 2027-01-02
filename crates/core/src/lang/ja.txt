@@ -765,3 +765,6 @@ When maximised = 最大化時
 Glow at the edge = 端の光
 Where you touch it to bring the bar back = バーを戻すために触れた場所
 Restart it to get its own menu = 再起動して独自のメニューを使う
+Graphics card = グラフィックカード
+On the graphics card island = グラフィックカードのアイランドに表示
+Temperature = 温度

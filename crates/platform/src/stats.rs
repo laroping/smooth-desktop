@@ -30,11 +30,15 @@ pub struct Stats {
     /// Bytes per second.
     pub down: f64,
     pub up: f64,
+    /// The card that was asked for, and the names of all of them.
+    pub gpu: Option<crate::gpu::Gpu>,
+    pub cards: Vec<String>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Process {
     pub exe: String,
     pub cpu: f32,
+    pub gpu: f32,
     pub memory: u64,
 }
 
@@ -49,6 +53,7 @@ pub struct Sampler {
     /// The file of each process, with its creation time: it never changes, and asking opens the process.
     files: HashMap<u32, (u64, String)>,
     process_total: u64,
+    pub cards: crate::gpu::Cards,
 }
 
 fn ft(t: FILETIME) -> u64 {
@@ -90,7 +95,7 @@ impl Sampler {
         } else {
             self.drives.clear();
         }
-        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: list, down, up }
+        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: list, down, up, gpu: None, cards: vec![] }
     }
 
     /// Partitions of one drive share its activity, as in Task Manager.
@@ -107,11 +112,13 @@ impl Sampler {
 
     /// The `n` programs that take the most memory and the `n` that work the hardest, processes of one
     /// program added together. In no order.
-    pub fn top(&mut self, n: usize) -> Vec<Process> {
-        let mut by_exe: HashMap<&str, (f32, u64)> = HashMap::new();
+    /// With the name of a graphics card also those that have most of that.
+    pub fn top(&mut self, n: usize, card: Option<&str>) -> Vec<Process> {
+        let mut by_exe: HashMap<&str, (f32, u64, f32)> = HashMap::new();
         let (_, total) = cpu_times();
         let dt = total.saturating_sub(self.process_total).max(1);
         let all = processes();
+        let drawn = card.map(|c| self.cards.programs(c, all.iter().map(|p| p.pid))).unwrap_or_default();
         let mut seen = HashMap::with_capacity(all.len());
         self.files.retain(|pid, (born, _)| all.iter().any(|p| p.pid == *pid && p.born == *born));
         for p in &all {
@@ -121,21 +128,25 @@ impl Sampler {
             let cpu = process_cpu(self.per_process.get(&p.pid).copied(), p.born, p.used, dt);
             seen.insert(p.pid, (p.born, p.used));
             if let Some((_, exe)) = self.files.get(&p.pid).filter(|f| !f.1.is_empty()) {
-                let entry = by_exe.entry(exe).or_insert((0.0, 0));
+                let entry = by_exe.entry(exe).or_default();
                 entry.0 += cpu;
                 entry.1 += p.memory;
+                entry.2 += drawn.get(&p.pid).copied().unwrap_or(0.0);
             }
         }
-        let mut out: Vec<Process> = by_exe.into_iter().map(|(exe, (cpu, memory))| Process { exe: exe.into(), cpu, memory }).collect();
+        let mut out: Vec<Process> = by_exe.into_iter().map(|(exe, (cpu, memory, gpu))| Process { exe: exe.into(), cpu, gpu: gpu.min(1.0), memory }).collect();
         self.per_process = seen;
         self.process_total = total;
         out.sort_by_key(|p| std::cmp::Reverse(p.memory));
         let mut rest = out.split_off(n.min(out.len()));
         // Whoever is in both lists is already in the first.
-        let mut busy: Vec<f32> = out.iter().chain(&rest).map(|p| p.cpu).collect();
-        busy.sort_by(|a, b| b.total_cmp(a));
-        let least = busy.get(n.saturating_sub(1)).copied().unwrap_or(0.0);
-        rest.retain(|p| p.cpu > 0.0 && p.cpu >= least);
+        let least = |of: fn(&Process) -> f32| {
+            let mut busy: Vec<f32> = out.iter().chain(&rest).map(of).collect();
+            busy.sort_by(|a, b| b.total_cmp(a));
+            busy.get(n.saturating_sub(1)).copied().unwrap_or(0.0)
+        };
+        let (cpu, gpu) = (least(|p| p.cpu), least(|p| p.gpu));
+        rest.retain(|p| p.cpu > 0.0 && p.cpu >= cpu || p.gpu > 0.0 && p.gpu >= gpu);
         out.extend(rest);
         out
     }
@@ -147,6 +158,10 @@ struct Running {
     /// Kernel and user time since then.
     used: u64,
     memory: u64,
+}
+#[cfg(test)]
+pub(crate) fn pids() -> Vec<u32> {
+    processes().iter().map(|p| p.pid).collect()
 }
 /// Every process, from one call into the kernel. Opening them one by one costs ten times as much.
 fn processes() -> Vec<Running> {
@@ -319,12 +334,12 @@ mod tests {
     fn programs_are_listed_and_measured() {
         let mut s = Sampler::default();
         let t = Instant::now();
-        let first = s.top(6);
+        let first = s.top(6, None);
         println!("{:?}", t.elapsed());
         assert!(first.len() >= 6);
         assert!(first.windows(2).all(|w| w[0].memory >= w[1].memory));
         std::thread::sleep(std::time::Duration::from_millis(120));
-        assert!(s.top(6).len() >= 6);
+        assert!(s.top(6, Some("")).len() >= 6);
     }
     #[test]
     fn the_kernel_and_the_process_itself_say_the_same() {
