@@ -282,15 +282,18 @@ pub(crate) unsafe fn paint(h: HWND, dc: HDC, strip: RECT) {
     SetBkMode(dc, TRANSPARENT as i32);
     let (chosen, folders) = if how.save.is_some() { (named(&typed(), &cur_dir()).into_iter().collect(), vec![]) } else { (answer(), picked().1) };
     let (all, name) = parts(strip, kind_width());
-    let round = sc(8);
+    // On glass these are of ice as the tiles of the bar above, and the one that answers is the brightest.
+    let iced = winrust_common::ice::on();
+    let round = sc(if iced { 14 } else { 8 });
     // as calm as the tab in front, which has the same colour
-    let calm = ui::mix(pal().bg, pal().accent, 0.5);
+    let calm = if iced { ui::mix(ui::lit(), pal().text, 0.08) } else { ui::mix(pal().bg, pal().accent, 0.5) };
     for (key, (part, r)) in (3100..).zip(all) {
         if r.right <= r.left { continue; }
         let can = part != Part::Open || !chosen.is_empty() || !folders.is_empty();
         let base = match part { Part::Open if can => calm, _ => ui::pill() };
         ui::fill(dc, r, base, round);
         if can { ui::glow(dc, key, r, base, ui::mix(base, pal().text, if part == Part::Open { 0.14 } else { 0.08 }), round, HOT.get() == Some(part)); }
+        ui::ice(dc, r, round, match part { Part::Open if can => 1.0, _ if can => 0.5, _ => ui::FAINT });
         let ink = if can { pal().text } else { ui::off() };
         let label = match part {
             Part::Kind => {
@@ -308,6 +311,7 @@ pub(crate) unsafe fn paint(h: HWND, dc: HDC, strip: RECT) {
         ui::text(dc, label, rc(r.left + sc(8), r.top, r.right - sc(8), r.bottom), ink, DT_CENTER);
     }
     ui::fill(dc, name, ui::pill(), round);
+    ui::ice(dc, name, round, 0.2);
     SelectObject(dc, signs);
     ui::text(dc, if how.folder { "\u{E8B7}" } else { "\u{E8A5}" }, rc(name.left + sc(8), name.top, name.left + sc(32), name.bottom), if chosen.is_empty() { pal().dim } else { pal().accent }, DT_CENTER);
     SelectObject(dc, body);
