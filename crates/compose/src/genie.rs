@@ -265,8 +265,8 @@ impl Genie {
     }
     /// Off it goes, from a part of its way to another: 0 is the place of the window, 1 the bar. It can turn round at any time.
     /// Comes back when it has set out, which takes longer when the computer has a lot to do: whoever counts the time begins then.
-    /// Not if nobody is to `wait`.
-    pub fn go(&self, from: f32, to: f32, time: Duration, wait: bool) -> Result<()> {
+    /// Not if something is to be done `first`, in the same image of the screen: right after that it sets out.
+    pub fn go(&self, from: f32, to: f32, time: Duration, first: Option<&dyn Fn()>) -> Result<()> {
         let curve = |t: &Tree, time, f: &dyn Fn(f32) -> f32| curve(t, time, |k| f(from + (to - from) * k));
         let turn = |a: f32, b: f32| if self.upright { (b, a) } else { (a, b) };
         let (f, t) = (self.frame, &self.tree);
@@ -287,8 +287,9 @@ impl Genie {
             }
             // It melts into the bar, and does not stay there as a line.
             self.all.cast::<IDCompositionVisual3>()?.SetOpacity(&curve(t, time, &|k| ((1.0 - k) / 0.25).clamp(0.0, 1.0))?)?;
+            if let Some(f) = first { f() }
             t.dev.Commit()?;
-            if wait { t.dev.WaitForCommitCompletion()? }
+            if first.is_none() { t.dev.WaitForCommitCompletion()? }
             Ok(())
         }
     }

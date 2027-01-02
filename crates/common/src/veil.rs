@@ -12,6 +12,8 @@ pub const DOES: PCWSTR = w!("SmoothVeil");
 pub const MARK: PCWSTR = w!("SmoothUnseen");
 /// With `message`: be seen as much as the lowest byte says. Without it the window is as it was before.
 pub const HIDE: usize = 0x100;
+/// With `message`: be gone until you are minimised.
+pub const LEAVE: usize = 0x400;
 /// In `MARK`: it is one, over what was seen of the window.
 const MARKED: usize = 0x200;
 const ID: usize = 0x5356;
@@ -40,14 +42,19 @@ pub fn leaves(h: HWND) {
             if bar.is_null() { return; }
             let mut flies = 0;
             SendMessageTimeoutW(bar, message(), mine, h as LPARAM, SMTO_ABORTIFHUNG, 120, &mut flies);
-            if flies != 0 && layer(h).is_some() {
-                SetPropW(h, GONE, 1 as _);
-                SetLayeredWindowAttributes(h, 0, 1, LWA_ALPHA);
-                crate::frost::rests(h, false);
-                SetTimer(h, ID, 400, None);
-                return;
-            }
+            // it has told us by now
+            if flies != 0 { return; }
         }
+    }
+}
+unsafe fn gone(h: HWND) -> bool {
+    unsafe {
+        if layer(h).is_none() { return false; }
+        SetPropW(h, GONE, 1 as _);
+        SetLayeredWindowAttributes(h, 0, 1, LWA_ALPHA);
+        crate::frost::rests(h, false);
+        SetTimer(h, ID, 400, None);
+        true
     }
 }
 /// It is minimised, or stays after all: what hid it is not needed any more.
@@ -95,6 +102,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize, 
     unsafe {
         match m {
             _ if m == message() => {
+                if w & LEAVE != 0 { return gone(h).into(); }
                 if w & HIDE == 0 { over(h); return 1; }
                 if GetPropW(h, MARK).is_null() {
                     // one that fades in by itself is a layer for that time

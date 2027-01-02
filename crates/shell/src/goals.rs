@@ -105,10 +105,18 @@ impl Flight {
         let to = if comes { 0.0 } else { 1.0 };
         self.time = WAY.mul_f32((to - self.from).abs().max(0.05));
         boost(true);
-        // One on glass hides itself as soon as we are done here.
-        let ok = self.genie.go(self.from, to, self.time, comes || !self.sheer).is_ok();
-        if let Some(g) = &self.glaze {
-            g.go(self.from, to, self.time, comes || !self.sheer);
+        // One on glass and its picture would be seen through each other. So one goes and the other is there in one image of the screen.
+        let change = || {
+            let _ = unsafe { DwmFlush() };
+            crate::unseen::gone(self.window);
+            if let Some(g) = &self.glaze {
+                g.go(self.from, to, self.time, false);
+            }
+        };
+        let apart = self.sheer && !comes && self.left.is_none();
+        let ok = self.genie.go(self.from, to, self.time, if apart { Some(&change) } else { None }).is_ok();
+        if let Some(g) = self.glaze.as_ref().filter(|_| !apart) {
+            g.go(self.from, to, self.time, true);
         }
         self.left = Some(Instant::now());
         self.cover = None;
@@ -134,7 +142,7 @@ impl Flight {
         let _first = Hurry::new();
         let from = self.at();
         let time = WAY.mul_f32(from.max(0.05));
-        if genie.go(from, 0.0, time, true).is_err() {
+        if genie.go(from, 0.0, time, None).is_err() {
             drop(genie);
             win::destroy(show);
             return;

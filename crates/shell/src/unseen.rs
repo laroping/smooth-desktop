@@ -171,6 +171,16 @@ impl Drop for Unseen {
     }
 }
 
+/// A window of ours that is about to be minimised is gone now, and comes back by itself when it is.
+pub fn gone(window: isize) {
+    let h = hwnd(window);
+    if does(h) {
+        // From here it is hidden sooner; only one that runs as administrator has to do it itself.
+        let _ = unsafe { SetLayeredWindowAttributes(h, COLORREF(0), HID, LWA_ALPHA) };
+        tell(h, veil::LEAVE, 60);
+    }
+}
+
 /// Show whatever is still hidden after we ended in the middle of it. `quick`: we are about to end, and wait for nobody.
 pub fn mend(quick: bool) {
     unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
