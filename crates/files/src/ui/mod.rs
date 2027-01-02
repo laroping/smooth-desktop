@@ -41,6 +41,7 @@ pub(crate) mod fitted;
 mod tests;
 
 pub(crate) use frame::asked;
+pub(crate) use frame::layers;
 pub use frame::{asks, dark_mode, dark_title, show_painted, restyle, style_browser_list, style_list};
 pub use thumb_rename::{DETAILS_ROW_H, ROW_H, begin_rename, clamp_rename_pos, end_rename, row_height};
 pub(crate) use thumb_rename::*;

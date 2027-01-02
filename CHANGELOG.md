@@ -39,6 +39,7 @@
 - A button in the settings that has been scrolled out of view can no longer be pressed (#125).
 - The red behind the × of a window reaches the very edge: there was a thin line left above it.
 - Deleting what only an administrator may delete no longer shows an error about a "NAP packet" although it worked (#120).
+- Removing the program works in Permanent mode, too: Windows asks for an administrator once, and its own desktop comes back first. If the answer is no, nothing is changed (#132).
 - Whoever chose the full menu of Windows for the desktop gets back to ours: in that menu, and in Settings, General (#119).
 - The home panel fits on low screens: its list is shorter there, and the field at the bottom is no longer cut off (#116).
 - There is a space behind the `>` of the Command Prompt in Smooth Terminal (#111).

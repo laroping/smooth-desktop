@@ -72,12 +72,21 @@ unsafe extern "system" fn steps(o: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize,
     DefSubclassProc(o, m, w, l)
 }
 
+/// Nothing lies on the window, as far as some points of it tell.
+unsafe fn uncovered(h: HWND, r: &RECT) -> bool {
+    let (w, t) = (r.right - r.left, r.bottom - r.top);
+    (0..25).all(|i| {
+        let at = POINT { x: r.left + w * (2 * (i % 5) + 1) / 10, y: r.top + t * (2 * (i / 5) + 1) / 10 };
+        GetAncestor(WindowFromPoint(at), GA_ROOT) == h && !MonitorFromPoint(at, MONITOR_DEFAULTTONULL).is_null()
+    })
+}
 /// The part of the window that is seen, without the invisible border around it.
 unsafe fn shoot(h: HWND, all: &RECT, seen: &RECT) -> Option<HBITMAP> {
     const FULL: u32 = 2; // PW_RENDERFULLCONTENT
     let screen = GetDC(ptr::null_mut());
     // What is behind glass is not in the picture a window gives of itself. In front of all others it is taken as it is seen.
-    let glass = crate::frost::on(h) && GetForegroundWindow() == h;
+    let on_glass = crate::frost::on(h);
+    let glass = on_glass && (GetForegroundWindow() == h || uncovered(h, seen));
     let make = |w: i32, t: i32| {
         // Without transparency, or the picture would be mixed with what it holds there.
         let mut i: BITMAPINFO = std::mem::zeroed();
@@ -91,6 +100,9 @@ unsafe fn shoot(h: HWND, all: &RECT, seen: &RECT) -> Option<HBITMAP> {
     if !whole.is_null() && !part.is_null() {
         let (x, y) = (SelectObject(a, whole), SelectObject(b, part));
         done = if glass { BitBlt(b, 0, 0, w, t, screen, seen.left, seen.top, SRCCOPY) != 0 } else { PrintWindow(h, a, FULL) != 0 && BitBlt(b, 0, 0, w, t, a, seen.left - all.left, seen.top - all.top, SRCCOPY) != 0 };
+        // Of one on glass Windows at times gives a picture with nothing on it: then there is no fading, and no black either.
+        let nothing = |at: i32| GetPixel(b, w * (at % 9 + 1) / 10, t * (at / 9 + 1) / 10) == 0;
+        if done && on_glass && !glass && (0..81).all(nothing) { done = false; }
         SelectObject(a, x);
         SelectObject(b, y);
     }

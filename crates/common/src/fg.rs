@@ -29,7 +29,7 @@ fn should_attach(me: u32, ft: u32, fg_hung: bool) -> bool {
     ft != 0 && ft != me && !fg_hung
 }
 
-pub fn force(h: HWND) { if std::env::var_os("SMOOTH_NOFG").is_some() { return Default::default(); } 
+pub fn force(h: HWND) {
     if h.is_null() {
         return;
     }

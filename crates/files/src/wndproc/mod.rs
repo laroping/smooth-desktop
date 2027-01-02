@@ -62,6 +62,8 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
             winrust_common::shortcuts::reload();
             return 0;
         }
+        // It can be seen from now on: the second folder of a window, or one that was hidden.
+        if m == WM_WINDOWPOSCHANGED && !desk() && (*(lp as *const WINDOWPOS)).flags & SWP_SHOWWINDOW != 0 && winrust_common::frost::on(h) { ui::layers(h); }
         match m {
             WM_CREATE => on_create(h),
             WM_DPICHANGED => {
