@@ -1768,6 +1768,7 @@ impl App {
             reduced: !sys.animations,
         };
         self.st.pal = crate::surface::palette(dark, accent, &cfg.look);
+        crate::glaze::share(if cfg.look.blur == smooth_core::config::Blur::Smooth { cfg.look.blur_strength } else { 0.5 });
         if !self.run.trial {
             crate::parts::share_shape(&cfg.look, false);
         }
