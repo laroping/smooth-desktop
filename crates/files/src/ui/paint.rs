@@ -137,7 +137,9 @@ pub(crate) unsafe fn spot(dc: HDC, cx: i32, cy: i32, c: u32) {
     fill(dc, rc(cx - sc(4), cy - sc(4), cx + sc(4), cy + sc(4)), c, sc(8));
 }
 
+/// Round enough for a tab to be a pill on glass, as long as the corners of the settings are. Elsewhere it stays as it was.
 pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
+    let pill_r = sc(if winrust_common::ice::on() { 14 } else { 8 });
     let mut ps: PAINTSTRUCT = std::mem::zeroed();
     let wdc = BeginPaint(hwnd, &mut ps);
     let mut cr: RECT = std::mem::zeroed();
@@ -163,7 +165,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     if MOVES.with_borrow(|m| m.on) { BUSY.set(true); }
     for (r, much, name) in &gone {
         let base = mix(pal().bg, pal().hover, *much);
-        fill(dc, *r, base, sc(8));
+        fill(dc, *r, base, pill_r);
         clipped(dc, *r, || text(dc, name, rc(r.left + sc(14), r.top, r.left + sc(220), r.bottom), mix(base, pal().dim, *much), DT_LEFT));
     }
     for (i, (t, whole)) in shown.iter().zip(&l.tabs).enumerate() {
@@ -174,8 +176,8 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
         let base = mix(mix(mix(pal().bg, pal().hover, th), lit(), ta), pal().accent, 0.35 * p);
         let (picked, pulled) = drag.map_or((false, false), |d| (d.from == i, d.from == i && d.outside && (l.tabs.len() > 1 || !d.target.is_null())));
         // the dragged tab is dimmed in its old place (or lit while it is being pulled out into a new window)
-        fill(dc, *t, if pulled { mix(base, pal().accent, 0.45) } else if picked { mix(base, pal().bg, 0.55) } else { base }, sc(8));
-        ice(dc, *t, sc(8), ta.max(FAINT * th) * if picked { 0.4 } else { 1.0 });
+        fill(dc, *t, if pulled { mix(base, pal().accent, 0.45) } else if picked { mix(base, pal().bg, 0.55) } else { base }, pill_r);
+        ice(dc, *t, pill_r, ta.max(FAINT * th) * if picked { 0.4 } else { 1.0 });
         SelectObject(dc, f_txt);
         // what is in it keeps its size while the tab opens
         let whole = rc(t.left, t.top, t.left + whole.right - whole.left, t.bottom);

@@ -137,6 +137,9 @@ unsafe fn ice(dc: HDC, r: RECT, radius: i32, much: f32, scale: f32) {
     unsafe { winrust_common::ice::shine(dc, r, across.round() as i32, much, scale) };
 }
 
+/// Round enough for a tab to be a pill, as long as the corners of the settings are.
+const PILL: i32 = 20;
+
 unsafe fn tabs(app: &mut App, dc: HDC, width: i32, ground: u32) {
     unsafe {
         let (p, scale, l) = (pal(), app.dpi as f32 / 96.0, app.layout(width));
@@ -154,8 +157,8 @@ unsafe fn tabs(app: &mut App, dc: HDC, width: i32, ground: u32) {
             let r = RECT { left: x.round() as i32, right: (x + w).round() as i32, ..*r };
             let back = mix(mix(ground, p.hover, lit), winrust_common::ice::open(ground), on);
             if on > 0.01 || lit > 0.01 {
-                round(dc, r, back, app.px(11));
-                ice(dc, r, app.px(11), on.max(FAINT * lit), scale);
+                round(dc, r, back, app.px(PILL));
+                ice(dc, r, app.px(PILL), on.max(FAINT * lit), scale);
             }
             let (at, room) = (l.closes[i], l.tabs[i].right - l.closes[i].right);
             let close = RECT { left: r.right - room - (at.right - at.left), right: r.right - room, ..at };
@@ -301,11 +304,9 @@ unsafe fn grid(app: &mut App, h: HWND, dc: HDC, width: i32, height: i32, ground:
                 fill(dc, RECT { left: x, top: y + ch - thick, right: x + cw, bottom: y + ch }, c);
             }
         }
-    }
-}
 
-/// How much of the list stays over what is behind the window, of 255: as much as of the window. Its glass is for what is written
-/// in the window; with the desktop in it, it looked like a hole.
+/// How much of the list stays over what is behind the window, of 255: nearly all. Its glass is for what is written in the window; with
+/// the desktop in it, it looked like a hole.
 const DENSE: u8 = 234;
 /// Of black, right at the edge of the list, and how far its shadow goes.
 const SHADE: f32 = 0.10;

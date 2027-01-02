@@ -7,9 +7,9 @@ use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::{Controls::MARGINS, Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass}, WindowsAndMessaging::*};
 
 /// How much of a background colour stays over the blur, of 255.
-const KEPT: u8 = 158;
+const KEPT: u8 = 128;
 /// The same of a list of files: names are to be read.
-const LIST: u8 = 200;
+const LIST: u8 = 174;
 /// The tint of the bar from which these are meant. Darker glass there is darker here, and clearer glass clearer.
 const USUAL: f32 = 0.62;
 
