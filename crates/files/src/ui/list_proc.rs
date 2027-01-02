@@ -62,7 +62,7 @@ thread_local!(static STAND: Cell<Stand> = const { Cell::new((0, 0, 0, 0, 0, 0)) 
 /// What is on the list is laid beneath it, so that only its ground is see-through. `r`: what has just been painted, or all of it if
 /// it has moved.
 pub(crate) unsafe fn layered(h: HWND) -> bool { winrust_common::frost::on(h) && GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED != 0 }
-pub(crate) unsafe fn firm(h: HWND, r: Option<RECT>) {
+pub(crate) unsafe fn firm(h: HWND, r: Option<&[RECT]>) {
     if !layered(h) || IsWindowVisible(h) == 0 || crate::details::covered() { return; }
     let (mut all, mut at): (RECT, POINT) = std::mem::zeroed();
     GetClientRect(h, &mut all);
@@ -71,14 +71,18 @@ pub(crate) unsafe fn firm(h: HWND, r: Option<RECT>) {
     if pictures { at.y = scrolled(h); }
     let now = (h as isize, SendMessageW(h, LVM_GETTOPINDEX, 0, 0), at.x, at.y, all.right, all.bottom);
     let was = STAND.replace(now);
-    // Pictures go up or down: what lies beneath them goes with them, and only what has come into view is worked out. For all of a large
-    // window that takes a tenth of a second, and the pictures would be seen twice meanwhile.
-    let by = was.3 - at.y;
-    if let Some(new) = r.filter(|_| by != 0 && by.abs() < all.bottom && (was.0, was.2, was.4, was.5) == (now.0, now.2, now.4, now.5) && pictures) {
-        winrust_common::frost::move_beneath(h, all, by);
-        let came = if by < 0 { RECT { top: all.bottom + by, ..all } } else { RECT { bottom: by, ..all } };
-        let inside = new.top >= came.top && new.bottom <= came.bottom;
-        for part in std::iter::once(came).chain((!inside).then_some(new)) { winrust_common::frost::beneath(h, part, &[listbg(), headbg()]); }
+    // Pictures and rows go up or down: what lies beneath them goes with them, and only what has come into view is worked out. For all of a
+    // large window that takes a tenth of a second, and the pictures would be seen twice meanwhile.
+    let (by, head) = if pictures { (was.3 - at.y, 0) } else if was.1 != now.1 && SendMessageW(h, LVM_GETVIEW, 0, 0) == LV_VIEW_DETAILS as isize && SendMessageW(h, LVM_ISGROUPVIEWENABLED, 0, 0) == 0 {
+        let (hdr, mut hr): (HWND, RECT) = (SendMessageW(h, LVM_GETHEADER, 0, 0) as HWND, std::mem::zeroed());
+        if !hdr.is_null() { GetClientRect(hdr, &mut hr); }
+        ((was.1 - now.1) as i32 * smooth_scroll::scroll_metrics(h).0, hr.bottom)
+    } else { (0, 0) };
+    if let Some(new) = r.filter(|_| by != 0 && by.abs() < all.bottom - head && (was.0, was.2, was.4, was.5) == (now.0, now.2, now.4, now.5)) {
+        winrust_common::frost::move_beneath(h, RECT { top: head, ..all }, by);
+        let came = if by < 0 { RECT { top: all.bottom + by, ..all } } else { RECT { top: head, bottom: head + by, ..all } };
+        let more = new.iter().copied().filter(|n| n.top < came.top || n.bottom > came.bottom);
+        for part in std::iter::once(came).chain(more) { winrust_common::frost::beneath(h, part, &[listbg(), headbg()]); }
         return;
     }
     let moved = was != now;
@@ -92,16 +96,15 @@ pub(crate) unsafe fn firm(h: HWND, r: Option<RECT>) {
             if r.right > r.left && r.bottom > r.top { winrust_common::frost::clear(up, r); }
         }
     }
-    winrust_common::frost::beneath(h, r.filter(|_| !moved).unwrap_or(all), &[listbg(), headbg()]);
+    for part in r.filter(|_| !moved).unwrap_or(&[all]) { winrust_common::frost::beneath(h, *part, &[listbg(), headbg()]); }
 }
 pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, id: usize, data: usize) -> LRESULT {
     if m == WM_PAINT && MOVING.get() { ValidateRect(h, ptr::null()); return 0; }
     if m != WM_PAINT || !winrust_common::frost::on(h) { return list_step(h, m, wp, lp, id, data); }
-    let mut r: RECT = std::mem::zeroed();
-    GetUpdateRect(h, &mut r, 0);
+    let new = winrust_common::frost::stale(h);
     let done = list_step(h, m, wp, lp, id, data);
     // while it slides its picture is there already
-    if slide::moving(h) { STAND.set((0, 0, 0, 0, 0, 0)); } else { firm(h, Some(r)); }
+    if slide::moving(h) { STAND.set((0, 0, 0, 0, 0, 0)); } else { firm(h, Some(&new)); }
     done
 }
 /// How far a list of pictures is scrolled. In groups it does not say so by its origin.

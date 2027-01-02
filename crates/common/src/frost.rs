@@ -458,6 +458,28 @@ pub unsafe fn beneath_from(child: HWND, r: RECT, from: HDC, top: i32) {
         ReleaseDC(up, to);
     }
 }
+/// The parts of a window that wait to be painted. Two rows far from each other are two parts, and not all that is between them.
+pub fn stale(h: HWND) -> Vec<RECT> {
+    unsafe {
+        let all = CreateRectRgn(0, 0, 0, 0);
+        GetUpdateRgn(h, all, 0);
+        let n = GetRegionData(all, 0, null_mut()) as usize;
+        let mut data = vec![0u32; n.div_ceil(4).max(8)];
+        let mut out = vec![];
+        if n > 0 && GetRegionData(all, n as u32, data.as_mut_ptr().cast()) != 0 {
+            let head = &*data.as_ptr().cast::<RGNDATAHEADER>();
+            out.extend_from_slice(std::slice::from_raw_parts(data.as_ptr().cast::<u8>().add(head.dwSize as usize).cast::<RECT>(), head.nCount as usize));
+        }
+        // Many small ones cost more than what lies between them.
+        if out.len() > 12 {
+            let mut r: RECT = std::mem::zeroed();
+            GetRgnBox(all, &mut r);
+            out = vec![r];
+        }
+        DeleteObject(all as _);
+        out
+    }
+}
 /// What lies beneath such a layer goes `by` pixels down, or up, as what is on it has just done. `r` is in the client area of `child`.
 pub fn move_beneath(child: HWND, r: RECT, by: i32) {
     unsafe {
