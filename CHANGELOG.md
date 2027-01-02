@@ -6,7 +6,7 @@
 - On screens with a dynamic refresh rate the bar, its panels and our windows move at the higher rate. Windows kept them at the lower one, half of it mostly.
 - The terminal and the task manager come out of the bar with their glass and all that is in them, as the file manager and the Notepad do. Nothing jumps on the way.
 - The file manager has the coloured icons of Windows for the folders at its side. The signs it had are still there: Settings, Explorer and tools.
-- The settings are easier to find one's way in: glass, the islands, and the file manager with the other tools have pages of their own. Their sliders are slim, a mark shows the usual place, and a double click goes back to it.
+- The settings are easier to find one's way in: glass, the islands, and the file manager with the other tools have pages of their own. Their sliders are slim, a mark shows the usual place, and a double click goes back to it. The knob springs to where you take it, and grows while you hold it.
 - Lyrics: the line that is being sung, in the pill, and all of them in the home panel, where a click goes to that line. Off until you switch them on (Settings, Home panel; #128). From Smooth by fursonek.
 - A click on the clock can open a calendar of its own instead of the home panel (Settings, Islands). From Smooth by fursonek, too.
 - A button beside the clock that mutes every microphone. Off until you switch it on (Settings, Islands; #114).
@@ -18,7 +18,11 @@
 - Each folder remembers whether folders come first in it, next to its order (#130).
 - The menu of the desktop can begin with "View" and "Sort by", and have the app of your graphics card in it (Settings, Explorer and tools; #133).
 - The space bar can show videos and files larger (#127).
-- The white of the tiles on glass has a slider of its own, and there is a little less of it. The sliders for the glass reach further in both directions.
+- The white of the tiles on glass has a slider of its own, and there is a little less of it. The sliders for the glass reach further in both directions, and each step of the tint is seen as much as the next. What is usual looks as it did.
+- Scrolling through the settings no longer moves the slider of the tint when the pointer comes across it. That made the bar darker, or clearer, without anybody meaning to.
+- What you drag out of 7-Zip, FileZilla and WinSCP into our file manager arrives. They take their temporary files away as soon as you let go, before these were copied.
+- A screenshot shows in the pill even if another program is busy with the clipboard at that moment, or the window of the Snipping Tool is still open.
+- Portable devices have the icon of Windows at the side of the file manager, like everything else there.
 - No more box that says "Machine Type Mismatch" when a folder is opened (#88).
 - A bar that hides by itself shows in its live glass what is behind it now when it comes back, and no longer a window that has been minimised since.
 - Glass of a panel can no longer stay on the screen when a program takes long to start.
