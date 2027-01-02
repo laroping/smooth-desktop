@@ -43,13 +43,14 @@ fn hazy(behind: f32) -> f32 { 50.0 + 0.39 * behind }
 /// The same brightness needs such a part of what was let through, over a ground as bright as `ground`.
 fn part(ground: f32, behind: f32) -> f32 { ((behind - ground) / (hazy(behind) - ground).max(8.0)).clamp(0.1, 1.7) }
 const BEHIND: windows_sys::core::PCWSTR = windows_sys::core::w!("SmoothBehind");
-/// Looks how bright it is behind `h`, by the upper edge of it, where only its ground is. `stands`: it can be seen with its usual glass.
+/// Looks how bright it is behind `h`, by a line across its title bar, where hardly anything but its ground is. Right at the edge of a
+/// window the blur is darker. `stands`: it can be seen with its usual glass.
 /// Otherwise it is not there yet, and what is at its place is what will be behind it.
 unsafe fn look_behind(h: HWND, stands: bool) {
     unsafe {
         let mut r: RECT = std::mem::zeroed();
         GetWindowRect(h, &mut r);
-        let (w, tall) = ((r.right - r.left) * 8 / 10, 2);
+        let (w, tall) = ((r.right - r.left) * 45 / 100, 2);
         if w < 20 || IsIconic(h) != 0 { return; }
         let mut info: BITMAPINFO = std::mem::zeroed();
         info.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -tall, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
@@ -57,11 +58,11 @@ unsafe fn look_behind(h: HWND, stands: bool) {
         let (dc, bmp) = (CreateCompatibleDC(screen), CreateDIBSection(screen, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0));
         if !bmp.is_null() {
             let old = SelectObject(dc, bmp as HGDIOBJ);
-            if BitBlt(dc, 0, 0, w, tall, screen, r.left + (r.right - r.left) / 10, r.top + 2, SRCCOPY) != 0 {
+            if BitBlt(dc, 0, 0, w, tall, screen, r.left + (r.right - r.left) * 3 / 10, r.top + 11, SRCCOPY) != 0 {
                 GdiFlush();
                 let px = std::slice::from_raw_parts(bits as *const u32, (w * tall) as usize);
                 let seen = px.iter().map(|p| bright(*p)).sum::<f32>() / px.len() as f32;
-                let (ground, kept) = (bright(crate::style::pal().bg), kept(h) as f32 / 255.0);
+                let (ground, kept) = (bright(crate::caption::ground(h).unwrap_or_else(|| crate::style::pal().bg)), kept(h) as f32 / 255.0);
                 let behind = if stands { (seen - kept * ground) / (1.0 - kept).max(0.05) } else { seen }.clamp(0.0, 255.0);
                 SetPropW(h, BEHIND, (behind as usize + 1) as _);
             }
@@ -77,7 +78,7 @@ fn bright(c: u32) -> f32 { 0.3 * (c & 255) as f32 + 0.59 * (c >> 8 & 255) as f32
 unsafe fn sets_out(h: HWND) {
     unsafe {
         let behind = GetPropW(h, BEHIND) as usize;
-        let to = if behind == 0 || crate::style::style().light() { 1.0 } else { part(bright(crate::style::pal().bg), (behind - 1) as f32) };
+        let to = if behind == 0 || crate::style::style().light() { 1.0 } else { part(bright(crate::caption::ground(h).unwrap_or_else(|| crate::style::pal().bg)), (behind - 1) as f32) };
         PART.store(to.to_bits(), std::sync::atomic::Ordering::Relaxed);
         set_flight(h, 1.0);
     }
@@ -233,6 +234,11 @@ unsafe extern "system" fn flying(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize
                 }
                 done
             }
+            WM_PAINT => {
+                let done = DefSubclassProc(h, m, w, l);
+                settled(h);
+                done
+            }
             WM_NCDESTROY => {
                 RemoveWindowSubclass(h, Some(flying), 0x5347);
                 for p in [LEAVES.as_ptr(), PLAIN.as_ptr(), BEHIND] { RemovePropW(h, p); }
@@ -256,6 +262,14 @@ unsafe fn leaves(h: HWND) {
             windows_sys::Win32::Graphics::Dwm::DwmFlush();
             crate::veil::leaves(h);
         }
+    }
+}
+thread_local!(static DOWN: std::cell::Cell<isize> = const { std::cell::Cell::new(0) });
+/// `h` has been painted. If it has just come down, it gets its usual glass.
+fn settled(h: HWND) {
+    if DOWN.get() == h as isize {
+        DOWN.set(0);
+        again(h);
     }
 }
 /// It is a layer now, or not any more. With that Windows throws its picture away, and those of the layers in it: what is not painted
@@ -284,8 +298,13 @@ unsafe fn landed(h: HWND) {
         }
         if GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_LAYERED == 0 { EnumChildWindows(h, Some(layer), 0); }
         // at once: until then there is a hole
+        // and with the glass in one image of the screen: that is changed in the moment in which the window is painted
+        if down {
+            DOWN.set(h as isize);
+            windows_sys::Win32::Graphics::Dwm::DwmFlush();
+        }
         RedrawWindow(h, null(), null_mut(), RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_FRAME | RDW_ERASE | RDW_UPDATENOW);
-        if down { again(h); }
+        settled(h);
     }
 }
 /// It has the glass now that it is to have while it stays where it is.
@@ -423,6 +442,7 @@ unsafe extern "system" fn field_step(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: u
 }
 /// The fields in `h` are laid into it once more: it has been painted. Needed only where a window does not hand that on.
 pub fn fields(h: HWND) {
+    settled(h);
     if !on(h) { return; }
     let all: Vec<HWND> = FIELDS.with_borrow(|all| all.iter().map(|f| f.h).filter(|f| unsafe { GetParent(*f) } == h).collect());
     all.into_iter().for_each(laid);

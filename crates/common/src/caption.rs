@@ -43,6 +43,10 @@ thread_local! { static LOOKS: RefCell<HashMap<isize, Look>> = RefCell::new(HashM
 fn look(h: HWND) -> Look {
     LOOKS.with_borrow(|l| l.get(&(h as isize)).copied().unwrap_or_default())
 }
+/// The colour of the title bar of `h`, which is that of the window.
+pub(crate) fn ground(h: HWND) -> Option<u32> {
+    LOOKS.with_borrow(|l| l.get(&(h as isize)).map(|l| l.bg))
+}
 /// Changes the look, and paints it when something is different.
 fn change(h: HWND, f: impl FnOnce(&mut Look)) {
     let differs = LOOKS.with_borrow_mut(|l| {
