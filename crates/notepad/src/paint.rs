@@ -717,7 +717,7 @@ mod shades {
                 let e = super::even(k, c);
                 let v = (c & 255) as f32 * f32::from(e) / 255.0;
                 // one with a colour cannot be met in all of its parts
-                let near = if c & 255 == c >> 8 & 255 { 0.12 } else { 0.25 };
+                let near = if [8, 16].iter().all(|s| c >> s & 255 == c & 255) { 0.12 } else { 0.25 };
                 assert!(e.abs_diff(k) <= 8 && (v - v.round()).abs() < near, "{c:x} {k}: {e} {v}");
             }
         }
