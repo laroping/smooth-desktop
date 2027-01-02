@@ -341,9 +341,11 @@ mod tests {
             (started, seen.len(), seen.pop().flatten())
         };
         assert_eq!(tried(&[None, Some("/machine:amd64")]), (true, 1, None), "started once, also a 32-bit program");
-        assert_eq!(tried(&[Some("/machine:amd64")]), (true, 3, Some("/machine:amd64".into())));
-        assert_eq!(tried(&[Some("/machine:x86")]), (true, 4, Some("/machine:x86".into())));
-        assert_eq!(tried(&[]), (false, 4, Some("/machine:x86".into())), "a missing program");
+        let arm = usize::from(arm());
+        assert_eq!(tried(&[Some("/machine:amd64")]), (true, 2 + arm, Some("/machine:amd64".into())));
+        assert_eq!(tried(&[Some("/machine:x86")]), (true, 3 + arm, Some("/machine:x86".into())));
+        assert_eq!(tried(&[]), (false, 3 + arm, Some("/machine:x86".into())), "a missing program");
+        assert!(!machines(false).contains(&"/machine:arm64"), "Windows would show a box about it (#88)");
         assert!(!any_machine(|_| None), "runas itself did not start");
     }
 

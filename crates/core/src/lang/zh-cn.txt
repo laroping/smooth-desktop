@@ -873,6 +873,7 @@ Desktop = 桌面
 A double click puts it back = 双击可恢复默认
 Icons at the side = 侧边图标
 Of the folders on the left = 左侧文件夹的图标
+Lyrics come from lrclib.net, also only if you switch them on. It is told the title and the artist of each song, once. = 歌词来自 lrclib.net，同样仅在启用后联网。每首歌只会发送一次歌曲名和歌手。
 Cover of files and text = 文件和文字的遮盖
 Everything is solid = 全部为不透明
 The transparency effects of Windows are switched off = Windows 的透明效果已关闭

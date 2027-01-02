@@ -1,5 +1,26 @@
 # Changes
 
+## 1.0.16
+
+- A folder of large pictures scrolls smoothly again in a large window. Since 1.0.15 each step took a tenth of a second there, and the pictures were seen twice; now it takes a few thousandths.
+- On screens with a dynamic refresh rate the bar, its panels and our windows move at the higher rate. Windows kept them at the lower one, half of it mostly.
+- The terminal and the task manager come out of the bar with their glass and all that is in them, as the file manager and the Notepad do. Nothing jumps on the way.
+- The file manager has the coloured icons of Windows for the folders at its side. The signs it had are still there: Settings, Explorer and tools.
+- The settings are easier to find one's way in: glass, the islands, and the file manager with the other tools have pages of their own. Their sliders are slim, a mark shows the usual place, and a double click goes back to it.
+- Lyrics: the line that is being sung, in the pill, and all of them in the home panel, where a click goes to that line. Off until you switch them on (Settings, Home panel; #128). From Smooth by fursonek.
+- A click on the clock can open a calendar of its own instead of the home panel (Settings, Islands). From Smooth by fursonek, too.
+- A button beside the clock that mutes every microphone. Off until you switch it on (Settings, Islands; #114).
+- Win+X opens our menu with the tools of Windows, our terminal, also as administrator, and our task manager. On in Permanent mode (Settings, Shortcuts; #113).
+- Hibernate is in the power menu and in the search, if Windows offers it (#114, #115).
+- Start can have pins of its own or those of the bar, and you can go from one to the other without losing any (#115).
+- Point at an app in Start whose name is too long for its place, and you see all of it (#131).
+- Each folder remembers whether folders come first in it, next to its order (#130).
+- The menu of the desktop can begin with "View" and "Sort by", and have the app of your graphics card in it (Settings, Explorer and tools; #133).
+- The space bar can show videos and files larger (#127).
+- The white of the tiles on glass has a slider of its own, and there is a little less of it. The sliders for the glass reach further in both directions.
+- No more box that says "Machine Type Mismatch" when a folder is opened (#88).
+- Glass of a panel can no longer stay on the screen when a program takes long to start.
+
 ## 1.0.15
 
 - The genie effect takes no more pictures of the screens: a window is made see-through until it has come out of the bar. What is behind it goes on as it is, a film too, and nothing holds up the start of the animation. On screens that save power it asks for all the images they can show.

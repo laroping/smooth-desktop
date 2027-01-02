@@ -872,6 +872,7 @@ Desktop = 바탕 화면
 A double click puts it back = 두 번 클릭하면 원래대로 돌아갑니다
 Icons at the side = 옆쪽 아이콘
 Of the folders on the left = 왼쪽 폴더의 아이콘
+Lyrics come from lrclib.net, also only if you switch them on. It is told the title and the artist of each song, once. = 가사는 lrclib.net에서 가져오며, 이것도 켠 경우에만 작동합니다. 곡마다 한 번씩 제목과 아티스트를 보냅니다.
 Cover of files and text = 파일과 글자 불투명도
 Everything is solid = 모두 불투명합니다
 The transparency effects of Windows are switched off = Windows의 투명 효과가 꺼져 있습니다

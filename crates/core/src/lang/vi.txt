@@ -874,6 +874,7 @@ Desktop = Màn hình nền
 A double click puts it back = Nhấp đúp để đặt lại
 Icons at the side = Biểu tượng bên cạnh
 Of the folders on the left = Của các thư mục bên trái
+Lyrics come from lrclib.net, also only if you switch them on. It is told the title and the artist of each song, once. = Lời bài hát lấy từ lrclib.net, cũng chỉ khi bạn bật. Trang này nhận tên bài và nghệ sĩ của mỗi bài hát, một lần duy nhất.
 Cover of files and text = Độ phủ của tệp và chữ
 Everything is solid = Mọi thứ đều đặc
 The transparency effects of Windows are switched off = Hiệu ứng trong suốt của Windows đang tắt

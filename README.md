@@ -248,6 +248,7 @@ No telemetry and no account. It talks to the network only for this:
 | Weather | what you type to find your town, then its coordinates, to [Open-Meteo](https://open-meteo.com), once you switch it on |
 | GitHub activity | your public contributions page, once you enter a user name |
 | Calendars | the `.ics` addresses you add |
+| Lyrics | title and artist of each song you play, once, to [LRCLIB](https://lrclib.net), once you switch them on |
 
 Login codes are found by looking at notifications on your computer, stay there, and are never written to the disk unless you pin one. The clipboard list is a folder on your
 computer and nothing else. It can be switched off, and leaves out what password managers mark as private.

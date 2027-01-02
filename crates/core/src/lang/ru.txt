@@ -870,6 +870,7 @@ Desktop = Рабочий стол
 A double click puts it back = Двойной щелчок возвращает обычное значение
 Icons at the side = Значки сбоку
 Of the folders on the left = Папок слева
+Lyrics come from lrclib.net, also only if you switch them on. It is told the title and the artist of each song, once. = Тексты песен берутся с lrclib.net, тоже только если вы их включите. Сайт получает название и исполнителя каждой песни, один раз.
 Cover of files and text = Плотность файлов и текста
 Everything is solid = Всё непрозрачное
 The transparency effects of Windows are switched off = Эффекты прозрачности Windows выключены

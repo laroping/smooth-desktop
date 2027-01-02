@@ -873,6 +873,7 @@ Desktop = デスクトップ
 A double click puts it back = ダブルクリックで元に戻す
 Icons at the side = 横のアイコン
 Of the folders on the left = 左側のフォルダーのもの
+Lyrics come from lrclib.net, also only if you switch them on. It is told the title and the artist of each song, once. = 歌詞は lrclib.net から取得します。これも有効にした場合だけです。曲ごとに一度だけ、曲名とアーティスト名を送信します。
 Cover of files and text = ファイルと文字の濃さ
 Everything is solid = すべて不透明です
 The transparency effects of Windows are switched off = Windows の透明効果がオフになっています

@@ -871,6 +871,7 @@ Desktop = Plocha
 A double click puts it back = Dvojité kliknutí vrátí původní hodnotu
 Icons at the side = Ikony na straně
 Of the folders on the left = Složek vlevo
+Lyrics come from lrclib.net, also only if you switch them on. It is told the title and the artist of each song, once. = Texty písní pocházejí z lrclib.net, také jen když je zapnete. Dozví se název a interpreta každé písně, a to jednou.
 Cover of files and text = Krytí souborů a textu
 Everything is solid = Vše je neprůhledné
 The transparency effects of Windows are switched off = Efekty průhlednosti Windows jsou vypnuté

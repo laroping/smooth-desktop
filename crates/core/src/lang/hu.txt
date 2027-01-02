@@ -871,6 +871,7 @@ Desktop = Asztal
 A double click puts it back = Dupla kattintás visszaállítja
 Icons at the side = Ikonok oldalt
 Of the folders on the left = A bal oldali mappáké
+Lyrics come from lrclib.net, also only if you switch them on. It is told the title and the artist of each song, once. = A dalszövegek az lrclib.net oldalról jönnek, szintén csak akkor, ha bekapcsolod. Minden dal címét és előadóját egyszer kapja meg.
 Cover of files and text = A fájlok és a szöveg fedése
 Everything is solid = Minden átlátszatlan
 The transparency effects of Windows are switched off = A Windows áttetszőségi effektusai ki vannak kapcsolva

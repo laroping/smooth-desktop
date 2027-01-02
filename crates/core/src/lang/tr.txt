@@ -873,6 +873,7 @@ Desktop = Masaüstü
 A double click puts it back = Çift tıklama eski haline getirir
 Icons at the side = Yandaki simgeler
 Of the folders on the left = Soldaki klasörlerin
+Lyrics come from lrclib.net, also only if you switch them on. It is told the title and the artist of each song, once. = Şarkı sözleri lrclib.net sitesinden gelir, bu da yalnızca siz açarsanız olur. Her şarkının adı ve sanatçısı siteye bir kez gönderilir.
 Cover of files and text = Dosya ve yazı örtüsü
 Everything is solid = Her şey opak
 The transparency effects of Windows are switched off = Windows'un saydamlık efektleri kapalı

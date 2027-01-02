@@ -871,6 +871,7 @@ Desktop = Bureau
 A double click puts it back = Un double clic le remet comme avant
 Icons at the side = Icônes sur le côté
 Of the folders on the left = Des dossiers à gauche
+Lyrics come from lrclib.net, also only if you switch them on. It is told the title and the artist of each song, once. = Les paroles viennent de lrclib.net, là aussi seulement si vous les activez. Le site reçoit le titre et l’artiste de chaque morceau, une seule fois.
 Cover of files and text = Opacité des fichiers et du texte
 Everything is solid = Tout est opaque
 The transparency effects of Windows are switched off = Les effets de transparence de Windows sont désactivés
