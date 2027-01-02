@@ -205,11 +205,11 @@ impl App {
 
     fn layout(&self, width: i32) -> Layout {
         // Heights and buttons have an odd number of pixels: the lines of a sign have a middle one.
-        let (top, gap, side, close) = (self.px(6), self.px(6), self.px(30) | 1, self.px(20) | 1);
-        let bottom = top + (self.px(32) | 1);
+        let (top, gap, side, close) = (self.px(8), self.px(4), self.px(30) | 1, self.px(20) | 1);
+        let bottom = top + winrust_common::signs::tab_height(self.dpi as f32 / 96.0);
         let inset = (bottom - top - close) / 2;
         let n = self.tabs.len().max(1) as i32;
-        let w = ((width - self.px(24) - 2 * (side + gap)) / n - gap).min(self.px(200)).max(self.px(44));
+        let w = ((width - self.px(24) - 2 * (side + gap)) / n - gap).min(self.px(220)).max(self.px(44));
         let mut x = self.px(12);
         let (mut tabs, mut closes) = (vec![], vec![]);
         for _ in &self.tabs {
@@ -217,8 +217,10 @@ impl App {
             closes.push(RECT { left: x + w - inset - close, top: top + inset, right: x + w - inset, bottom: top + inset + close });
             x += w + gap;
         }
-        let add = RECT { left: x, top, right: x + side, bottom };
-        let choose = RECT { left: x + side + gap, top, right: x + 2 * side + gap, bottom };
+        // as wide as its round tile, so that it is as far from the tab as in the file manager
+        let plus = self.px(26) | 1;
+        let add = RECT { left: x, top, right: x + plus, bottom };
+        let choose = RECT { left: x + plus + gap, top, right: x + plus + side + gap, bottom };
         Layout { tabs, closes, add, choose }
     }
 

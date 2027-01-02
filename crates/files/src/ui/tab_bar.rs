@@ -14,9 +14,9 @@ pub(crate) struct TabMetrics {
 impl TabMetrics {
     pub(crate) fn current() -> Self {
         Self {
-            top: sc(8), bottom: sc(36), pad: sc(12), gap: sc(4), min_w: sc(104), max_w: sc(220),
+            top: sc(8), bottom: sc(8) + winrust_common::signs::tab_height(SCALE.get()), pad: sc(12), gap: sc(4), min_w: sc(104), max_w: sc(220),
             close_w_min: sc(72), close_fit: sc(32), close_l: sc(26), close_r: sc(6), close_half_h: sc(10),
-            plus_w: sc(26), nav_w: sc(24), btn_inset_y: sc(2), reserve_w: sc(36),
+            plus_w: sc(26) | 1, nav_w: sc(24), btn_inset_y: sc(2), reserve_w: sc(36),
         }
     }
 }

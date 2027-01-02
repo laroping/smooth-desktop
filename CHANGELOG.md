@@ -15,6 +15,7 @@
 - Smooth Notepad: text files in tabs, laid out like the Notepad of Windows, on glass. With finding and replacing, buttons for Markdown, every usual encoding and line ending, and files of many megabytes. It can take the place of the one of Windows, in Start, the bar, Win+R and folders. Off until you switch it on, and on in Permanent mode (Settings, General).
 - Our terminal can take the place of the ones of Windows: from Start, the bar, the search, Win+R, the menu of the Start button and folders. On in Permanent mode (Settings, General; #112).
 - The task manager is of glass, too. Its tips, and those of the file manager and the Notepad, are glass as well.
+- Tabs, and the round button for another one, are the same in the file manager, the terminal and the Notepad.
 - Names and icons in the file manager are as bright as they should be on glass: only what is behind them is see-through.
 - The pane with the details of a file slides in as smoothly as your screen can show it.
 - A folder opens in the size you left the last one in. The window for choosing files had the same memory, and changed it (#121).

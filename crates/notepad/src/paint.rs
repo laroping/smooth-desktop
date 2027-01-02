@@ -90,7 +90,7 @@ pub struct Places {
 }
 
 /// The title bar with the tabs.
-pub const TITLE: i32 = 46;
+pub const TITLE: i32 = 40;
 const MENU: i32 = 34;
 const BELOW: i32 = 32;
 const ROW: i32 = 36;
@@ -118,8 +118,8 @@ impl App {
         let (c, title) = (client(self.window), caption::height(self.window));
         let (w, h) = (c.right, c.bottom);
         // Heights and buttons have an odd number of pixels: the lines of a sign have a middle one.
-        let (gap, side, close, edge) = (px(6), px(30) | 1, px(20) | 1, px(12));
-        let high = px(28) | 1;
+        let (gap, side, close, edge) = (px(4), px(30) | 1, px(20) | 1, px(12));
+        let high = winrust_common::signs::tab_height(self.dpi as f32 / 96.0);
         let top = (title - high) / 2;
         let (bottom, inset) = (top + high, (high - close) / 2);
         let (size, first) = (px(18), px(42));
@@ -128,7 +128,7 @@ impl App {
         let end = (w - px(WINDOW) - px(40) - side - gap).max(first + px(44));
         let n = self.pages.len().max(1) as i32;
         let room = end - first;
-        let wide = ((room + gap) / n - gap).min(px(240)).max(px(76));
+        let wide = ((room + gap) / n - gap).min(px(220)).max(px(76));
         // More of them than there is room for: the one that is shown is in sight.
         let over = ((self.pages.at() as i32 + 1) * (wide + gap) - gap - room).max(0);
         let mut p = Places { icon, end, ..Default::default() };
@@ -138,7 +138,7 @@ impl App {
             p.closes.push(RECT { left: left + wide - inset - close, top: top + inset, right: left + wide - inset, bottom: top + inset + close });
         }
         let after = p.tabs.last().map_or(first, |t| t.right + gap).min(end + gap);
-        p.add = RECT { left: after, top, right: after + side, bottom };
+        p.add = RECT { left: after, top, right: after + (px(26) | 1), bottom };
         self.menu_row(&mut p, title, w);
         let mut y = title + px(MENU);
         if self.pages.now().is_some_and(|p| p.news) {
@@ -448,14 +448,8 @@ unsafe fn tabs(app: &mut App, dc: HDC, l: &Places) {
         let add = RECT { left: x, right: x + l.add.right - l.add.left, ..l.add };
         let add = square(add);
         if ice::on() {
-            // round, and always there, as in the file manager
             let lit = app.moves.to(What::Lit(Hot::Add), 0.0, (app.hot == Hot::Add) as u8 as f32);
-            let side = app.px(24) | 1;
-            let (left, top) = ((add.left + add.right - side) / 2, (add.top + add.bottom - side) / 2);
-            let add = RECT { left, top, right: left + side, bottom: top + side };
-            round(dc, add, mix(ground, p.hover, 0.55 + 0.45 * lit), side);
-            ice(dc, add, side, 0.5 + 0.2 * lit, scale);
-            strokes(dc, add, scale, &PLUS, mix(mix(ground, p.text, 0.75), p.text, lit));
+            winrust_common::signs::plus(dc, add, scale, ground, lit);
         } else {
             let lit = button(app, dc, Hot::Add, add, false);
             strokes(dc, add, scale, &PLUS, lit);

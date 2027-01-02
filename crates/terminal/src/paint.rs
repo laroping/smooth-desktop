@@ -97,6 +97,10 @@ unsafe fn tabs(app: &mut App, dc: HDC, width: i32, ground: u32) {
             let top = r.top + (r.bottom - r.top - side) / 2;
             let r = RECT { left: r.left + shift, top, right: r.right + shift, bottom: top + side };
             let lit = app.moves.to(what, 0.0, (app.hot == hot || hot == Hot::Choose && app.menu.is_some()) as u8 as f32);
+            if what == What::Add && winrust_common::ice::on() {
+                winrust_common::signs::plus(dc, r, scale, ground, lit);
+                continue;
+            }
             if lit > 0.01 {
                 round(dc, r, mix(ground, p.hover, lit), app.px(10));
                 ice(dc, r, app.px(10), FAINT * lit, scale);

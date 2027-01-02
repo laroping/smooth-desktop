@@ -233,15 +233,16 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
         text(dc, g, r, if enabled { mix(pal().dim, pal().text, if hot == k { 1.0 } else { 0.4 }) } else { off() }, DT_CENTER);
     }
     if l.plus.right > l.plus.left {
-        let r = glyph::fit(dc, "\u{E710}", rc(plus_x, l.plus.top, plus_x + l.plus.right - l.plus.left, l.plus.bottom));
+        let r = rc(plus_x, l.plus.top, plus_x + l.plus.right - l.plus.left, l.plus.bottom);
         // no flash of the accent colour: the new tab answers the click
         let lit = hv(PLUS, hot == PLUS);
-        // of ice it is always there, and round
         if winrust_common::ice::on() {
-            fill(dc, r, mix(pal().bg, pal().hover, 0.55 + 0.45 * lit), sc(20));
-            ice(dc, r, sc(20), 0.5 + 0.2 * lit);
-        } else if lit > 0.01 { fill(dc, r, mix(pal().bg, pal().hover, lit), sc(6)); }
-        text(dc, "\u{E710}", r, pal().dim, DT_CENTER);
+            winrust_common::signs::plus(dc, r, SCALE.get(), pal().bg, lit);
+        } else {
+            let r = glyph::fit(dc, "\u{E710}", r);
+            if lit > 0.01 { fill(dc, r, mix(pal().bg, pal().hover, lit), sc(6)); }
+            text(dc, "\u{E710}", r, pal().dim, DT_CENTER);
+        }
     }
 
     // toolbar buttons
