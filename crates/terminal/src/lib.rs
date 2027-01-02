@@ -809,6 +809,10 @@ pub fn run() {
         if h.is_null() {
             return;
         }
+        // The Command Prompt puts what is typed right behind its `>`. Whoever has a prompt of their own keeps that.
+        if std::env::var_os("PROMPT").is_none() {
+            std::env::set_var("PROMPT", "$P$G$S");
+        }
         let mut app = App {
             shells: shells(), tabs: vec![], active: 0, next: 0, dpi: GetDpiForWindow(h).max(96) as i32, zoom: 0,
             font: null_mut(), bold_font: null_mut(), ui_font: null_mut(),

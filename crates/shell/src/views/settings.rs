@@ -745,7 +745,7 @@ fn rows(l: &mut List, p: Page) {
             if cfg.search.engine == Engine::Own {
                 l.field(tr("Address of the search engine"), tr("%s stands for what you look for"), Field::Engine, "https://example.com/search?q=%s");
             }
-            l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
+            l.toggle(tr("Find files"), tr("By their names, on all disks of this PC"), cfg.search.files, |c| c.search.files ^= true);
             if cfg.search.files {
                 let there = !cfg.search.everything || smooth_platform::everything::runs();
                 l.toggle(tr("Find them with Everything"), tr(if there { "For those who have this program: it knows every disk" } else { "Everything does not run, so Windows is asked" }), cfg.search.everything, |c| c.search.everything ^= true);

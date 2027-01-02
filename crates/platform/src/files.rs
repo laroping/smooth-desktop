@@ -187,7 +187,12 @@ fn pick(list: impl BufRead, only: &Only, query: &str, max: usize, disks: bool, m
         }
         let Some((head, name)) = l.split_once('\t') else { continue };
         lower.clear();
-        lower.extend(name.chars().flat_map(char::to_lowercase));
+        if name.is_ascii() {
+            lower.push_str(name);
+            lower.make_ascii_lowercase();
+        } else {
+            lower.extend(name.chars().flat_map(char::to_lowercase));
+        }
         if !words.iter().all(|w| lower.contains(w)) || !only.fits(&lower, head.starts_with('d')) {
             continue;
         }
