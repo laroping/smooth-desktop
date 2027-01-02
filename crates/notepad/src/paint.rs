@@ -18,7 +18,19 @@ pub enum Hot {
     Tab(usize),
     Close(usize),
     Add,
-    More,
+    /// The row of menus, and what puts signs into the text.
+    File,
+    Edit,
+    View,
+    Heading,
+    List,
+    Bold,
+    Italic,
+    Struck,
+    Link,
+    Table,
+    Plain,
+    Gear,
     /// The strip for finding.
     Case,
     Before,
@@ -38,76 +50,106 @@ pub enum Hot {
     Down,
     Across,
 }
+/// From the left. Where there is no room for all of them, the last ones go.
+const SIGNS: [Hot; 8] = [Hot::Heading, Hot::List, Hot::Bold, Hot::Italic, Hot::Struck, Hot::Link, Hot::Table, Hot::Plain];
+pub const MENUS: [(Hot, &str); 3] = [(Hot::File, "File"), (Hot::Edit, "Edit"), (Hot::View, "View")];
 
-/// The ground of the terminal: the one of the dark theme, taken further towards black.
+/// The ground of the bars, as in the file manager.
 pub fn ground() -> u32 {
-    let p = pal();
-    if style().light() { p.bg } else { mix(p.bg, 0, 0.45) }
+    pal().bg
+}
+/// The ground of the text, as of its lists.
+pub fn sheet() -> u32 {
+    rust_explorer::lend::list_ground()
 }
 /// A field to write in.
 pub fn field() -> u32 {
     mix(ground(), pal().text, 0.07)
 }
 
-/// Where things are, from below the title bar.
+/// Where things are in the client area.
 #[derive(Default)]
 pub struct Places {
     pub tabs: Vec<RECT>,
     pub closes: Vec<RECT>,
+    /// As far as the tabs may go.
+    pub end: i32,
     pub add: RECT,
-    pub more: RECT,
-    pub news: RECT,
-    /// The fields of the strip with their grounds, and its buttons.
-    pub fields: Vec<RECT>,
+    pub icon: RECT,
+    /// Everything with a ground of its own under the pointer, below the title bar.
     pub buttons: Vec<(Hot, RECT)>,
+    pub news: RECT,
+    /// The fields of the strip, with their grounds.
+    pub fields: Vec<RECT>,
+    /// From here to the line below is the ground of the text.
+    pub sheet: RECT,
     pub text: RECT,
     pub down: RECT,
     pub across: RECT,
     pub line: RECT,
 }
 
-pub const TOP: i32 = 48;
-pub const BELOW: i32 = 26; // as in the file manager
+/// The title bar with the tabs.
+pub const TITLE: i32 = 46;
+const MENU: i32 = 34;
+const BELOW: i32 = 32;
 const ROW: i32 = 36;
 /// What the thin bars run in.
 const BAR: i32 = 12;
 /// Room for the number of places that were found, at the end of the field.
 pub const FOUND: i32 = 76;
+/// The three buttons of every window.
+const WINDOW: i32 = 3 * 46;
 
 pub fn inside(r: &RECT, x: i32, y: i32) -> bool {
     x >= r.left && x < r.right && y >= r.top && y < r.bottom
 }
+pub fn client(h: HWND) -> RECT {
+    unsafe {
+        let mut r: RECT = std::mem::zeroed();
+        windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect(h, &mut r);
+        r
+    }
+}
 
 impl App {
-    /// `w` by `h` is the client area below the title bar.
-    pub fn places(&self, w: i32, h: i32) -> Places {
+    pub fn places(&self) -> Places {
         let px = |v| self.px(v);
+        let (c, title) = (client(self.window), caption::height(self.window));
+        let (w, h) = (c.right, c.bottom);
         // Heights and buttons have an odd number of pixels: the lines of a sign have a middle one.
-        let (top, gap, side, close, edge) = (px(6), px(6), px(30) | 1, px(20) | 1, px(12));
-        let bottom = top + (px(32) | 1);
-        let inset = (bottom - top - close) / 2;
+        let (gap, side, close, edge) = (px(6), px(30) | 1, px(20) | 1, px(12));
+        let high = px(32) | 1;
+        let top = (title - high) / 2;
+        let (bottom, inset) = (top + high, (high - close) / 2);
+        let (size, first) = (px(18), px(42));
+        let icon = RECT { left: edge, top: (title - size) / 2, right: edge + size, bottom: (title - size) / 2 + size };
+        // behind the tabs there is always something to hold the window by
+        let end = (w - px(WINDOW) - px(40) - side - gap).max(first + px(44));
         let n = self.pages.len().max(1) as i32;
-        let more = RECT { left: w - edge - side, top, right: w - edge, bottom };
-        let room = more.left - 2 * gap - side - edge;
-        let wide = (room / n - gap).min(px(200)).max(px(44));
+        let room = end - first;
+        let wide = ((room + gap) / n - gap).min(px(240)).max(px(44));
         // More of them than there is room for: the one that is shown is in sight.
         let over = ((self.pages.at() as i32 + 1) * (wide + gap) - gap - room).max(0);
-        let mut p = Places { more, ..Default::default() };
+        let mut p = Places { icon, end, ..Default::default() };
         for i in 0..self.pages.len() as i32 {
-            let left = edge + i * (wide + gap) - over;
+            let left = first + i * (wide + gap) - over;
             p.tabs.push(RECT { left, top, right: left + wide, bottom });
             p.closes.push(RECT { left: left + wide - inset - close, top: top + inset, right: left + wide - inset, bottom: top + inset + close });
         }
-        let after = p.tabs.last().map_or(edge, |t| t.right + gap).min(more.left - gap - side);
+        let after = p.tabs.last().map_or(first, |t| t.right + gap).min(end + gap);
         p.add = RECT { left: after, top, right: after + side, bottom };
-        let mut y = px(TOP);
+        self.menu_row(&mut p, title, w);
+        let mut y = title + px(MENU);
         if self.pages.now().is_some_and(|p| p.news) {
+            y += px(3);
             p.news = RECT { left: edge, top: y, right: w - edge, bottom: y + side };
             let shut = RECT { left: w - edge - side, ..p.news };
             p.buttons.extend([(Hot::Leave, shut), (Hot::Again, RECT { left: shut.left - gap - self.words[2], right: shut.left - gap, ..shut })]);
             y += px(ROW);
         }
         if self.strip != Strip::None {
+            y += px(3);
             let replaces = self.strip == Strip::Replace;
             let signs = if self.strip == Strip::Line { 1 } else { 4 };
             let free = w - 2 * edge - signs * (side + gap);
@@ -133,14 +175,38 @@ impl App {
                 }
                 y += px(ROW);
             }
-            y += px(2);
+            y += px(1);
         }
         p.line = RECT { left: 0, top: (h - px(BELOW)).max(y), right: w, bottom: h.max(y) };
+        p.sheet = RECT { left: 0, top: y, right: w, bottom: p.line.top };
+        let y = (y + px(8)).min(p.line.top);
         let (right, end) = ((w - px(BAR)).max(1), (p.line.top - px(BAR)).max(y + 1));
         p.text = RECT { left: 0, top: y, right, bottom: end };
-        p.down = RECT { left: right, top: y, right: w, bottom: end };
+        p.down = RECT { left: right, top: p.sheet.top, right: w, bottom: end };
         p.across = RECT { left: 0, top: end, right, bottom: p.line.top };
         p
+    }
+    fn menu_row(&self, p: &mut Places, title: i32, w: i32) {
+        let px = |v| self.px(v);
+        let high = px(28) | 1;
+        let top = title + (px(MENU) - high) / 2;
+        let at = |left, wide| RECT { left, top, right: left + wide, bottom: top + high };
+        let gear = at(w - px(8) - high, high);
+        let mut x = px(8);
+        for ((what, _), wide) in MENUS.into_iter().zip(self.menus) {
+            p.buttons.push((what, at(x, wide)));
+            x += wide + px(2);
+        }
+        x += px(14);
+        for what in SIGNS {
+            let wide = if has_arrow(what) { high + px(14) } else { high };
+            if x + wide > gear.left - px(8) {
+                break;
+            }
+            p.buttons.push((what, at(x, wide)));
+            x += wide + px(4);
+        }
+        p.buttons.push((Hot::Gear, gear));
     }
 
     /// The two scrollbars, down and across, in the numbers of what the text field said last.
@@ -151,38 +217,45 @@ impl App {
         [bar(p.down.top, p.down.bottom, s.page.1, s.most.1), bar(p.across.left + self.px(10), p.across.right, s.page.0, s.most.0)]
     }
 
-    pub fn hit(&self, w: i32, h: i32, x: i32, y: i32) -> Hot {
-        let p = self.places(w, h);
+    pub fn hit(&self, x: i32, y: i32) -> Hot {
+        let p = self.places();
         let on = |r: &RECT| inside(r, x, y);
         if let Some(b) = p.buttons.iter().chain(&self.items).find(|b| on(&b.1)) {
             return b.0;
         }
+        if on(&p.add) {
+            return Hot::Add;
+        }
+        for (what, r, bar) in [(Hot::Down, p.down, 0), (Hot::Across, p.across, 1)] {
+            if on(&r) {
+                return if self.bars(&p)[bar].thumb(0).is_some() { what } else { Hot::None };
+            }
+        }
+        if x >= p.end {
+            return Hot::None;
+        }
         let narrow = p.tabs.first().is_some_and(|t| t.right - t.left < self.px(72));
-        match () {
-            _ if on(&p.more) => Hot::More,
-            _ if on(&p.add) => Hot::Add,
-            _ if x >= p.add.left => if on(&p.down) && self.bars(&p)[0].thumb(0).is_some() { Hot::Down } else { Hot::None },
-            _ if on(&p.across) && self.bars(&p)[1].thumb(0).is_some() => Hot::Across,
-            _ if on(&p.down) && self.bars(&p)[0].thumb(0).is_some() => Hot::Down,
-            _ => match (p.closes.iter().position(on), p.tabs.iter().position(on)) {
-                // where there is hardly room for a name, a click is meant for the tab, not for its end
-                (Some(i), _) if !narrow || i == self.pages.at() => Hot::Close(i),
-                (_, Some(i)) => Hot::Tab(i),
-                _ => Hot::None,
-            },
+        match (p.closes.iter().position(on), p.tabs.iter().position(on)) {
+            // where there is hardly room for a name, a click is meant for the tab, not for its end
+            (Some(i), _) if !narrow || i == self.pages.at() => Hot::Close(i),
+            (_, Some(i)) => Hot::Tab(i),
+            _ => Hot::None,
         }
     }
     /// The box of something that can be pointed at.
-    pub fn place_of(&self, w: i32, h: i32, what: Hot) -> Option<RECT> {
-        let p = self.places(w, h);
+    pub fn place_of(&self, what: Hot) -> Option<RECT> {
+        let p = self.places();
         match what {
             Hot::Tab(i) => p.tabs.get(i).copied(),
             Hot::Close(i) => p.closes.get(i).copied(),
             Hot::Add => Some(p.add),
-            Hot::More => Some(p.more),
             _ => p.buttons.iter().chain(&self.items).find(|b| b.0 == what).map(|b| b.1),
         }
     }
+}
+/// It opens a list.
+fn has_arrow(what: Hot) -> bool {
+    matches!(what, Hot::Heading | Hot::List | Hot::Table)
 }
 
 pub unsafe fn wide(dc: HDC, font: HFONT, s: &str) -> i32 {
@@ -195,13 +268,34 @@ pub unsafe fn wide(dc: HDC, font: HFONT, s: &str) -> i32 {
     size.cx
 }
 
-/// Paints what Windows asks for. Everything is put together out of sight first.
+/// The title bar: our sign and the tabs, into the picture that is made for it.
+pub unsafe fn title(app: &mut App, dc: HDC) {
+    unsafe {
+        let font = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
+        app.moves.busy = false;
+        let p = app.places();
+        icon(dc, p.icon);
+        tabs(app, dc, &p);
+        SelectObject(dc, font);
+        if app.moves.busy {
+            winrust_common::frames::next(app.window, crate::NEXT);
+        }
+    }
+}
+/// The tile with lines that the bar shows for it.
+unsafe fn icon(dc: HDC, r: RECT) {
+    let side = (r.right - r.left) as f32;
+    unsafe {
+        round(dc, r, if style().light() { 0x0048_3A3A } else { 0x0052_4444 }, (side * 0.26).round() as i32);
+        let (x, y) = (side * 0.22, side * 0.17);
+        strokes(dc, r, 1.0, &[[(-x, -y), (x, -y)], [(-x, 0.0), (x, 0.0)], [(-x, y), (side * 0.03, y)]], 0x00FF_F4F4);
+    }
+}
+
+/// Paints what Windows asks for below the title bar. Everything is put together out of sight first.
 pub unsafe fn window(app: &mut App, h: HWND, dc: HDC, part: RECT) {
     unsafe {
-        let mut client: RECT = std::mem::zeroed();
-        windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect(h, &mut client);
-        let title = caption::height(h);
-        let part = RECT { top: part.top.max(title), ..part };
+        let part = RECT { top: part.top.max(caption::height(h)), ..part };
         let (w, tall) = (part.right - part.left, part.bottom - part.top);
         if w <= 0 || tall <= 0 {
             return;
@@ -214,28 +308,34 @@ pub unsafe fn window(app: &mut App, h: HWND, dc: HDC, part: RECT) {
         if !picture.is_null() {
             let old = SelectObject(mem, picture as HGDIOBJ);
             let font = SelectObject(mem, GetStockObject(DEFAULT_GUI_FONT));
-            SetViewportOrgEx(mem, -part.left, title - part.top, null_mut());
-            let p = app.places(client.right, client.bottom - title);
-            fill(mem, RECT { left: part.left, top: part.top - title, right: part.right, bottom: part.bottom - title }, ground());
+            SetViewportOrgEx(mem, -part.left, -part.top, null_mut());
+            let p = app.places();
+            fill(mem, part, ground());
+            fill(mem, p.sheet, sheet());
             app.moves.busy = false;
-            tabs(app, mem, &p);
+            buttons(app, mem, &p);
             strip(app, mem, &p);
             bars(app, mem, &p);
             below(app, mem, &p);
             GdiFlush();
             if frost::on(h) {
                 let pixels = std::slice::from_raw_parts_mut(bits as *mut u32, (w * tall) as usize);
-                frost::alpha(pixels, &[ground()], frost::kept(h));
-                // The text field is a layer with a ground of its own: nothing but the glass is under it.
-                let t = p.text;
-                for y in (t.top + title).max(part.top)..(t.bottom + title).min(part.bottom) {
-                    let row = &mut pixels[((y - part.top) * w) as usize..][..w as usize];
-                    let (from, to) = ((t.left - part.left).clamp(0, w), (t.right - part.left).clamp(0, w));
-                    row[from as usize..to as usize].fill(0);
+                for (y, row) in (part.top..).zip(pixels.chunks_exact_mut(w as usize)) {
+                    if y < p.sheet.top || y >= p.sheet.bottom {
+                        frost::alpha(row, &[ground()], frost::bars());
+                        continue;
+                    }
+                    // what is read for long is on a thicker glass
+                    frost::alpha(row, &[sheet()], frost::list().into());
+                    if y >= p.text.top && y < p.text.bottom {
+                        // The text field is a layer with a ground of its own: nothing but the glass is under it.
+                        let (from, to) = ((p.text.left - part.left).clamp(0, w), (p.text.right - part.left).clamp(0, w));
+                        row[from as usize..to as usize].fill(0);
+                    }
                 }
             } else {
                 for c in app.children(&p) {
-                    ExcludeClipRect(dc, c.left, c.top + title, c.right, c.bottom + title);
+                    ExcludeClipRect(dc, c.left, c.top, c.right, c.bottom);
                 }
             }
             SetViewportOrgEx(mem, 0, 0, null_mut());
@@ -262,7 +362,7 @@ unsafe fn tabs(app: &mut App, dc: HDC, l: &Places) {
     unsafe {
         let (p, scale, ground) = (pal(), app.dpi as f32 / 96.0, ground());
         let saved = SaveDC(dc);
-        IntersectClipRect(dc, 0, l.add.top, l.more.left - app.px(6), l.add.bottom);
+        IntersectClipRect(dc, 0, l.add.top, l.end, l.add.bottom);
         let (n, now) = (app.pages.len(), app.pages.at());
         for (i, r) in l.tabs.iter().enumerate() {
             let (id, name, dirty) = { let t = &app.pages.all()[i]; (t.id, t.name(), t.dirty) };
@@ -309,21 +409,65 @@ unsafe fn tabs(app: &mut App, dc: HDC, l: &Places) {
         RestoreDC(dc, saved);
         let x = app.moves.to(What::Add, l.add.left as f32, l.add.left as f32).round() as i32;
         let add = RECT { left: x, right: x + l.add.right - l.add.left, ..l.add };
+        let add = square(add);
         let lit = button(app, dc, Hot::Add, add, false);
-        strokes(dc, square(add), scale, &PLUS, lit);
-        let ink = button(app, dc, Hot::More, l.more, app.open);
-        sign(app, dc, "\u{E712}", square(l.more), ink);
+        strokes(dc, add, scale, &PLUS, lit);
+    }
+}
+
+/// The row with the menus, and the buttons that put signs into the text.
+unsafe fn buttons(app: &mut App, dc: HDC, l: &Places) {
+    unsafe {
+        let scale = app.dpi as f32 / 96.0;
+        let free = app.pages.now().is_some_and(|p| !p.binary && p.rest.is_none());
+        for (what, r) in l.buttons.clone() {
+            if let Some((_, s)) = MENUS.iter().find(|m| m.0 == what) {
+                let ink = button(app, dc, what, r, false);
+                label(dc, tr(s), r, app.ui_font, ink, DT_CENTER);
+                continue;
+            }
+            if !SIGNS.contains(&what) && what != Hot::Gear {
+                continue;
+            }
+            let ink = button(app, dc, what, r, false);
+            let ink = if free || what == Hot::Gear { ink } else { mix(ground(), pal().dim, 0.5) };
+            let arrow = if has_arrow(what) { app.px(14) } else { 0 };
+            let on = RECT { right: r.right - arrow, ..r };
+            match what {
+                Hot::Heading => label(dc, "H1", RECT { left: on.left + app.px(4), ..on }, app.ui_font, ink, DT_CENTER),
+                Hot::Bold => label(dc, "B", on, app.sign_fonts[0], ink, DT_CENTER),
+                Hot::Italic => label(dc, "I", on, app.sign_fonts[1], ink, DT_CENTER),
+                Hot::Struck => label(dc, "S", on, app.sign_fonts[2], ink, DT_CENTER),
+                Hot::List => {
+                    let on = RECT { left: on.left + app.px(4), ..on };
+                    strokes(dc, on, scale, &[-4.0, 0.0, 4.0].map(|y| [(-2.5, y), (6.0, y)]), ink);
+                    strokes(dc, on, scale * 1.5, &[-4.0, 0.0, 4.0].map(|y| [(-4.0, y / 1.5), (-3.95, y / 1.5)]), ink);
+                }
+                Hot::Table => {
+                    let on = RECT { left: on.left + app.px(4), ..on };
+                    let (x, y) = (6.0, 5.0);
+                    strokes(dc, on, scale, &[[(-x, -y), (x, -y)], [(x, -y), (x, y)], [(x, y), (-x, y)], [(-x, y), (-x, -y)], [(-x, -1.0), (x, -1.0)], [(0.0, -y), (0.0, y)]], ink);
+                }
+                Hot::Link => sign(app, dc, "\u{E71B}", on, ink),
+                Hot::Plain => sign(app, dc, "\u{E75C}", on, ink),
+                _ => sign(app, dc, "\u{E713}", on, ink),
+            }
+            if arrow > 0 {
+                let on = RECT { left: r.right - arrow - app.px(4), right: r.right - app.px(2), ..r };
+                strokes(dc, on, scale, &[[(-2.5, -1.25), (0.0, 1.25)], [(0.0, 1.25), (2.5, -1.25)]], mix(ground(), ink, 0.75));
+            }
+        }
     }
 }
 
 /// The ground of a button with a sign, and the colour of that.
 unsafe fn button(app: &mut App, dc: HDC, what: Hot, r: RECT, held: bool) -> u32 {
     let (p, ground) = (pal(), ground());
-    let lit = app.moves.to(What::Lit(what), 0.0, (app.hot == what || held) as u8 as f32);
+    let lit = app.moves.to(What::Lit(what), 0.0, (app.hot == what || held || app.open == Some(what)) as u8 as f32);
     if lit > 0.01 {
         unsafe {
-            round(dc, square(r), mix(ground, p.hover, lit), app.px(10));
-            ice(dc, square(r), app.px(10), FAINT * lit, app.dpi as f32 / 96.0);
+            round(dc, r, mix(ground, p.hover, lit), app.px(10));
+            ice(dc, r, app.px(10), FAINT * lit, app.dpi as f32 / 96.0);
         }
     }
     mix(mix(ground, p.text, 0.75), p.text, lit)
@@ -391,23 +535,25 @@ unsafe fn strip(app: &mut App, dc: HDC, l: &Places) {
                         ice(dc, square(r), app.px(10), 1.0, scale);
                         label(dc, "Aa", r, app.ui_font, p.text, DT_CENTER);
                     } else {
-                        let ink = button(app, dc, what, r, false);
+                        let ink = button(app, dc, what, square(r), false);
                         label(dc, "Aa", r, app.ui_font, ink, DT_CENTER);
                     }
                 }
-                _ => {
+                Hot::Before | Hot::Next | Hot::Shut | Hot::Leave => {
+                    let r = square(r);
                     let ink = button(app, dc, what, r, false);
                     let up = [[(-4.0, 2.0), (0.0, -2.0)], [(0.0, -2.0), (4.0, 2.0)]];
                     let down = [[(-4.0, -2.0), (0.0, 2.0)], [(0.0, 2.0), (4.0, -2.0)]];
-                    strokes(dc, square(r), scale, match what { Hot::Before => &up, Hot::Next => &down, _ => &CROSS }, ink);
+                    strokes(dc, r, scale, match what { Hot::Before => &up, Hot::Next => &down, _ => &CROSS }, ink);
                 }
+                _ => {}
             }
         }
     }
 }
 
 unsafe fn bars(app: &mut App, dc: HDC, l: &Places) {
-    let (ground, p) = (ground(), pal());
+    let (ground, p) = (sheet(), pal());
     let [down, across] = app.bars(l);
     for (what, bar, at) in [(Hot::Down, down, app.scroll.at.1), (Hot::Across, across, app.scroll.at.0)] {
         let held = app.held.is_some_and(|g| g.0 == what);
@@ -429,40 +575,53 @@ unsafe fn bars(app: &mut App, dc: HDC, l: &Places) {
 unsafe fn below(app: &mut App, dc: HDC, l: &Places) {
     unsafe {
         let (p, font) = (pal(), app.small_font);
-        fill(dc, RECT { bottom: l.line.top + 1, ..l.line }, mix(ground(), p.line, 0.6));
+        fill(dc, RECT { bottom: l.line.top + 1, ..l.line }, p.line);
         app.items.clear();
         let Some(page) = app.pages.now() else { return };
-        let at = app.at;
-        let (pad, inset) = (app.px(8), app.px(3));
-        let mut right = l.line.right - app.px(6);
-        let mut items = vec![];
-        for (what, s) in [(Hot::Encoding, page.encoding.name().to_string()), (Hot::Ends, if page.mixed.is_some() { format!("{} + ", page.ends.name()) } else { page.ends.name().into() }), (Hot::Zoom, percent(app.kept.zoom))] {
-            let s = s.trim_end().to_string();
+        let (at, pad, inset) = (app.at, app.px(10), app.px(4));
+        let on = |left: i32, right: i32| RECT { left, top: l.line.top + 1 + inset, right, bottom: l.line.bottom - inset };
+        let between = |x: i32| RECT { left: x, top: l.line.top + app.px(9), right: x + 1, bottom: l.line.bottom - app.px(8) };
+        let ends = match page.ends {
+            _ if page.mixed.is_some() => format!("{} +", page.ends.name()),
+            e => e.long().into(),
+        };
+        let (mut items, mut lines) = (vec![], vec![]);
+        let mut right = l.line.right - app.px(4);
+        for (what, s) in [(Hot::Encoding, page.encoding.name().to_string()), (Hot::Ends, ends), (Hot::Zoom, percent(app.kept.zoom))] {
             let w = wide(dc, font, &s) + 2 * pad;
-            items.push((what, RECT { left: right - w, top: l.line.top + inset, right, bottom: l.line.bottom - inset + 1 }, s));
-            right -= w + app.px(2);
+            items.push((what, on(right - w, right), s));
+            right -= w + app.px(3);
+            lines.push(right);
+            right -= app.px(2);
         }
-        let left = l.line.left + app.px(6);
         let place = match page.coming() {
             Some(done) => tr("Opening… {}").replace("{}", &percent(done)),
-            None => tr("Line {}, column {}").replacen("{}", &at.line.to_string(), 1).replacen("{}", &at.column.to_string(), 1),
+            None => tr("Ln {}, Col {}").replacen("{}", &at.line.to_string(), 1).replacen("{}", &at.column.to_string(), 1),
         };
-        let w = wide(dc, font, &place) + 2 * pad;
-        // what does not fit is left out, and nothing is cut in the middle
-        let mut x = left;
-        if left + w <= right {
-            items.push((Hot::Line, RECT { left, top: l.line.top + inset, right: left + w, bottom: l.line.bottom - inset + 1 }, place));
-            x += w + app.px(4);
-        }
         let n = if at.marked > 0 { at.marked } else { at.all };
         let count = plural(n as u64, "character", "characters");
         let count = if at.marked > 0 { format!("{count} / {}", at.all) } else { count };
-        for s in [Some(count), page.binary.then(|| tr("Not a text, read only").to_string())].into_iter().flatten() {
-            let w = wide(dc, font, &s);
-            if x + pad + w <= right {
-                label(dc, &s, RECT { left: x + pad, top: l.line.top + inset, right: x + pad + w + 2, bottom: l.line.bottom - inset + 1 }, font, p.dim, DT_LEFT);
-                x += w + 2 * pad;
+        let kind = if page.binary { tr("Not a text, read only") } else if page.markdown() { "Markdown" } else { tr("Plain text") };
+        let mut x = l.line.left + app.px(4);
+        for (i, s) in [place, count, kind.into()].into_iter().enumerate() {
+            let w = wide(dc, font, &s) + 2 * pad;
+            // what does not fit is left out, and nothing is cut in the middle
+            if x + w + app.px(5) > right {
+                break;
             }
+            if i > 0 {
+                lines.push(x);
+                x += app.px(3);
+            }
+            if i == 0 {
+                items.push((Hot::Line, on(x, x + w), s));
+            } else {
+                label(dc, &s, RECT { left: x + pad, right: x + w, ..on(0, 0) }, font, p.dim, DT_LEFT);
+            }
+            x += w + app.px(2);
+        }
+        for x in lines {
+            fill(dc, between(x), p.line);
         }
         for (what, r, s) in items {
             word(app, dc, what, r, &s, font, 0.0, 8);
@@ -474,21 +633,25 @@ unsafe fn below(app: &mut App, dc: HDC, l: &Places) {
 /// The fonts of everything around the text, for a scale.
 pub unsafe fn fonts(app: &mut App) {
     unsafe {
-        for f in [app.ui_font, app.small_font, app.icon_font] {
+        for f in [app.ui_font, app.small_font, app.icon_font].into_iter().chain(app.sign_fonts) {
             if !f.is_null() {
                 DeleteObject(f);
             }
         }
-        let font = |face: &str, px: i32| {
+        let made = |face: &str, px: i32, (weight, italic, struck): (i32, u32, u32)| {
             let name: Vec<u16> = face.encode_utf16().chain([0]).collect();
             // the letters of the file manager
-            CreateFontW(-app.px(px), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET as u32, 0, 0, CLEARTYPE_QUALITY as u32, 0, name.as_ptr())
+            CreateFontW(-app.px(px), 0, 0, 0, weight, italic, 0, struck, DEFAULT_CHARSET as u32, 0, 0, CLEARTYPE_QUALITY as u32, 0, name.as_ptr())
         };
+        let font = |face: &str, px: i32| made(face, px, (400, 0, 0));
         let face = winrust_common::style::ui_face();
-        (app.ui_font, app.small_font, app.icon_font) = (font(face, 13), font(face, 12), font(icon_face(), 16));
+        let signs = [(700, 0, 0), (400, 1, 0), (400, 0, 1)].map(|how| made(face, 14, how));
+        let [ui, small, icons] = [font(face, 13), font(face, 12), font(icon_face(), 16)];
+        (app.ui_font, app.small_font, app.icon_font, app.sign_fonts) = (ui, small, icons, signs);
         let dc = GetDC(null_mut());
         let old = SelectObject(dc, app.ui_font);
         app.words = ["Replace", "Replace all", "Read again"].map(|s| wide(dc, app.ui_font, tr(s)) + 2 * app.px(12));
+        app.menus = MENUS.map(|m| wide(dc, app.ui_font, tr(m.1)) + 2 * app.px(10));
         SelectObject(dc, old);
         ReleaseDC(null_mut(), dc);
     }

@@ -9,6 +9,7 @@ mod file;
 mod find;
 mod hue;
 mod keys;
+mod marks;
 mod moves;
 mod paint;
 mod remember;
@@ -57,10 +58,7 @@ const NEXT: usize = 7;
 const MORE: usize = 8;
 const TIP: usize = 9;
 
-/// How much of the ground stays over the blur, of 255, as in the terminal: text is read on it for long.
-const KEPT: u8 = 234;
 const RED: u32 = 0x0030_30E0;
-const FONT_SIZE: i32 = 15;
 /// Files up to here are read at once, so that the first picture has the text in it.
 const SMALL: u64 = 1 << 20;
 /// So many characters at a time go into the window, for it to answer in between.
@@ -125,6 +123,10 @@ impl Page {
     fn coming(&self) -> Option<usize> {
         self.rest.as_ref().map(|(all, done)| (done * 100).checked_div(all.len()).unwrap_or(0))
     }
+    /// By the name of the file.
+    fn markdown(&self) -> bool {
+        self.path.as_ref().and_then(|p| p.extension()).is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"))
+    }
     fn untouched(&self) -> bool {
         self.path.is_none() && !self.dirty && self.rest.is_none() && unsafe { self.edit.len() } == 0
     }
@@ -147,6 +149,7 @@ impl Page {
 }
 
 pub(crate) struct App {
+    window: HWND,
     pages: tabs::Tabs<Page>,
     next: usize,
     kept: remember::Kept,
@@ -154,12 +157,15 @@ pub(crate) struct App {
     ui_font: HFONT,
     small_font: HFONT,
     icon_font: HFONT,
+    /// Of the signs for bold, italic and struck letters.
+    sign_fonts: [HFONT; 3],
     face: &'static str,
     /// How wide the buttons with a word are.
     words: [i32; 3],
+    menus: [i32; 3],
     hot: Hot,
-    /// The menu of the button is open.
-    open: bool,
+    /// The list of this button is open.
+    open: Option<Hot>,
     moves: moves::Moves,
     strip: Strip,
     fields: [HWND; 2],
@@ -237,7 +243,7 @@ impl App {
         RECT { left: r.left + self.px(11), top, right: (r.right - self.px(end)).max(r.left + self.px(30)), bottom: top + high }
     }
     unsafe fn dress_page(&self, e: Edit) {
-        e.dress(self.face, FONT_SIZE, paint::ground(), style::pal().text);
+        e.dress(self.face, self.kept.size, paint::sheet(), style::pal().text);
         e.margin(self.px(14));
         e.zoom(self.kept.zoom);
         e.wrap(self.kept.wrap);
@@ -315,26 +321,17 @@ struct Came {
     what: std::io::Result<(Text, Option<file::Stamp>)>,
 }
 
-/// Width and height of the client area below the title bar.
-unsafe fn below_title(h: HWND) -> (i32, i32) {
-    let mut r: RECT = std::mem::zeroed();
-    GetClientRect(h, &mut r);
-    (r.right, (r.bottom - caption::height(h)).max(0))
-}
-/// Paints a part of what is below the title bar again.
 unsafe fn again(h: HWND, r: RECT) {
-    let t = caption::height(h);
-    InvalidateRect(h, &RECT { top: r.top + t, bottom: r.bottom + t, ..r }, 0);
+    InvalidateRect(h, &r, 0);
 }
 unsafe fn all_again(h: HWND) {
     InvalidateRect(h, null(), 0);
 }
-/// Everything around the text, but not the strip for finding.
+/// The tabs, or the line below.
 unsafe fn around(h: HWND, tabs: bool, below: bool) {
-    let (w, tall) = below_title(h);
-    let Some(p) = with(|a| a.places(w, tall)) else { return all_again(h) };
+    let Some(p) = with(|a| a.places()) else { return all_again(h) };
     if tabs {
-        again(h, RECT { left: 0, top: 0, right: w, bottom: p.add.bottom + p.add.top });
+        again(h, RECT { left: 0, top: 0, right: paint::client(h).right, bottom: caption::height(h) });
     }
     if below {
         again(h, p.line);
@@ -346,18 +343,15 @@ unsafe fn arrange(h: HWND) {
     if IsIconic(h) != 0 {
         return;
     }
-    let (w, tall) = below_title(h);
-    let top = caption::height(h);
     with(|a| {
-        let p = a.places(w, tall);
-        let down = |r: RECT| RECT { top: r.top + top, bottom: r.bottom + top, ..r };
+        let p = a.places();
         if let Some(e) = a.edit() {
-            e.place(down(p.text));
+            e.place(p.text);
             a.scroll = e.scrolled();
         }
         for (i, f) in a.fields.into_iter().enumerate() {
             if i < p.fields.len() {
-                let r = down(a.inner(&p, i));
+                let r = a.inner(&p, i);
                 SetWindowPos(f, null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
             } else {
                 ShowWindow(f, SW_HIDE);
@@ -382,7 +376,7 @@ unsafe fn shown(h: HWND) {
     } else {
         arrange(h);
     }
-    frost::sheer(e.0, glass, frost::tinted(KEPT), None);
+    frost::sheer(e.0, glass, frost::list(), None);
     let others: Vec<Edit> = with(|a| a.pages.all().iter().map(|p| p.edit).filter(|o| *o != e).collect()).unwrap_or_default();
     for o in others {
         ShowWindow(o.0, SW_HIDE);
@@ -412,7 +406,6 @@ unsafe fn look_now(h: HWND, written: bool) {
 unsafe fn dress(h: HWND) {
     style::reload();
     frost::frame(h);
-    frost::set_kept(h, KEPT);
     let p = style::pal();
     hue::set((!style::high_contrast()).then_some((p.active, p.text)));
     let dark = i32::from(!style::style().light());
@@ -421,6 +414,7 @@ unsafe fn dress(h: HWND) {
     let corners = if style::style().square() { 1i32 } else { 2 };
     DwmSetWindowAttribute(h, 33, &corners as *const _ as _, 4);
     caption::dress(h, paint::ground(), p.text);
+    caption::give_room(h, caption::Room { height: paint::TITLE, draw: draw_title, takes: takes_title });
     style::menus();
     let glass = frost::on(h);
     with(|a| {
@@ -428,8 +422,8 @@ unsafe fn dress(h: HWND) {
         paint::fonts(a);
         let now = a.edit();
         for e in a.pages.all().iter().map(|p| p.edit).collect::<Vec<_>>() {
-            e.dress(a.face, FONT_SIZE, paint::ground(), p.text);
-            frost::sheer(e.0, glass, if Some(e) == now { frost::tinted(KEPT) } else { 0 }, None);
+            e.dress(a.face, a.kept.size, paint::sheet(), p.text);
+            frost::sheer(e.0, glass, if Some(e) == now { frost::list() } else { 0 }, None);
         }
         let old = std::mem::replace(&mut a.brush, CreateSolidBrush(paint::field()));
         DeleteObject(old as _);
@@ -458,6 +452,13 @@ unsafe fn ask(h: HWND, heading: &str, lines: &[String], buttons: &[&str]) -> Opt
     said
 }
 
+unsafe fn draw_title(_: HWND, dc: HDC) -> bool {
+    with(|a| paint::title(a, dc)).is_some()
+}
+unsafe fn takes_title(_: HWND, x: i32, y: i32) -> bool {
+    with(|a| a.hit(x, y) != Hot::None) == Some(true)
+}
+
 unsafe fn paint_window(h: HWND) {
     let mut ps: PAINTSTRUCT = std::mem::zeroed();
     let dc = BeginPaint(h, &mut ps);
@@ -469,10 +470,9 @@ unsafe fn paint_window(h: HWND) {
 }
 
 unsafe fn pointed(h: HWND, x: i32, y: i32) {
-    let (w, tall) = below_title(h);
     let changed = with(|a| {
         if let Some((what, grab)) = a.held {
-            let (p, e) = (a.places(w, tall), a.edit()?);
+            let (p, e) = (a.places(), a.edit()?);
             let at = a.scroll.at;
             let [down, across] = a.bars(&p);
             e.scroll_to(if what == Hot::Down { (at.0, down.drag(grab, y)) } else { (across.drag(grab, x), at.1) });
@@ -481,7 +481,7 @@ unsafe fn pointed(h: HWND, x: i32, y: i32) {
         if let Some((id, from, moved)) = a.pulled {
             if moved || (x - from).abs() > a.px(6) {
                 a.pulled = Some((id, from, true));
-                let (p, at) = (a.places(w, tall), a.pages.all().iter().position(|t| t.id == id)?);
+                let (p, at) = (a.places(), a.pages.all().iter().position(|t| t.id == id)?);
                 // over another one: it takes that place
                 let to = p.tabs.iter().position(|r| x >= r.left && x < r.right)?;
                 if to != at {
@@ -491,7 +491,7 @@ unsafe fn pointed(h: HWND, x: i32, y: i32) {
             }
             return None;
         }
-        let hot = a.hit(w, tall, x, y);
+        let hot = a.hit(x, y);
         (std::mem::replace(&mut a.hot, hot) != hot).then_some(hot)
     }).flatten();
     if changed.is_some() {
@@ -505,28 +505,33 @@ unsafe fn pointed(h: HWND, x: i32, y: i32) {
 /// What something is for, or the whole path of a file.
 unsafe fn tip(h: HWND) {
     KillTimer(h, TIP);
-    let (w, tall) = below_title(h);
     let it = with(|a| {
         let text = match a.hot {
             Hot::Tab(i) => a.pages.all().get(i)?.path.as_ref()?.to_string_lossy().into_owned(),
             Hot::Add => tr("New tab").into(),
-            Hot::More => tr("Menu").into(),
+            Hot::Heading => tr("Heading").into(),
+            Hot::List => tr("List").into(),
+            Hot::Bold => format!("{} (Ctrl+B)", tr("Bold")),
+            Hot::Italic => format!("{} (Ctrl+I)", tr("Italic")),
+            Hot::Struck => tr("Strikethrough").into(),
+            Hot::Link => tr("Link").into(),
+            Hot::Table => tr("Table").into(),
+            Hot::Plain => tr("Clear formatting").into(),
+            Hot::Gear => tr("Settings").into(),
             Hot::Case => tr("Match case").into(),
             Hot::Before => tr("Previous match").into(),
             Hot::Next => tr("Next match").into(),
             _ => return None,
         };
-        Some((text, a.place_of(w, tall, a.hot)?))
+        Some((text, a.place_of(a.hot)?))
     });
     if let Some(Some((text, r))) = it {
-        let t = caption::height(h);
-        rust_explorer::lend::tip(h, &text, RECT { top: r.top + t, bottom: r.bottom + t, ..r });
+        rust_explorer::lend::tip(h, &text, r);
     }
 }
 
 unsafe fn pressed(h: HWND, x: i32, y: i32) {
-    let (w, tall) = below_title(h);
-    let Some(what) = with(|a| a.hit(w, tall, x, y)) else { return };
+    let Some(what) = with(|a| a.hit(x, y)) else { return };
     rust_explorer::lend::tip(h, "", RECT::default());
     match what {
         Hot::Tab(i) => {
@@ -539,7 +544,12 @@ unsafe fn pressed(h: HWND, x: i32, y: i32) {
             acts::close(h, i);
         }
         Hot::Add => acts::command(h, keys::NEW),
-        Hot::More => acts::menu(h),
+        Hot::File | Hot::Edit | Hot::View | Hot::Gear | Hot::Heading | Hot::List | Hot::Table => acts::menu(h, what),
+        Hot::Bold => acts::command(h, keys::BOLD),
+        Hot::Italic => acts::command(h, keys::ITALIC),
+        Hot::Struck => acts::command(h, keys::STRUCK),
+        Hot::Link => acts::command(h, keys::LINK),
+        Hot::Plain => acts::command(h, keys::PLAIN),
         Hot::Case => acts::turn_case(h),
         Hot::Before => acts::command(h, keys::BEFORE),
         Hot::Next => acts::command(h, keys::NEXT),
@@ -552,7 +562,7 @@ unsafe fn pressed(h: HWND, x: i32, y: i32) {
         Hot::Zoom | Hot::Ends | Hot::Encoding => acts::choose(h, what),
         Hot::Down | Hot::Across => {
             with(|a| {
-                let (p, e) = (a.places(w, tall), a.edit()?);
+                let (p, e) = (a.places(), a.edit()?);
                 edit::stop(e.0);
                 let ([down, across], at) = (a.bars(&p), a.scroll.at);
                 let press = if what == Hot::Down { down.press(at.1, y) } else { across.press(at.0, x) };
@@ -622,9 +632,9 @@ unsafe fn key(h: HWND, to: HWND, vk: u16) -> bool {
     keys::stray(vk, ctrl, shift, alt)
 }
 
-/// The point of a mouse message, from the top of what lies below the title bar.
-unsafe fn point(h: HWND, lp: LPARAM) -> (i32, i32) {
-    (i32::from(lp as i16), i32::from((lp >> 16) as i16) - caption::height(h))
+/// The point of a mouse message.
+fn point(lp: LPARAM) -> (i32, i32) {
+    (i32::from(lp as i16), i32::from((lp >> 16) as i16))
 }
 
 /// A path in a message from another notepad: is this file open here?
@@ -770,11 +780,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             0
         }
         edit::WM_PAINTED => {
-            let (w, tall) = below_title(h);
             let moved = with(|a| {
                 let e = a.edit().filter(|e| e.0 as usize == wp)?;
                 let now = e.scrolled();
-                (std::mem::replace(&mut a.scroll, now) != now).then(|| a.places(w, tall))
+                (std::mem::replace(&mut a.scroll, now) != now).then(|| a.places())
             });
             match moved {
                 Some(Some(p)) => {
@@ -826,7 +835,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
         }
         WM_MEASUREITEM | WM_DRAWITEM if rust_explorer::shared_menu::message(h, m, lp) => 1,
         WM_MOUSEMOVE => {
-            let (x, y) = point(h, lp);
+            let (x, y) = point(lp);
             pointed(h, x, y);
             0
         }
@@ -838,7 +847,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             0
         }
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
-            let (x, y) = point(h, lp);
+            let (x, y) = point(lp);
             pressed(h, x, y);
             0
         }
@@ -852,9 +861,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             0
         }
         WM_MBUTTONUP => {
-            let (x, y) = point(h, lp);
-            let (w, tall) = below_title(h);
-            if let Some(Hot::Tab(i) | Hot::Close(i)) = with(|a| a.hit(w, tall, x, y)) {
+            let (x, y) = point(lp);
+            if let Some(Hot::Tab(i) | Hot::Close(i)) = with(|a| a.hit(x, y)) {
                 acts::close(h, i);
             }
             0
@@ -867,7 +875,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             0
         }
         WM_SYSCOMMAND if wp & 0xFFF0 == SC_KEYMENU as usize && lp == 0 => {
-            acts::menu(h);
+            acts::menu(h, Hot::File);
             0
         }
         WM_CLOSE => {
@@ -937,8 +945,9 @@ pub fn run(files: Vec<PathBuf>, lang: fn() -> &'static str) {
         rust_explorer::lend::scale(dpi as u32);
         let field = || CreateWindowExW(0, wide("EDIT").as_ptr(), null(), WS_CHILD | WS_CLIPSIBLINGS | ES_AUTOHSCROLL as u32, 0, 0, 10, 10, h, null_mut(), instance, null());
         let mut app = App {
-            pages: Default::default(), next: 0, kept: remember::load(), dpi, ui_font: null_mut(), small_font: null_mut(), icon_font: null_mut(),
-            face: face(&["Cascadia Mono", "Consolas"]), words: [0; 3], hot: Hot::None, open: false, moves: Default::default(), strip: Strip::None,
+            window: h,
+            pages: Default::default(), next: 0, kept: remember::load(), dpi, ui_font: null_mut(), small_font: null_mut(), icon_font: null_mut(), sign_fonts: [null_mut(); 3],
+            face: face(&["Cascadia Mono", "Consolas"]), words: [0; 3], menus: [0; 3], hot: Hot::None, open: None, moves: Default::default(), strip: Strip::None,
             fields: [field(), field()], empty: [true; 2], brush: null_mut(), case: false, found: None, sought: None, scroll: Scroll::default(),
             at: At::default(), items: vec![], held: None, pulled: None,
         };

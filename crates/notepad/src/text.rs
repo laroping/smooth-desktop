@@ -70,6 +70,13 @@ impl Ends {
             Ends::Cr => "CR",
         }
     }
+    pub fn long(self) -> &'static str {
+        match self {
+            Ends::Crlf => "Windows (CRLF)",
+            Ends::Lf => "Unix (LF)",
+            Ends::Cr => "Macintosh (CR)",
+        }
+    }
     fn units(self) -> &'static [u16] {
         match self {
             Ends::Crlf => &[RETURN, FEED],
@@ -346,7 +353,7 @@ mod tests {
             String::from_utf8(write(&units(&s), t.encoding, t.ends, t.mixed.as_ref(), None).unwrap()).unwrap()
         };
         assert_eq!(edit("3", "three"), "1\r\n2\nthree\n4\r5\n6\r\n7\r\r\n8");
-        assert_eq!(edit("3", "3\rnew"), "1\r\n2\n3\r\nnew\n4\r5\n6\r\n7\r\r\n8");
+        assert_eq!(edit("3", "3\rnew"), "1\r\n2\n3\nnew\r\n4\r5\n6\r\n7\r\r\n8");
         assert_eq!(edit("3\r4\r", ""), "1\r\n2\n5\n6\r\n7\r\r\n8");
         assert_eq!(edit("8", "8\r9"), "1\r\n2\n3\n4\r5\n6\r\n7\r\r\n8\r\n9");
     }

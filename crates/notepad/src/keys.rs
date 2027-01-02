@@ -23,6 +23,11 @@ pub const WRAP: usize = 30;
 pub const LARGER: usize = 31;
 pub const SMALLER: usize = 32;
 pub const MENU: usize = 33;
+pub const BOLD: usize = 35;
+pub const ITALIC: usize = 36;
+pub const STRUCK: usize = 37;
+pub const LINK: usize = 38;
+pub const PLAIN: usize = 39;
 pub const NEXT_TAB: usize = 40;
 pub const TAB_BEFORE: usize = 41;
 /// And the digit that was pressed.
@@ -30,6 +35,14 @@ pub const TAB: usize = 50;
 /// And its place among those to choose from.
 pub const ENCODING: usize = 100;
 pub const ENDS: usize = 120;
+/// And which one it is to be, 0 for none.
+pub const HEADING: usize = 130;
+pub const BULLETS: usize = 140;
+pub const NUMBERS: usize = 141;
+/// And how many columns.
+pub const TABLE: usize = 150;
+/// And how large, in pixels.
+pub const SIZE: usize = 200;
 /// And how many percent.
 pub const ZOOM: usize = 1000;
 
@@ -53,6 +66,8 @@ pub fn command(vk: u16, ctrl: bool, shift: bool, alt: bool) -> Option<usize> {
         (VK_F3, false, true, false) => BEFORE,
         (0x47, true, false, false) => LINE,
         (VK_F5, false, false, false) => DATE,
+        (0x42, true, false, false) => BOLD,
+        (0x49, true, false, false) => ITALIC,
         (0x5A, false, false, true) => WRAP,
         (VK_OEM_PLUS | VK_ADD, true, _, false) => LARGER,
         (VK_OEM_MINUS | VK_SUBTRACT, true, _, false) => SMALLER,

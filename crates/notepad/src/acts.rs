@@ -1,5 +1,6 @@
 //! What the keys, the menus and the buttons do. Whatever opens a window of its own is done without holding on to the state.
 use crate::keys::*;
+use crate::marks::Mark;
 use crate::paint::Hot;
 use crate::text::{Encoding, Ends, Kind};
 use crate::*;
@@ -67,7 +68,17 @@ pub(crate) unsafe fn command(h: HWND, c: usize) {
                 zoom(h, keys::zoom(z, c == LARGER));
             }
         }
-        MENU => menu(h),
+        MENU => menu(h, Hot::File),
+        BOLD => sign(h, Mark::Bold),
+        ITALIC => sign(h, Mark::Italic),
+        STRUCK => sign(h, Mark::Struck),
+        LINK => sign(h, Mark::Link),
+        PLAIN => sign(h, Mark::Plain),
+        BULLETS => sign(h, Mark::Bullets),
+        NUMBERS => sign(h, Mark::Numbers),
+        _ if (HEADING..=HEADING + 3).contains(&c) => sign(h, Mark::Heading(c - HEADING)),
+        _ if (TABLE + 2..=TABLE + 6).contains(&c) => sign(h, Mark::Table(c - TABLE)),
+        _ if (SIZE + 8..=SIZE + 72).contains(&c) => size(h, (c - SIZE) as i32),
         _ if (TAB + 1..=TAB + 9).contains(&c) => {
             if let Some(i) = with(|a| a.pages.digit(c - TAB)) {
                 go(h, i);
@@ -173,6 +184,38 @@ unsafe fn zoom(h: HWND, to: i32) {
     });
     now.to_top(first);
     around(h, false, true);
+}
+
+/// The size of the letters, in every tab.
+unsafe fn size(h: HWND, to: i32) {
+    with(|a| {
+        a.kept.size = to;
+        for e in a.pages.all().iter().map(|p| p.edit).collect::<Vec<_>>() {
+            a.dress_page(e);
+        }
+    });
+    all_again(h);
+}
+
+/// Puts the signs of Markdown into the lines that are marked, or takes them out, in one step that can be taken back.
+unsafe fn sign(h: HWND, mark: Mark) {
+    let (Some(e), true) = (edit_now(), free()) else { return };
+    edit::stop(e.0);
+    let (from, to) = e.marked();
+    // the whole lines; one that is longer than that is no line anybody gives a heading
+    const FAR: usize = 20_000;
+    let start = from.saturating_sub(FAR);
+    let before = e.slice(start, from);
+    let first = before.iter().rposition(|c| *c == 13).map_or(start, |i| start + i + 1);
+    let after = e.slice(to, to + FAR);
+    let last = to + after.iter().position(|c| *c == 13).unwrap_or(after.len());
+    let old = e.slice(first, last);
+    let new = marks::change(&old, (from - first, to - first), mark);
+    if new.new != old {
+        e.put(first, last, &new.new);
+    }
+    e.mark(first + new.from, first + new.to);
+    look_soon(h);
 }
 
 pub(crate) unsafe fn go(h: HWND, i: usize) {
@@ -587,7 +630,7 @@ pub(crate) unsafe fn go_to_line(h: HWND) {
 }
 
 unsafe fn on_screen(h: HWND, r: RECT) -> RECT {
-    let mut p = POINT { x: r.left, y: r.top + caption::height(h) };
+    let mut p = POINT { x: r.left, y: r.top };
     ClientToScreen(h, &mut p);
     RECT { left: p.x, top: p.y, right: p.x + r.right - r.left, bottom: p.y + r.bottom - r.top }
 }
@@ -595,72 +638,107 @@ fn row<'a>(id: usize, glyph: &'static str, label: &'a str, off: bool) -> Row<'a>
     Row::Item { id, glyph, label, checked: false, off }
 }
 
-/// The menu of the button behind the tabs. It has everything, with the keys for it.
-pub(crate) unsafe fn menu(h: HWND) {
-    let (w, tall) = below_title(h);
-    let Some(Some((r, e, wrap, z, binary, coming))) = with(|a| {
+/// The lists of the menu row and of its buttons, with the keys for what is in them.
+pub(crate) unsafe fn menu(h: HWND, what: Hot) {
+    let Some(Some((r, e, kept, binary, coming))) = with(|a| {
         let p = a.pages.now()?;
-        Some((a.place_of(w, tall, Hot::More)?, p.edit, a.kept.wrap, a.kept.zoom, p.binary, p.rest.is_some()))
+        Some((a.place_of(what)?, p.edit, a.kept, p.binary, p.rest.is_some()))
     }) else { return };
     let key = |s: &str, k: &str| format!("{s}\t{k}");
-    let words = [
-        key(tr("New tab"), "Ctrl+T"), key(tr("Open…"), "Ctrl+O"), key(tr("Save"), "Ctrl+S"), key(tr("Save as…"), "Ctrl+Shift+S"), key(tr("Close tab"), "Ctrl+W"),
-        key(tr("Undo"), "Ctrl+Z"), key(tr("Redo"), "Ctrl+Y"),
-        key(tr("Find…"), "Ctrl+F"), key(tr("Replace…"), "Ctrl+H"), key(tr("Go to line…"), "Ctrl+G"), key(tr("Time and date"), "F5"),
-        key(tr("Wrap long lines"), "Alt+Z"),
-    ];
     let locked = binary || coming;
-    let rows = [
-        row(NEW, "\u{E710}", &words[0], false),
-        row(OPEN, "\u{E838}", &words[1], false),
-        row(SAVE, "\u{E74E}", &words[2], locked),
-        row(SAVE_AS, "\u{E792}", &words[3], coming),
-        row(CLOSE, "\u{E711}", &words[4], false),
-        Row::Sep,
-        row(UNDO, "\u{E7A7}", &words[5], locked || !e.can_undo()),
-        row(REDO, "\u{E7A6}", &words[6], locked || !e.can_redo()),
-        Row::Sep,
-        row(FIND, "\u{E721}", &words[7], false),
-        row(REPLACE, "\u{E8AB}", &words[8], locked),
-        row(LINE, "\u{E8FD}", &words[9], false),
-        row(DATE, "\u{E823}", &words[10], locked),
-        Row::Sep,
-        Row::Item { id: WRAP, glyph: "\u{E751}", label: &words[11], checked: wrap, off: false },
-        Row::Sub("\u{E8A3}", tr("Zoom"), zooms(z)),
-    ];
-    let c = opened(h, &rows, on_screen(h, r), true);
+    let marked = { let (from, to) = e.marked(); from < to };
+    let text = IsClipboardFormatAvailable(13) != 0;
+    // the texts live as long as the rows
+    let words: Vec<String> = match what {
+        Hot::File => vec![key(tr("New tab"), "Ctrl+T"), key(tr("Open…"), "Ctrl+O"), key(tr("Save"), "Ctrl+S"), key(tr("Save as…"), "Ctrl+Shift+S"), key(tr("Close tab"), "Ctrl+W")],
+        Hot::Edit => vec![
+            key(tr("Undo"), "Ctrl+Z"), key(tr("Redo"), "Ctrl+Y"), key(tr("Cut"), "Ctrl+X"), key(tr("Copy"), "Ctrl+C"), key(tr("Paste"), "Ctrl+V"),
+            key(tr("Find…"), "Ctrl+F"), key(tr("Next match"), "F3"), key(tr("Replace…"), "Ctrl+H"), key(tr("Go to line…"), "Ctrl+G"),
+            key(tr("Select all"), "Ctrl+A"), key(tr("Time and date"), "F5"),
+        ],
+        Hot::View | Hot::Gear => vec![key(tr("Wrap long lines"), "Alt+Z")],
+        Hot::Heading => (1..=3).map(|n| format!("{} {n}", tr("Heading"))).collect(),
+        Hot::Table => (2..=6).map(|n| format!("{n} × {n}")).collect(),
+        _ => vec![],
+    };
+    let wrap = |label| Row::Item { id: WRAP, glyph: "\u{E751}", label, checked: kept.wrap, off: false };
+    let rows: Vec<Row> = match what {
+        Hot::File => vec![
+            row(NEW, "\u{E710}", &words[0], false),
+            row(OPEN, "\u{E838}", &words[1], false),
+            Row::Sep,
+            row(SAVE, "\u{E74E}", &words[2], locked),
+            row(SAVE_AS, "\u{E792}", &words[3], coming),
+            Row::Sep,
+            row(CLOSE, "\u{E711}", &words[4], false),
+        ],
+        Hot::Edit => vec![
+            row(UNDO, "\u{E7A7}", &words[0], locked || !e.can_undo()),
+            row(REDO, "\u{E7A6}", &words[1], locked || !e.can_redo()),
+            Row::Sep,
+            row(CUT, "\u{E8C6}", &words[2], locked || !marked),
+            row(COPY, "\u{E8C8}", &words[3], !marked),
+            row(PASTE, "\u{E77F}", &words[4], locked || !text),
+            row(DELETE, "\u{E74D}", tr("Delete"), locked || !marked),
+            Row::Sep,
+            row(FIND, "\u{E721}", &words[5], false),
+            row(keys::NEXT, "\u{E70D}", &words[6], false),
+            row(REPLACE, "\u{E8AB}", &words[7], locked),
+            row(LINE, "\u{E8FD}", &words[8], false),
+            Row::Sep,
+            row(ALL, "\u{E8B3}", &words[9], false),
+            row(DATE, "\u{E823}", &words[10], locked),
+        ],
+        Hot::View => vec![Row::Sub("\u{E8A3}", tr("Zoom"), zooms(kept.zoom)), wrap(&words[0])],
+        Hot::Gear => vec![Row::Sub("\u{E8D2}", tr("Font size"), sizes(kept.size)), wrap(&words[0])],
+        Hot::Heading => {
+            let mut v: Vec<Row> = words.iter().enumerate().map(|(i, s)| row(HEADING + i + 1, "", s, locked)).collect();
+            v.extend([Row::Sep, row(HEADING, "", tr("Normal text"), locked)]);
+            v
+        }
+        Hot::List => vec![row(BULLETS, "", tr("Bulleted list"), locked), row(NUMBERS, "", tr("Numbered list"), locked)],
+        Hot::Table => words.iter().enumerate().map(|(i, s)| row(TABLE + i + 2, "", s, locked)).collect(),
+        _ => return,
+    };
+    let c = opened(h, &rows, r, what);
     if c != 0 {
         command(h, c);
     }
+}
+fn sizes(now: i32) -> Vec<Row<'static>> {
+    const ALL: [(i32, &str); 9] = [(12, "12"), (13, "13"), (14, "14"), (15, "15"), (16, "16"), (18, "18"), (20, "20"), (24, "24"), (28, "28")];
+    ALL.iter().map(|(z, s)| Row::Item { id: SIZE + *z as usize, glyph: "", label: s, checked: *z == now, off: false }).collect()
 }
 fn zooms(now: i32) -> Vec<Row<'static>> {
     const ALL: [(i32, &str); 7] = [(75, "75 %"), (100, "100 %"), (125, "125 %"), (150, "150 %"), (175, "175 %"), (200, "200 %"), (300, "300 %")];
     ALL.iter().map(|(z, s)| Row::Item { id: ZOOM + *z as usize, glyph: "", label: s, checked: *z == now, off: false }).collect()
 }
 /// Shows it under a button, or above it where there is no room, and gives what was chosen.
-unsafe fn opened(h: HWND, rows: &[Row], button: RECT, more: bool) -> usize {
+unsafe fn opened(h: HWND, rows: &[Row], button: RECT, of: Hot) -> usize {
     rust_explorer::lend::tip(h, "", RECT::default());
-    with(|a| a.open = more);
+    with(|a| a.open = Some(of));
     all_again(h);
-    let c = shared_menu::show(h, rows, POINT { x: 0, y: 0 }, Some(button));
-    with(|a| a.open = false);
+    let button = on_screen(h, button);
+    // those at the right edge go along that
+    let right = matches!(of, Hot::Gear | Hot::Zoom | Hot::Ends | Hot::Encoding);
+    let c = if right { shared_menu::show(h, rows, POINT { x: 0, y: 0 }, Some(button)) } else { shared_menu::drop(h, rows, button) };
+    with(|a| a.open = None);
     all_again(h);
     c.max(0) as usize
 }
 /// The lists behind the line below.
 pub(crate) unsafe fn choose(h: HWND, what: Hot) {
-    let (w, tall) = below_title(h);
     let Some(Some((r, encoding, ends, mixed, z, locked))) = with(|a| {
         let p = a.pages.now()?;
-        Some((a.place_of(w, tall, what)?, p.encoding, p.ends, p.mixed.is_some(), a.kept.zoom, p.binary || p.rest.is_some()))
+        Some((a.place_of(what)?, p.encoding, p.ends, p.mixed.is_some(), a.kept.zoom, p.binary || p.rest.is_some()))
     }) else { return };
     let item = |id, label, checked| Row::Item { id, glyph: "", label, checked, off: locked };
     let rows: Vec<Row> = match what {
         Hot::Encoding => Encoding::all().into_iter().enumerate().map(|(i, e)| item(ENCODING + i, e.name(), e == encoding)).collect(),
-        Hot::Ends => Ends::ALL.into_iter().zip(["Windows (CRLF)", "Unix (LF)", "Macintosh (CR)"]).enumerate().map(|(i, (e, s))| item(ENDS + i, s, e == ends && !mixed)).collect(),
+        Hot::Ends => Ends::ALL.into_iter().enumerate().map(|(i, e)| item(ENDS + i, e.long(), e == ends && !mixed)).collect(),
         _ => zooms(z),
     };
-    let c = opened(h, &rows, on_screen(h, r), false);
+    let c = opened(h, &rows, r, what);
     if c != 0 {
         command(h, c);
     }

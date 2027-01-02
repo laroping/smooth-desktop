@@ -9,10 +9,12 @@ pub struct Kept {
     pub place: Option<(bool, [i32; 4])>,
     pub wrap: bool,
     pub zoom: i32,
+    /// Of the letters, in pixels at 100 %.
+    pub size: i32,
 }
 impl Default for Kept {
     fn default() -> Self {
-        Kept { place: None, wrap: true, zoom: 100 }
+        Kept { place: None, wrap: true, zoom: 100, size: 15 }
     }
 }
 
@@ -30,7 +32,7 @@ pub fn save(k: &Kept) {
 
 fn text(k: &Kept) -> String {
     let place = k.place.map_or(String::new(), |(max, r)| format!("place {} {} {} {} {}\n", max as u8, r[0], r[1], r[2], r[3]));
-    format!("{place}wrap {}\nzoom {}\n", k.wrap as u8, k.zoom)
+    format!("{place}wrap {}\nzoom {}\nsize {}\n", k.wrap as u8, k.zoom, k.size)
 }
 fn parse(s: &str) -> Kept {
     let mut k = Kept::default();
@@ -42,6 +44,7 @@ fn parse(s: &str) -> Kept {
             ("place", &[max, l, t, r, b]) if r - l >= 200 && b - t >= 150 && [l, t, r, b].iter().all(|v| v.abs() < 100_000) => k.place = Some((max != 0, [l, t, r, b])),
             ("wrap", &[on]) => k.wrap = on != 0,
             ("zoom", &[z]) if (50..=500).contains(&z) => k.zoom = z,
+            ("size", &[s]) if (8..=72).contains(&s) => k.size = s,
             _ => {}
         }
     }
@@ -84,7 +87,7 @@ mod tests {
     use super::*;
     #[test]
     fn it_comes_back() {
-        for k in [Kept::default(), Kept { place: Some((true, [-900, 20, 300, 700])), wrap: false, zoom: 150 }] {
+        for k in [Kept::default(), Kept { place: Some((true, [-900, 20, 300, 700])), wrap: false, zoom: 150, size: 20 }] {
             assert_eq!(parse(&text(&k)), k);
         }
     }

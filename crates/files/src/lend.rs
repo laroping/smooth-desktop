@@ -6,6 +6,9 @@ pub use ui::show_painted;
 /// How many pixels there are to an inch where the window is. Call it at the start, and when that changes.
 pub fn scale(dpi: u32) { ui::set_dpi(dpi); }
 
+/// The ground of the lists of files, which is the one of a text, too.
+pub fn list_ground() -> u32 { ui::listbg() }
+
 /// A question over `h`: which of the buttons it was, and `None` when it was closed. The first one has the accent colour.
 pub fn ask(h: HWND, title: &str, heading: &str, lines: &[String], buttons: &[&str]) -> Option<usize> {
     ask_box::show(h, &ask_box::Ask { title, heading, lines, check: None, buttons, first: 0 }).0

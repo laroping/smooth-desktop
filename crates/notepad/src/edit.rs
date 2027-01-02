@@ -130,10 +130,15 @@ impl Edit {
             GetClientRect(self.0, &mut inner);
             let bars = (whole.right - whole.left - inner.right, whole.bottom - whole.top - inner.bottom);
             let (ww, wh) = (w + bars.0, tall + bars.1);
-            if (ww, wh) != (whole.right - whole.left, whole.bottom - whole.top) {
+            let other = (ww, wh) != (whole.right - whole.left, whole.bottom - whole.top);
+            if other {
                 SetWindowRgn(self.0, CreateRectRgn(0, 0, w, tall), 0);
             }
             SetWindowPos(self.0, null_mut(), r.left, r.top, ww, wh, SWP_NOZORDER | SWP_NOACTIVATE);
+            if other {
+                // it only paints what is new beside the old picture, and the lines may be wrapped elsewhere now
+                RedrawWindow(self.0, null(), null_mut(), RDW_INVALIDATE | RDW_UPDATENOW);
+            }
         }
     }
 

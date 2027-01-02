@@ -31,6 +31,11 @@ pub fn show(h: HWND, rows: &[Row], at: POINT, button: Option<RECT>) -> i32 {
     }
 }
 
+/// Right under a button, along its left edge: a menu of a menu row.
+pub fn drop(h: HWND, rows: &[Row], button: RECT) -> i32 {
+    unsafe { let m = build(rows); under(Some((button, false)), || track(h, m)) }
+}
+
 /// For a menu that is shown in another way: `track` returns the picked id.
 pub fn picked(track: impl FnOnce() -> i32) -> i32 { unsafe { ghost::picked(track) } }
 

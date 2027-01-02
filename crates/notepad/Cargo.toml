@@ -6,7 +6,7 @@ license.workspace = true
 
 [dependencies]
 rust-explorer = { path = "../files" }
-winrust-common = { path = "../common" }
+winrust-common = { path = "../common", features = ["apps"] }
 smooth-core.workspace = true
 smooth-motion.workspace = true
 windows.workspace = true
