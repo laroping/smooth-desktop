@@ -5,13 +5,15 @@
 //! Thus a thread of its own asks. To show it again nobody is waited for.
 use smooth_platform::util::{hwnd, id, thread};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::{COLORREF, HANDLE, HWND, LPARAM};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Marks a window of which we changed something, with what that was. If we end meanwhile, it is found by that.
 const MARK: PCWSTR = w!("SmoothUnseen");
+/// Whatever happens to us meanwhile, a window that should be there is not hidden for longer than this.
+const LONGEST: Duration = Duration::from_secs(2);
 const LAYER: u32 = 0x100;
 const MARKED: u32 = 0x200;
 
@@ -95,14 +97,20 @@ impl Unseen {
             let h = hwnd(mine.window);
             let ok = unsafe { SetPropW(h, MARK, Some(HANDLE(mark(was.0, was.1) as usize as _))) }.is_ok() && layer(h, true);
             let mut now = mine.now();
-            if ok && *now == Now::Asked && alpha(h, 0) {
-                *now = Now::Hidden;
-            } else {
-                *now = Now::Over;
-                drop(now);
-                put_back(h);
-            }
+            *now = if ok && *now == Now::Asked && alpha(h, 0) { Now::Hidden } else { Now::Over };
             mine.told.notify_all();
+            // This thread has nothing else to do, so it is the one that sees to the end of it.
+            let mut since = None;
+            while *now == Now::Hidden {
+                now = mine.told.wait_timeout(now, LONGEST / 8).unwrap_or_else(|e| e.into_inner()).0;
+                let there = unsafe { IsWindowVisible(h).as_bool() && !IsIconic(h).as_bool() };
+                since = since.filter(|_| there).or_else(|| there.then(Instant::now));
+                if since.is_some_and(|t| t.elapsed() > LONGEST) || !unsafe { IsWindow(Some(h)) }.as_bool() {
+                    *now = Now::Over;
+                }
+            }
+            drop(now);
+            put_back(h);
         });
         Some(Unseen(me))
     }
@@ -130,9 +138,9 @@ impl Drop for Unseen {
     fn drop(&mut self) {
         let was = std::mem::replace(&mut *self.0.now(), Now::Over);
         if was == Now::Hidden {
-            let window = self.0.window;
-            alpha(hwnd(window), marked(hwnd(window)).map_or(255, |m| m.0));
-            thread("seen", move || put_back(hwnd(window)));
+            let h = hwnd(self.0.window);
+            alpha(h, marked(h).map_or(255, |m| m.0));
+            self.0.told.notify_all();
         }
     }
 }
@@ -161,7 +169,7 @@ mod tests {
         unsafe { CreateWindowExW(more, w!("STATIC"), w!(""), style, 0, 0, 300, 200, None, None, None, None).unwrap() }
     }
     fn pump(until: impl Fn() -> bool) {
-        for _ in 0..400 {
+        for _ in 0..800 {
             unsafe {
                 let mut m = MSG::default();
                 while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
@@ -224,6 +232,18 @@ mod tests {
         let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         let h = window(WS_POPUP, Default::default());
         assert!(Unseen::ask(id(h)).is_none());
+        let _ = unsafe { DestroyWindow(h) };
+    }
+    #[test]
+    fn forgotten_it_comes_back_by_itself() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let h = window(WS_OVERLAPPEDWINDOW | WS_VISIBLE, Default::default());
+        let _ = unsafe { SetWindowPos(h, None, -30000, -30000, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE) };
+        let u = Unseen::ask(id(h)).unwrap();
+        pump(|| u.hidden(Duration::ZERO));
+        // As if the bar stood still.
+        pump(|| !layered(h) && marked(h).is_none());
+        drop(u);
         let _ = unsafe { DestroyWindow(h) };
     }
     #[test]

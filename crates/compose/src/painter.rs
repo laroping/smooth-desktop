@@ -13,6 +13,8 @@ use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows_numerics::{Matrix3x2, Vector2};
 
+/// Stands for our own drawing where the font of icons has nothing. It is no character of that font.
+pub const GRAPHICS_CARD: char = '\u{F8F0}';
 thread_local!(static CORNERS: Cell<f32> = const { Cell::new(1.0) });
 /// How round corners are: 1 is as they were designed, 0 is square.
 pub fn set_corners(part: f32) {
@@ -583,6 +585,26 @@ impl<'a> Painter<'a> {
             self.dc.DrawText(glyph.encode_utf16(&mut buf), &f, &r(grow), &b, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
         }
     }
+    /// A graphics card with two fans, in the thin lines of the icons. The font has none.
+    pub fn graphics_card(&self, a: Rect, size: f32, col: Color) {
+        // Flat as it is, it would look smaller than the others.
+        let (size, px) = (size * 1.2, |v: f32| (v * self.scale).round() / self.scale);
+        let line = px(size * 0.058).max(1.0 / self.scale);
+        // On whole pixels, or its straight lines would be twice as wide and half as strong.
+        let (w, h) = (px(size * 0.94), px(size * 0.58));
+        let (x, y) = (px(a.cx() - w / 2.0 + size * 0.03), px(a.cy() - h / 2.0 - size * 0.02));
+        self.fill(Rect { x: x - line, y: y - px(size * 0.1), w: line, h: h + px(size * 0.22) }, 0.0, col);
+        self.fill(Rect { x: x - line - px(size * 0.07), y: y - px(size * 0.1), w: px(size * 0.07), h: line }, 0.0, col);
+        self.stroke(Rect { x, y, w, h }.inset(line / 2.0, line / 2.0), size * 0.1, line, col);
+        self.fill(Rect { x: x + px(w * 0.18), y: y + h + px(size * 0.03), w: px(w * 0.42), h: line }, 0.0, col);
+        for part in [0.29, 0.71] {
+            let (cx, cy) = (x + w * part, y + h / 2.0);
+            self.ring(cx, cy, size * 0.14, line, 1.0, col, col);
+            if size * self.scale > 15.0 {
+                self.circle(cx, cy, size * 0.035, col);
+            }
+        }
+    }
     /// The outline of an icon at a size of 64, and the box round its ink.
     fn outline(&self, glyph: char) -> Option<(ID2D1PathGeometry1, Rect)> {
         let sh = &self.gfx.shared;
@@ -616,6 +638,9 @@ impl<'a> Painter<'a> {
     /// An icon whose ink is exactly in the middle of `a`, wherever that is between the pixels. Letters are put on whole
     /// pixels, and icons do not sit in the middle of their letter, which shows inside of a round highlight.
     pub fn icon_mid(&self, glyph: char, a: Rect, size: f32, col: Color) {
+        if glyph == GRAPHICS_CARD {
+            return self.graphics_card(a, size, col);
+        }
         let Some((g, ink)) = self.outline(glyph).filter(|(_, i)| i.w > 0.0 && i.h > 0.0) else { return self.icon(glyph, a, size, col) };
         if !self.sees(a) {
             return;

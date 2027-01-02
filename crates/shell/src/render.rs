@@ -81,6 +81,9 @@ pub fn run(args: &[String]) -> Result<()> {
         if let Some(e) = [("left", Edge::Left), ("right", Edge::Right), ("top", Edge::Top)].iter().find(|e| has(e.0)) {
             st.cfg.bar.edge = e.1;
         }
+        if has("card") {
+            st.cfg.bar.order.insert(0, Island::Gpu);
+        }
         if has("apart") {
             use smooth_core::config::Stand;
             for (i, to) in [(Island::Status, Stand::End), (Island::ShowDesktop, Stand::Row), (Island::Memory, Stand::Start), (Island::Disk, Stand::Start)] {

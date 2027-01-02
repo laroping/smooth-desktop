@@ -529,8 +529,7 @@ fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Fli
         }
         // If it was on the screen before its program answered, it stays there as it is.
         How::Coming => {
-            let new = fresh().iter().position(|n| n.veil.window() == h).map(|i| fresh().remove(i).veil);
-            Some(Hides::Unseen(new.or_else(|| Unseen::ask(h)).filter(|u| u.hidden(LATE)).ok_or_else(none)?))
+            Some(Hides::Unseen(taken(h).or_else(|| Unseen::ask(h)).filter(|u| u.hidden(LATE)).ok_or_else(none)?))
         }
     };
     let from = picture.as_ref().map_or(h, |p| p.0);
@@ -694,12 +693,29 @@ fn veil(r: RECT) -> Result<HWND> {
 /// A window that was made since something was started.
 struct Fresh {
     veil: Unseen,
+    /// Windows would show how it opens, hidden or not.
+    quiet: NoTransitions,
     /// It can be seen, or could if it were not hidden, since then.
     up: Option<Instant>,
 }
+impl Fresh {
+    fn ask(h: isize, up: Option<Instant>) -> Option<Fresh> {
+        Unseen::ask(h).map(|veil| Fresh { veil, quiet: NoTransitions::new(h as _), up })
+    }
+}
+// What is in it is only the number of a window.
+unsafe impl Send for Fresh {}
 static FRESH: Mutex<Vec<Fresh>> = Mutex::new(vec![]);
 fn fresh() -> std::sync::MutexGuard<'static, Vec<Fresh>> {
     FRESH.lock().unwrap_or_else(|e| e.into_inner())
+}
+/// This one is here: whoever takes it shows it again.
+fn taken(h: isize) -> Option<Unseen> {
+    let mut all = fresh();
+    let i = all.iter().position(|n| n.veil.window() == h)?;
+    let new = all.remove(i);
+    QUIET.set(Some((h, new.quiet)));
+    Some(new.veil)
 }
 /// The thread that waits for a window; 0: none does.
 static WAITS: AtomicU32 = AtomicU32::new(0);
@@ -710,6 +726,10 @@ unsafe extern "system" fn made(_: HWINEVENTHOOK, event: u32, h: HWND, object: i3
         return;
     }
     let (program, mut all) = (event != EVENT_OBJECT_CREATE && smooth_platform::wins::is_program(id(h)), fresh());
+    // The bar may have taken it while we waited for the list. Nobody would show it again then.
+    if WAITS.load(Relaxed) != unsafe { GetCurrentThreadId() } {
+        return;
+    }
     let at = all.iter().position(|n| n.veil.window() == id(h));
     match at {
         Some(i) if program => all[i].up = all[i].up.or_else(|| Some(Instant::now())),
@@ -721,11 +741,11 @@ unsafe extern "system" fn made(_: HWINEVENTHOOK, event: u32, h: HWND, object: i3
                 all.remove(i);
             }
         },
-        None if program => all.extend(Unseen::ask(id(h)).map(|veil| Fresh { veil, up: Some(Instant::now()) })),
+        None if program => all.extend(Fresh::ask(id(h), Some(Instant::now()))),
         None if event == EVENT_OBJECT_CREATE => unsafe {
             let small = GetWindowLongW(h, GWL_EXSTYLE) as u32 & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0 | WS_EX_TOPMOST.0) != 0;
             if !small && GetWindow(h, GW_OWNER).map_or(true, |o| o.is_invalid()) {
-                all.extend(Unseen::ask(id(h)).map(|veil| Fresh { veil, up: None }));
+                all.extend(Fresh::ask(id(h), None));
             }
         },
         None => {}
