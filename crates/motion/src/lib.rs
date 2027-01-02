@@ -199,6 +199,10 @@ impl Motion {
     pub fn follow(&self) -> Option<Spring> {
         self.spring(22.0, 0.82)
     }
+    /// The knob of a slider under the finger, and on its way when it was let go or sent back.
+    pub fn knob(&self, held: bool) -> Option<Spring> {
+        if held { self.spring(38.0, 0.8) } else { self.spring(23.0, 0.55) }
+    }
     /// How a line of a song gives way to the next.
     pub fn verse(&self) -> (Option<Spring>, Duration) {
         (self.spring(11.0, 0.85), self.time(240.0))

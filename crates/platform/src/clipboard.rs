@@ -123,34 +123,62 @@ unsafe fn copy(g: HGLOBAL) -> Option<Vec<u8>> {
 }
 
 pub fn read(owner: isize) -> Option<Clip> {
-    read_changed(owner, &mut 0)
+    match read_changed(owner, &mut 0) {
+        Found::New(c) => Some(c),
+        _ => None,
+    }
+}
+
+/// What a look at the clipboard came to.
+#[derive(Debug, PartialEq)]
+pub enum Found<T> {
+    New(T),
+    /// Nothing for us, or nothing new.
+    Nothing,
+    /// Another program holds it, or has not handed over yet what it promised: it is worth another look.
+    Later,
 }
 
 /// Several notifications may refer to the same clipboard contents. Check while
 /// open, before copying or decoding a potentially large bitmap. Zero is unknown.
-pub fn read_changed(owner: isize, last: &mut u32) -> Option<Clip> {
+pub fn read_changed(owner: isize, last: &mut u32) -> Found<Clip> {
     unsafe {
-        let _open = Open::new(owner)?;
+        let Some(_open) = Open::new(owner) else { return Found::Later };
         let sequence = GetClipboardSequenceNumber();
         if sequence != 0 && sequence == *last {
-            return None;
+            return Found::Nothing;
         }
-        let clip = read_open()?;
-        *last = GetClipboardSequenceNumber();
-        Some(clip)
+        match read_open() {
+            Some(clip) => {
+                *last = GetClipboardSequenceNumber();
+                Found::New(clip)
+            }
+            // A picture is there by its name, but not itself.
+            None if pictured() => Found::Later,
+            None => Found::Nothing,
+        }
     }
 }
 
+/// There is a picture, and nobody asked for it not to be read.
+fn pictured() -> bool {
+    unsafe { !private() && [RegisterClipboardFormatW(PNG), CF_DIB.0 as u32].iter().any(|f| IsClipboardFormatAvailable(*f).is_ok()) }
+}
+/// A password manager, or whoever else wants it, says that this is to be kept nowhere.
+fn private() -> bool {
+    unsafe {
+        let has = |f: u32| IsClipboardFormatAvailable(f).is_ok();
+        if [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("Clipboard Viewer Ignore")].iter().any(|n| has(RegisterClipboardFormatW(*n))) {
+            return true;
+        }
+        let history = RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory"));
+        has(history) && bytes(history).is_some_and(|b| b.first() == Some(&0))
+    }
+}
 fn read_open() -> Option<Clip> {
     unsafe {
         let has = |f: u32| IsClipboardFormatAvailable(f).is_ok();
-        for name in [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("Clipboard Viewer Ignore")] {
-            if has(RegisterClipboardFormatW(name)) {
-                return None;
-            }
-        }
-        let history = RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory"));
-        if has(history) && bytes(history).is_some_and(|b| b.first() == Some(&0)) {
+        if private() {
             return None;
         }
         if has(CF_HDROP.0 as u32) {
@@ -343,6 +371,36 @@ mod tests {
         let t = std::thread::spawn(|| Open::new(0).is_none());
         assert!(t.join().unwrap());
         drop(a);
+    }
+    /// In a window station of its own, whose clipboard nobody else has: so it is to be run by itself, `--ignored`.
+    #[test]
+    #[ignore]
+    fn a_picture_is_still_found_when_another_held_the_clipboard() {
+        use windows::Win32::System::StationsAndDesktops::{CreateDesktopW, CreateWindowStationW, SetProcessWindowStation, SetThreadDesktop, DESKTOP_CONTROL_FLAGS};
+        unsafe {
+            let all = 0x000F_037F;
+            let station = CreateWindowStationW(PCWSTR::null(), 0, all, None).unwrap();
+            SetProcessWindowStation(station).unwrap();
+            let desk = || CreateDesktopW(w!("test"), None, None, DESKTOP_CONTROL_FLAGS(0), 0x01FF, None).unwrap();
+            SetThreadDesktop(desk()).unwrap();
+            let p = Pixels { w: 2, h: 1, bgra: vec![1, 2, 3, 255, 4, 5, 6, 255] };
+            assert!(write(0, &Clip::Image(p)));
+            let (tell, told) = std::sync::mpsc::channel();
+            let busy = std::thread::spawn(move || {
+                SetThreadDesktop(CreateDesktopW(w!("test"), None, None, DESKTOP_CONTROL_FLAGS(0), 0x01FF, None).unwrap()).unwrap();
+                let other = CreateWindowExW(Default::default(), w!("STATIC"), None, Default::default(), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None).unwrap();
+                OpenClipboard(Some(other)).unwrap();
+                tell.send(()).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(600));
+                CloseClipboard().unwrap();
+            });
+            told.recv().unwrap();
+            let mut last = 0;
+            assert_eq!(read_changed(0, &mut last), Found::Later, "this is where it was given up before");
+            busy.join().unwrap();
+            assert!(matches!(read_changed(0, &mut last), Found::New(Clip::Png(_) | Clip::Image(_))));
+            assert_eq!(read_changed(0, &mut last), Found::Nothing);
+        }
     }
     #[test]
     fn many_files_are_kept_whole_or_not_at_all() {

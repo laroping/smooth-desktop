@@ -512,6 +512,8 @@ pub struct State {
 
     pub notes: Vec<os::notify::Note>,
     pub notes_denied: bool,
+    /// The slider that is being moved.
+    pub sliding: Option<Slide>,
     /// Windows can hibernate, and offers it.
     pub hibernates: bool,
     pub toast: Option<Toast>,
@@ -687,6 +689,7 @@ impl State {
             top: vec![],
             notes: vec![],
             notes_denied: false,
+            sliding: None,
             hibernates: false,
             toast: None,
             code: None,

@@ -605,6 +605,14 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
                 if let Some(c) = o.caret {
                     p.fill(c, 0.8, st.pal.accent);
                 }
+                // As `Knob` has them.
+                for a in &o.knobs {
+                    let (w, h) = if a.held { smooth_compose::parts::Knob::HELD } else { smooth_compose::parts::Knob::REST };
+                    let knob = rect(a.r.x + a.x - w, a.r.cy() - h, 2.0 * w, 2.0 * h);
+                    p.fill(rect(a.r.x, a.r.cy() - 2.0, a.x.max(4.0), 4.0), 2.0, st.pal.accent);
+                    p.fill(knob.inset(-0.75, -0.75), h + 0.75, rgb(0).alpha(0.22));
+                    p.fill(knob, h, rgb(0xffffff));
+                }
                 if let Some(d) = &st.pin_drag {
                     for (i, t) in d.tiles.iter().enumerate().filter(|(i, _)| *i != d.from) {
                         p.inner(o.pin_cells[d.position(i)], |p| {

@@ -11,6 +11,7 @@ use smooth_core::stash::{is_shot, Picture, StashKind};
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
 use smooth_platform::util::{data_dir, hwnd, thread, to_local};
+use smooth_platform::clipboard::Found;
 use smooth_platform::Post;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -170,14 +171,18 @@ pub fn clips(link: &Link) -> Sender<()> {
         while rx.recv().is_ok() {
             // Of several in a row only the last is still there.
             while rx.try_recv().is_ok() {}
-            // What we copied ourselves is already where it belongs.
-            if os::clipboard::owner() == link.host {
-                continue;
-            }
-            // Asked first: the program may be gone once its picture has been read.
-            let from = os::clipboard::owner_program().unwrap_or_default();
+            let mut from = String::new();
             let plain = |kind| Some(Copied { kind, picture: None, small: None });
-            let c = os::clipboard::read_changed(0, &mut sequence).and_then(|c| match c {
+            let c = patiently(&rx, PATIENCE, || {
+                // What we copied ourselves is already where it belongs.
+                if os::clipboard::owner() == link.host {
+                    return Found::Nothing;
+                }
+                // Asked first: the program may be gone once its picture has been read.
+                from = os::clipboard::owner_program().unwrap_or_default();
+                os::clipboard::read_changed(0, &mut sequence)
+            });
+            let c = c.and_then(|c| match c {
                 os::clipboard::Clip::Text(t) => plain(StashKind::Text(t)),
                 os::clipboard::Clip::Files(f) => plain(StashKind::Files(f)),
                 os::clipboard::Clip::Image(p) => keep_picture(&p, None, &from),
@@ -189,6 +194,33 @@ pub fn clips(link: &Link) -> Sender<()> {
         }
     });
     tx
+}
+/// How long to wait each time before another look at the clipboard: some programs hold it for quite a while.
+const PATIENCE: [u64; 7] = [40, 80, 160, 300, 500, 900, 1500];
+/// Looks again while there is something that cannot be had yet. What is told meanwhile is a reason to look at once.
+fn patiently<T>(rx: &Receiver<()>, waits: impl IntoIterator<Item = u64>, mut look: impl FnMut() -> Found<T>) -> Option<T> {
+    let mut waits = waits.into_iter();
+    loop {
+        match look() {
+            Found::New(c) => return Some(c),
+            Found::Nothing => return None,
+            Found::Later => {
+                let _ = rx.recv_timeout(Duration::from_millis(waits.next()?));
+            }
+        }
+    }
+}
+#[test]
+fn a_busy_clipboard_is_looked_at_again() {
+    let (_tx, rx) = channel();
+    let tried = |good: usize| {
+        let mut n = 0;
+        let got = patiently(&rx, [1, 1, 1], || { n += 1; if n == good { Found::New(n) } else { Found::Later } });
+        (got, n)
+    };
+    assert_eq!((tried(1), tried(4), tried(9)), ((Some(1), 1), (Some(4), 4), (None, 4)));
+    let mut n = 0;
+    assert_eq!((patiently(&rx, [1, 1], || { n += 1; Found::<()>::Nothing }), n), (None, 1));
 }
 /// The longer side of a picture that is looked at closely.
 pub const BIG: u32 = 720;

@@ -4,7 +4,7 @@ use crate::state::{Act, Field, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Letter, Out, Spot, Sprite, Ui};
 use crate::views;
 use smooth_compose::glass::{fade, go, scale, zoom};
-use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Verse, Wave};
+use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Knob, Lens, Marquee, Verse, Wave};
 use smooth_compose::play;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
 use smooth_core::color::Color;
@@ -165,6 +165,7 @@ struct Body {
     caret: Option<Caret>,
     letter: Option<Fresh>,
     thumb: SpriteVisual,
+    knobs: Vec<(crate::state::Slide, Knob)>,
     area: Rect,
     total: f32,
     scroll: f32,
@@ -190,7 +191,7 @@ impl Body {
         thumb.SetOpacity(0.0)?;
         clip.Children()?.InsertAtTop(&thumb)?;
         host.Children()?.InsertAtTop(&clip)?;
-        Ok(Body { clip, scroller, strips: BTreeMap::new(), pins: HashMap::new(), rows: HashMap::new(), hover, ring: None, focus: None, caret: None, letter: None, thumb, area, total, scroll: 0.0, centre: None, out: Out::default() })
+        Ok(Body { clip, scroller, strips: BTreeMap::new(), pins: HashMap::new(), rows: HashMap::new(), hover, ring: None, focus: None, caret: None, letter: None, thumb, knobs: vec![], area, total, scroll: 0.0, centre: None, out: Out::default() })
     }
     fn paint(&mut self, cx: &Cx, w: &What, again: bool) -> Result<()> {
         let k = cx.scale;
@@ -258,6 +259,7 @@ impl Body {
                 }
             }
         }
+        self.move_knobs(cx, &kids)?;
         letter(cx, &kids, &mut self.letter, self.out.letter.as_ref(), k)?;
         match (self.out.caret, &self.caret) {
             (Some(r), Some(c)) => c.place(px(r, k), quick(cx.motion))?,
@@ -273,6 +275,33 @@ impl Body {
                 }
             }
         }
+        Ok(())
+    }
+    /// Each slider has its knob, which goes where the page says, and is gone with it.
+    fn move_knobs(&mut self, cx: &Cx, kids: &VisualCollection) -> Result<()> {
+        let (k, all) = (cx.scale, std::mem::take(&mut self.out.knobs));
+        self.knobs.retain(|(s, knob)| {
+            let keep = all.iter().any(|a| a.slide == *s && knob.is_at(px(a.r, k)));
+            if !keep {
+                let _ = kids.Remove(&knob.visual);
+            }
+            keep
+        });
+        for a in &all {
+            let (at, fresh) = match self.knobs.iter().position(|n| n.0 == a.slide) {
+                Some(i) => (i, false),
+                None => {
+                    let knob = Knob::new(cx.gfx, px(a.r, k), k, cx.st.pal.accent)?;
+                    kids.InsertAtTop(&knob.visual)?;
+                    self.knobs.push((a.slide.clone(), knob));
+                    (self.knobs.len() - 1, true)
+                }
+            };
+            let knob = &mut self.knobs[at].1;
+            knob.color(cx.gfx, cx.st.pal.accent)?;
+            knob.go(a.x * k, k, a.held, if fresh { None } else { cx.motion.knob(a.held) })?;
+        }
+        self.out.knobs = all;
         Ok(())
     }
     /// Keep in the middle what belongs there. A list that has only just come begins with it.

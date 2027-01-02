@@ -145,11 +145,18 @@ static THREAD: AtomicU32 = AtomicU32::new(0);
 /// When keys for a screenshot were pressed last, in milliseconds since the start of Windows; 0 for never.
 static SNIP: AtomicU64 = AtomicU64::new(0);
 static SNIP_OVER: AtomicU64 = AtomicU64::new(0);
+/// When a program that takes screenshots was last seen in front.
+static SNIP_TOOL: AtomicU64 = AtomicU64::new(0);
 
-/// Seconds since keys for a screenshot were pressed: Print Screen or Win+Shift+S.
+/// Seconds since keys for a screenshot were pressed, or what takes one was in front: the keys are not seen while a program of the
+/// administrator has the keyboard.
 pub fn since_snip() -> Option<u64> {
-    since_snip_ms().map(|ms| ms / 1000)
+    let tool = Some(SNIP_TOOL.load(Relaxed)).filter(|t| *t != 0).map(|t| unsafe { GetTickCount64() }.saturating_sub(t));
+    since_snip_ms().into_iter().chain(tool).min().map(|ms| ms / 1000)
 }
+/// Which screenshot the keys asked for last; 0 for none. Another number is another one.
+pub fn snip_number() -> u64 { SNIP.load(Relaxed) }
+pub(crate) fn snip_tool_seen() { SNIP_TOOL.store(unsafe { GetTickCount64() }, Relaxed); }
 /// Milliseconds since keys for a screenshot were pressed: Print Screen or Win+Shift+S.
 pub fn since_snip_ms() -> Option<u64> {
     let t = SNIP.load(Relaxed);

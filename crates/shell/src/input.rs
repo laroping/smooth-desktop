@@ -9,7 +9,7 @@ use crate::ui::{Role, Spot};
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
-use smooth_core::config::{Bar, Island, Shadow};
+use smooth_core::config::{value_at, Bar, Island, Look, Shadow};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
 use smooth_core::config::move_key;
@@ -574,6 +574,8 @@ impl App {
                 } else {
                     // Those with a knob that has a width.
                     let thick = usual.is_some() || spot.r.h > 26.0;
+                    self.st.sliding = usual.is_some().then(|| s.clone());
+                    self.dirty |= topic::VIEW;
                     self.slide(s, r, thick, x);
                     Grab::Slide(s.clone(), r, thick)
                 }
@@ -815,12 +817,12 @@ impl App {
                     self.dirty |= topic::MEDIA;
                 }
             }
-            Slide::Tint => self.set_tint(0.3 + 0.65 * v),
+            Slide::Tint => self.set_tint(value_at((v * 40.0).round() / 40.0, Look::TINT)),
             Slide::Cover => self.set(|c| c.look.cover = (v * 20.0).round() / 20.0),
             Slide::Gloss => self.set(|c| c.look.gloss = (v * 20.0).round() / 20.0),
             Slide::Frost => self.set(|c| c.look.frost = (v * 20.0).round() / 20.0),
             Slide::TileWhite => self.set(|c| c.look.tile_white = (v * 20.0).round() / 20.0),
-            Slide::WindowTint => self.set(|c| c.look.window_tint = 0.95 * (v * 38.0).round() / 38.0),
+            Slide::WindowTint => self.set(|c| c.look.window_tint = value_at((v * 40.0).round() / 40.0, Look::WINDOW_TINT)),
             Slide::Strength => self.set(|c| c.look.blur_strength = (v * 20.0).round() / 20.0),
             Slide::IslandGloss => self.set(|c| c.look.island_gloss = (v * 20.0).round() / 20.0),
             Slide::IslandFrost => self.set(|c| c.look.island_frost = (v * 20.0).round() / 20.0),
@@ -835,6 +837,9 @@ impl App {
         }
     }
     fn slide_end(&mut self, s: &Slide) {
+        if self.st.sliding.take().is_some() {
+            self.dirty |= topic::VIEW;
+        }
         // A song is moved once, when the finger lifts.
         if let (Slide::Seek, Some(t)) = (s, &self.st.track) {
             let _ = self.to.media.send(smooth_platform::media::Cmd::Seek(t.position));
@@ -1067,11 +1072,6 @@ impl App {
         }
         let (x, y) = self.screens[n].desktop_point(sx, sy);
         let Some((slot, place)) = self.screens[n].hit(x, y) else { return };
-        if place.and_then(|p| self.screens[n].spot(slot, p))
-            .is_some_and(|(spot, _)| matches!(spot.act, Act::Slide(Slide::Tint))) {
-            self.set_tint(self.st.cfg.look.tint + 0.0325 * delta as f32 / 120.0);
-            return;
-        }
         // Over an app's button on the bar, the wheel turns that app's own volume, not the master's.
         if self.st.cfg.bar.app_volume && self.is_island(n, slot) {
             if let Some(Act::App(id)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(spot, _)| spot.act.clone()) {

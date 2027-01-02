@@ -742,6 +742,34 @@ impl Default for General {
         }
     }
 }
+/// The least, the usual and the most of a setting.
+pub type Span = (f32, f32, f32);
+impl Look {
+    /// How much colour lies on the glass of the islands and panels, and on that of the windows.
+    pub const TINT: Span = (0.06, 0.62, 0.95);
+    pub const WINDOW_TINT: Span = (0.0, 0.3, 0.95);
+}
+/// Where a slider stands for `value`, 0 to 1: what is usual is in the middle, so there is as much way to either side.
+pub fn share_of(value: f32, (least, usual, most): Span) -> f32 {
+    (if value <= usual { 0.5 * (value - least) / (usual - least) } else { 0.5 + 0.5 * (value - usual) / (most - usual) }).clamp(0.0, 1.0)
+}
+/// The other way round.
+pub fn value_at(share: f32, (least, usual, most): Span) -> f32 {
+    let s = share.clamp(0.0, 1.0) * 2.0;
+    if s <= 1.0 { least + (usual - least) * s } else { usual + (most - usual) * (s - 1.0) }
+}
+#[cfg(test)]
+#[test]
+fn what_is_usual_is_in_the_middle_of_its_slider() {
+    for span in [Look::TINT, Look::WINDOW_TINT] {
+        assert_eq!((share_of(span.1, span), value_at(0.5, span)), (0.5, span.1));
+        assert_eq!((value_at(0.0, span), value_at(1.0, span)), (span.0, span.2));
+        for s in [0.1, 0.37, 0.8] { assert!((share_of(value_at(s, span), span) - s).abs() < 1e-5); }
+    }
+    let first = Look::default();
+    assert_eq!((first.tint, first.window_tint), (Look::TINT.1, Look::WINDOW_TINT.1));
+}
+
 impl Default for Look {
     fn default() -> Self {
         Self {
@@ -987,7 +1015,7 @@ impl Config {
         if self.bar.start_on_left.take() == Some(true) {
             self.bar.start_far = !self.bar.pill_left();
         }
-        self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
+        self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(Look::TINT.0, Look::TINT.2) } else { Look::TINT.1 };
         if let Some(pins) = &mut self.bar.start_pins {
             pins.adopt(&std::mem::take(&mut self.bar.start_folders));
             pins.repair();

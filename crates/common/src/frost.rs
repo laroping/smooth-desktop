@@ -10,30 +10,28 @@ use windows_sys::Win32::UI::{Controls::MARGINS, Shell::{DefSubclassProc, RemoveW
 const KEPT: u8 = 120;
 /// The same of a list of files: names are to be read.
 const LIST: u8 = 180;
-/// The tint of the bar from which these are meant. Darker glass there is darker here, and clearer glass clearer.
-const USUAL: f32 = 0.62;
+/// The tint that windows have unless somebody changes it: from there these are meant.
+const USUAL: f32 = 0.3;
 
-/// `kept` of 255 as the tint of the bar wants it.
+/// `kept` of 255 as the tint of the settings wants it.
 pub fn tinted(kept: u8) -> u8 {
     let (light, tint) = (crate::style::style().light(), crate::home::look().map_or(USUAL, |l| l.tint));
-    let kept = by(if light { paper(kept) } else { kept }, tint);
-    clearer(if light { kept } else { dimmed(kept) }, tint)
+    evenly(if light { meant(paper(kept)) } else { dimmed(meant(kept)) }, tint)
 }
-/// Below what is usual for a window there is a long way to clear glass, for whoever wants that more than easy reading.
-fn clearer(kept: u8, tint: f32) -> u8 {
+/// Each step of the slider does as much as the next: down to clear glass on one side, for whoever wants that more than easy reading, and up
+/// to a solid window on the other.
+fn evenly(usual: u8, tint: f32) -> u8 {
     const LEAST: f32 = 0.06;
-    let part = (tint / 0.3).clamp(0.0, 1.0);
-    (f32::from(kept) * (LEAST + (1.0 - LEAST) * part)).round() as u8
+    let usual = f32::from(usual);
+    (if tint <= USUAL { usual * (LEAST + (1.0 - LEAST) * (tint / USUAL).max(0.0)) } else { usual + (255.0 - usual) * ((tint - USUAL) / (0.95 - USUAL)).min(1.0) }).round() as u8
 }
+/// A window is a little clearer than these numbers say.
+fn meant(kept: u8) -> u8 { (255.0 - (255.0 - f32::from(kept)) * 1.35).round() as u8 }
 /// Over something bright the light letters of a dark window would be hard to read: so much less of it is let through. In front of what is
 /// dark hardly anything is seen of that.
 fn dimmed(kept: u8) -> u8 { (255.0 - (255.0 - f32::from(kept)) * 0.65).round() as u8 }
 /// Dark letters need a light ground, whatever is behind the window: so a light one covers twice as much of it.
 fn paper(kept: u8) -> u8 { 255 - (255 - kept) / 2 }
-fn by(kept: u8, tint: f32) -> u8 {
-    let more = if tint > USUAL { 1.0 - 0.95 * ((tint - USUAL) / (0.95 - USUAL)).min(1.0) } else { 1.0 + 0.35 * ((USUAL - tint) / (USUAL - 0.3)).min(1.0) };
-    (255.0 - (255.0 - f32::from(kept)) * more).round() as u8
-}
 /// How much of their background colours the bars of the file manager keep over the blur, of 255.
 pub fn bars() -> u32 { tinted(KEPT).into() }
 /// The same of a list of files.
@@ -809,19 +807,20 @@ mod tests {
         assert_eq!(p, each);
     }
     #[test]
-    fn the_tint_makes_it_clearer_or_darker() {
-        for kept in [KEPT, LIST, 234] {
-            assert_eq!(by(kept, USUAL), kept);
-            let all: Vec<u8> = [0.3, 0.45, 0.62, 0.8, 0.95].map(|t| by(kept, t)).into();
-            assert!(all.windows(2).all(|w| w[0] < w[1]), "{all:?}");
-            assert!(all[4] >= 248 && all[0] > kept / 2, "{all:?}");
+    fn every_step_of_the_tint_is_seen_and_the_usual_one_is_as_it_was() {
+        // What 1.0.15 had for the bars, a list, the terminal and its menu, in a dark window and in a light one.
+        assert_eq!([KEPT, LIST, 164, 234].map(|k| evenly(dimmed(meant(k)), USUAL)), [137, 189, 175, 237]);
+        assert_eq!([KEPT, LIST, 164, 234].map(|k| evenly(meant(paper(k)), USUAL)), [165, 205, 194, 242]);
+        for k in [KEPT, LIST, 164] {
+            let all: Vec<i32> = (0..=10).map(|i| i32::from(evenly(dimmed(meant(k)), if i < 5 { USUAL * i as f32 / 5.0 } else { USUAL + 0.65 * (i - 5) as f32 / 5.0 }))).collect();
+            let steps: Vec<i32> = all.windows(2).map(|w| w[1] - w[0]).collect();
+            assert!(steps.iter().all(|s| *s >= 12), "{steps:?}");
+            assert!(all[0] < 16 && all[10] == 255, "{all:?}");
         }
     }
     #[test]
     fn a_list_covers_more_or_less_and_usually_as_much_as_it_was_meant() {
         assert_eq!((covered(200, 0.5), covered(200, 1.0), covered(200, 0.0)), (200, 255, 8));
-        assert!([0.3f32, 0.62, 0.95].iter().all(|t| clearer(180, *t) == 180), "from there on nothing is taken away");
-        assert!(clearer(180, 0.0) < 12 && clearer(180, 0.15) > 80 && clearer(180, 0.15) < 110);
         assert!(covered(200, 0.3) < 200 && covered(200, 0.7) > 200);
     }
     #[test]

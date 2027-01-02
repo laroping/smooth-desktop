@@ -329,6 +329,8 @@ pub struct App {
     asked_player: Option<(media::Cmd, Option<(String, bool)>)>,
     /// The last version of a screenshot that is being drawn on.
     pub sketch: Option<u64>,
+    /// The screenshot of the keys that has come last, by `keys::snip_number`.
+    pub snip_told: u64,
     /// What is being dragged into another program.
     pub taking: Option<crate::clips::Taking>,
     /// What takes a screenshot was in front the last time anyone looked.
@@ -476,6 +478,7 @@ impl App {
             bare_at: None,
             early: !shell::active() && !taskbar::there(),
             sketch: None,
+            snip_told: 0,
             taking: None,
             snipping: false,
             reveal: false,
@@ -3052,7 +3055,7 @@ impl App {
         }
     }
     pub(crate) fn set_tint(&mut self, tint: f32) {
-        let tint = tint.clamp(0.3, 0.95);
+        let tint = tint.clamp(smooth_core::config::Look::TINT.0, smooth_core::config::Look::TINT.2);
         if (self.st.cfg.look.tint - tint).abs() < 0.0001 { return; }
         self.st.cfg.look.tint = tint;
         self.st.pal = crate::surface::palette(self.st.pal.dark, self.st.pal.accent, &self.st.cfg.look);

@@ -2,7 +2,7 @@
 //! anything that has to move is declared here and carried out by the compositor.
 use crate::state::*;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
-use smooth_core::color::{rgb, Color, Palette};
+use smooth_core::color::{Color, Palette};
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
@@ -205,6 +205,8 @@ pub struct Out {
     /// What is selected, where no frame says so.
     pub chosen: Option<Rect>,
     pub sprites: Vec<Sprite>,
+    /// What moves on the sliders of a list, see `smooth_compose::parts::Knob`.
+    pub knobs: Vec<KnobAt>,
     pub wave: Option<(Rect, Color)>,
     /// The places of the pins in Start, while one of them is being moved too.
     pub pin_cells: Vec<Rect>,
@@ -218,6 +220,16 @@ pub struct Out {
     pub letter: Option<Letter>,
     /// Text fields: where the text starts, how wide it is, its size.
     pub edits: Vec<(Field, Rect, f32)>,
+}
+
+/// A slider, and where its knob stands on it.
+#[derive(Clone, Debug)]
+pub struct KnobAt {
+    pub slide: Slide,
+    pub r: Rect,
+    /// From the left end of it.
+    pub x: f32,
+    pub held: bool,
 }
 
 pub struct Ui<'a, 'p> {
@@ -351,10 +363,8 @@ impl<'a, 'p> Ui<'a, 'p> {
         if let Some(u) = usual {
             self.p.fill(rect(at(u) - 1.0, r.cy() - 6.0, 2.0, 12.0), 1.0, self.c.faint);
         }
-        self.p.fill(rect(r.x, track.y, at(v) - r.x, track.h), 2.0, self.c.accent);
-        let knob = rect(at(v), r.cy(), 0.0, 0.0).inset(-10.5, -7.0);
-        self.p.fill(knob.inset(-0.75, -0.75), 7.75, rgb(0).alpha(0.22));
-        self.p.fill(knob, 7.0, rgb(0xffffff));
+        // The rest of it moves by itself.
+        self.out.knobs.push(KnobAt { slide: slide.clone(), r, x: at(v) - r.x, held: self.st.sliding.as_ref() == Some(&slide) });
         let s = self.spot(r, label, q, Act::Slide(slide));
         s.role = Role::Slider;
         s.glow = None;

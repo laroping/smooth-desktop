@@ -75,7 +75,10 @@ impl App {
         let shot = c.picture.is_some_and(|p| p.shot);
         // Its editor copies after every stroke. Only the last version is worth keeping.
         let front = wins::foreground();
-        let editing = shot && self.st.wins.iter().any(|w| w.hwnd == front && is_shot(&w.exe, None));
+        // One that the keys have just asked for is new, even with its window still in front.
+        let asked = keys::snip_number();
+        let fresh = shot && std::mem::replace(&mut self.snip_told, asked) != asked;
+        let editing = shot && !fresh && self.st.wins.iter().any(|w| w.hwnd == front && is_shot(&w.exe, None));
         if let Some(old) = self.sketch.take().filter(|_| editing) {
             if self.st.stash.items.first().is_some_and(|i| i.id == old && !i.pinned && i.kind != c.kind) {
                 let gone = self.st.stash.remove(old);

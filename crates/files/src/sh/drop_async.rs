@@ -27,8 +27,12 @@ fn begin_async_drop(o: Option<&IDataObject>, eff: DROPEFFECT) -> Option<u64> {
 /// 7-Zip and others unpack into a temporary folder and delete that as soon as `Drop` returns, before the transfer has begun.
 /// A source that cannot wait gets its temporary files held by second names for them: that takes no time, no room, and nothing
 /// away from the source. `None`, with `paths` as they were, when that is not needed or does not work.
-fn hold(paths: &mut Vec<PathBuf>, temp: &Path) -> Option<u64> {
-    if paths.is_empty() || !paths.iter().all(|p| p.starts_with(temp) && p.exists()) { return None; }
+///
+/// What is to be moved is only taken for temporary in the folder of this user: elsewhere somebody may keep files of their own.
+fn hold(paths: &mut Vec<PathBuf>, temp: &Path, cut: bool) -> Option<u64> {
+    let (base, own) = temporary(paths.first()?, temp)?;
+    if cut && !own || !paths.iter().all(|p| temporary(p, temp).is_some_and(|t| t.0 == base)) { return None; }
+    let temp = base;
     let id = NEXT_ASYNC_DROP.fetch_add(1, Ordering::Relaxed);
     let dir = temp.join(format!("smooth-drop-{}-{id}", std::process::id()));
     fs::create_dir(&dir).ok()?;
@@ -40,6 +44,40 @@ fn hold(paths: &mut Vec<PathBuf>, temp: &Path) -> Option<u64> {
         Ok(v) => { *paths = v; HELD.with_borrow_mut(|h| { h.insert(id, dir); }); Some(id) }
         Err(_) => { let _ = fs::remove_dir_all(&dir); None }
     }
+}
+
+/// The folder for temporary things that `p` is in: that of this user however it is written, or any that is called so, for a program can
+/// have one of its own, on another disk even. What is there may be gone at any moment. And whether it is that of this user.
+fn temporary(p: &Path, temp: &Path) -> Option<(PathBuf, bool)> {
+    // The shell does not know paths that begin like these.
+    let real = |p: &Path| fs::canonicalize(p).ok().map(|p| p.to_str().and_then(|s| s.strip_prefix(r"\\?\")).filter(|s| s.as_bytes().get(1) == Some(&b':')).map_or(p.clone(), PathBuf::from));
+    let p = real(p)?;
+    if let Some(t) = real(temp).filter(|t| p.starts_with(t) && p != *t) { return Some((t, true)); }
+    let called = |a: &&Path| a.file_name().is_some_and(|n| n.eq_ignore_ascii_case("temp") || n.eq_ignore_ascii_case("tmp"));
+    p.ancestors().skip(1).find(called).map(|a| (a.to_path_buf(), false))
+}
+
+/// FileZilla and WinSCP do not have the files yet: they let an empty folder be dropped, and a part of theirs that the shell asks before
+/// it copies a folder tells them where that was. Then they bring the files there themselves. `true`: so it is, and there is nothing to copy.
+fn taken_over(owner: isize, paths: &[PathBuf], dir: &Path, cut: bool) -> bool {
+    let [p] = paths else { return false };
+    let empty = || fs::read_dir(p).is_ok_and(|mut d| d.next().is_none());
+    p.is_dir() && temporary(p, &std::env::temp_dir()).is_some() && empty() && asked(owner, p, &dir.join(p.file_name().unwrap_or_default()), cut)
+}
+/// Asks those parts of other programs whether the folder may be copied. Those of Windows itself have nothing to say about it.
+fn asked(owner: isize, from: &Path, to: &Path, cut: bool) -> bool {
+    const HOOKS: &str = r"HKCR\Directory\shellex\CopyHookHandlers";
+    const YES: u32 = 6;
+    const COPY: u32 = 2;
+    const MOVE: u32 = 1;
+    let (from, to) = (HSTRING::from(from.as_os_str()), HSTRING::from(to.as_os_str()));
+    let ask = |name: &String| unsafe {
+        if name.eq_ignore_ascii_case("FileSystem") || name.eq_ignore_ascii_case("Sharing") { return None; }
+        let id = CLSIDFromString(&HSTRING::from(winrust_common::reg::get_text(&format!(r"{HOOKS}\{name}"), "")?)).ok()?;
+        let hook: ICopyHookW = CoCreateInstance(&id, None, CLSCTX_INPROC_SERVER).ok()?;
+        Some(hook.CopyCallback(Some(HWND(owner as _)), if cut { MOVE } else { COPY }, 0, &from, 0x10, &to, 0))
+    };
+    winrust_common::reg::subkeys(HOOKS).iter().filter_map(ask).any(|said| said != YES)
 }
 
 /// `from` under another name, a folder with all that is in it. Where a disk knows no second names, a copy.
@@ -75,10 +113,14 @@ pub(crate) fn dispatch_drop(
     eff: DROPEFFECT,
     after: crate::actions::AfterTransfer,
 ) -> DROPEFFECT {
-    let async_drop = begin_async_drop(o, eff).or_else(|| if cut { None } else { hold(&mut paths, &std::env::temp_dir()) });
+    if taken_over(target, &paths, &dir, cut) { return DROPEFFECT_COPY; }
+    let waits = begin_async_drop(o, eff);
+    // Also what is to be moved: the source deletes it all the same, as soon as it hears that it was let go.
+    let held = if waits.is_none() { hold(&mut paths, &std::env::temp_dir(), cut) } else { None };
+    let async_drop = waits.or(held);
     let transfer = crate::actions::DropTransfer { paths, dir, cut, async_drop, after };
     if crate::wm::DROP_TRANSFER.post(target, transfer).is_ok() {
-        drop_return_effect(!cut, eff)
+        if held.is_some() { DROPEFFECT_COPY } else { drop_return_effect(!cut, eff) }
     } else {
         end_async_drop(async_drop, false);
         DROPEFFECT_NONE
@@ -132,7 +174,7 @@ mod async_drop_tests {
         fs::write(source.join("one.txt"), "one").unwrap();
         fs::write(source.join("a folder").join("deep").join("two.txt"), "two").unwrap();
         let mut paths = vec![source.join("one.txt"), source.join("a folder")];
-        let id = hold(&mut paths, &temp).unwrap();
+        let id = hold(&mut paths, &temp, false).unwrap();
         fs::remove_dir_all(&source).unwrap(); // as 7-Zip does
         assert_eq!(fs::read_to_string(&paths[0]).unwrap(), "one");
         assert_eq!(fs::read_to_string(paths[1].join("deep").join("two.txt")).unwrap(), "two");
@@ -142,8 +184,58 @@ mod async_drop_tests {
         assert!(!dir.exists());
         // What lies elsewhere stays as it is.
         let mut other = vec![PathBuf::from(r"C:\Windows\win.ini")];
-        assert_eq!((hold(&mut other, &temp), other), (None, vec![PathBuf::from(r"C:\Windows\win.ini")]));
+        assert_eq!((hold(&mut other, &temp, false), other), (None, vec![PathBuf::from(r"C:\Windows\win.ini")]));
+        // Written in another way it is the same folder, and what is to be moved goes the same way.
+        fs::create_dir_all(&source).unwrap();
+        fs::write(source.join("three.txt"), "three").unwrap();
+        let mut paths = vec![PathBuf::from(source.join("three.txt").to_string_lossy().to_uppercase())];
+        let id = hold(&mut paths, &temp, true).unwrap();
+        assert!(!paths[0].to_string_lossy().starts_with(r"\\?"), "the shell has to know the path");
+        fs::remove_dir_all(&source).unwrap();
+        assert_eq!(fs::read_to_string(&paths[0]).unwrap(), "three");
+        end_async_drop(Some(id), true);
+        // A folder somebody has called so is not that of the user: nothing is moved out of it in this way.
+        let theirs = temp.join("Temp");
+        fs::create_dir_all(&theirs).unwrap();
+        fs::write(theirs.join("mine.txt"), "mine").unwrap();
+        let elsewhere = temp.join("other");
+        fs::create_dir_all(&elsewhere).unwrap();
+        let mut own = vec![theirs.join("mine.txt")];
+        assert_eq!(hold(&mut own, &elsewhere, true), None);
+        let id = hold(&mut own, &elsewhere, false).expect("but copied");
+        end_async_drop(Some(id), true);
+        std::thread::sleep(std::time::Duration::from_millis(100));
         fs::remove_dir_all(&temp).unwrap();
+    }
+
+    /// With the real parts of FileZilla and WinSCP, where they are installed: what FileZilla does when it lets something be dragged.
+    #[test]
+    #[ignore]
+    fn filezilla_hears_where_it_was_dropped() {
+        use windows_sys::Win32::System::Memory::*;
+        unsafe { OleInitialize(None).unwrap(); }
+        let base = std::env::temp_dir();
+        let (from, to) = (base.join("fz3-77"), base.join("smooth-fz-target"));
+        for d in [&from, &to] { let _ = fs::remove_dir_all(d); fs::create_dir_all(d).unwrap(); }
+        let name = crate::w("Local\\FileZilla3DragDropExtMapping");
+        let size = 0x10000;
+        unsafe {
+            let map = CreateFileMappingW(-1isize as _, std::ptr::null(), PAGE_READWRITE, 0, size, name.as_ptr());
+            let view = MapViewOfFile(map, FILE_MAP_ALL_ACCESS, 0, 0, 0);
+            let data = std::slice::from_raw_parts_mut(view.Value as *mut u8, size as usize);
+            (data[0], data[1]) = (2, 1); // its version, and that it waits for an answer
+            for (i, c) in crate::w(&from.to_string_lossy()).into_iter().enumerate() { data[2 + i * 2..4 + i * 2].copy_from_slice(&c.to_le_bytes()); }
+            let taken = taken_over(0, &[from.clone()], &to, false);
+            let said: Vec<u16> = data[2..].chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).take_while(|c| *c != 0).collect();
+            println!("taken {taken} state {} target {}", data[1], String::from_utf16_lossy(&said));
+            assert!(taken && data[1] == 2);
+            assert!(PathBuf::from(String::from_utf16_lossy(&said)).starts_with(&to));
+            let plain = base.join("smooth-plain-folder");
+            fs::create_dir_all(&plain).unwrap();
+            assert!(!taken_over(0, &[plain.clone()], &to, false), "an empty folder of anybody else is copied");
+            fs::remove_dir_all(plain).unwrap();
+        }
+        for d in [from, to] { let _ = fs::remove_dir_all(d); }
     }
 
     #[test]

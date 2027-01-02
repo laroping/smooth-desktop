@@ -107,7 +107,7 @@ struct List<'u, 'a, 'p> {
     dry: bool,
     viewport: Option<(f32, f32)>,
     /// The row is not painted. Its spots begin here.
-    clipped: Option<usize>,
+    clipped: Option<(usize, usize)>,
     /// Set while only the rows are wanted that have to do with what is looked for.
     find: Option<Find>,
     /// There is a heading above already.
@@ -124,7 +124,8 @@ type Pick<'x> = (&'x str, bool, Change);
 
 impl List<'_, '_, '_> {
     fn finish_row(&mut self) {
-        if let Some(from) = self.clipped.take() {
+        if let Some((from, knobs)) = self.clipped.take() {
+            self.ui.out.knobs.truncate(knobs);
             self.ui.p.unclip();
             self.ui.out.spots[from..].iter_mut().for_each(|s| s.unseen = true);
         }
@@ -197,7 +198,7 @@ impl List<'_, '_, '_> {
         // clipped fragments of buttons at the bottom of the viewport.
         if self.viewport.is_some_and(|(top, bottom)| r.y < top || r.bottom() > bottom) {
             self.ui.p.clip(rect(0.0, 0.0, 0.0, 0.0));
-            self.clipped = Some(self.ui.out.spots.len());
+            self.clipped = Some((self.ui.out.spots.len(), self.ui.out.knobs.len()));
         }
         self.ui.p.fill(r, ROW_RADIUS, c.card);
         let q = rect(r.x + ROW_PAD, r.y, (r.w - ROW_PAD - CTL_PAD).max(0.0), r.h);
@@ -230,7 +231,7 @@ impl List<'_, '_, '_> {
         }
         if self.viewport.is_some_and(|(top, bottom)| r.y < top || r.bottom() > bottom) {
             self.ui.p.clip(rect(0.0, 0.0, 0.0, 0.0));
-            self.clipped = Some(self.ui.out.spots.len());
+            self.clipped = Some((self.ui.out.spots.len(), self.ui.out.knobs.len()));
         }
         let c = self.ui.c;
         self.ui.p.fill(r, ROW_RADIUS, c.card);
@@ -385,12 +386,12 @@ macro_rules! picks {
 pub fn stands(cfg: &Config, s: &Slide) -> Option<f32> {
     let (l, b) = (&cfg.look, &cfg.bar);
     Some(match s {
-        Slide::Tint => (l.tint - 0.3) / 0.65,
+        Slide::Tint => share_of(l.tint, Look::TINT),
         Slide::Corners => l.corners / 100.0,
         Slide::Cover => l.cover,
         Slide::Gloss => l.gloss,
         Slide::Frost => l.frost,
-        Slide::WindowTint => l.window_tint / 0.95,
+        Slide::WindowTint => share_of(l.window_tint, Look::WINDOW_TINT),
         Slide::TileWhite => l.tile_white,
         Slide::Strength => l.blur_strength,
         Slide::IslandGloss => l.island_gloss,
@@ -536,7 +537,7 @@ fn rows(l: &mut List, p: Page) {
                 picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid),
             );
             if st.look.transparency && cfg.look.glass != Glass::Solid {
-                percent(l, tr("Tint"), "", (cfg.look.tint - 0.3) / 0.65, Slide::Tint);
+                percent(l, tr("Tint"), "", share_of(cfg.look.tint, Look::TINT), Slide::Tint);
                 // Elsewhere Windows blurs on its own terms.
                 if st.permanent.active && cfg.look.glass == Glass::Live {
                     l.pick(tr("Blur"), "", picks!(cfg.look.island_blur, look.island_blur; tr("Smooth") => Blur::Smooth, tr("Frosted") => Blur::Frosted));
@@ -551,7 +552,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Windows of Smooth Desktop"));
             l.toggle(tr("Glass"), tr("File manager, terminal, notepad, task manager and the Run window"), !cfg.look.old_files, |c| c.look.old_files ^= true);
             if st.look.transparency && !cfg.look.old_files {
-                percent(l, tr("Tint"), "", cfg.look.window_tint / 0.95, Slide::WindowTint);
+                percent(l, tr("Tint"), "", share_of(cfg.look.window_tint, Look::WINDOW_TINT), Slide::WindowTint);
                 l.pick(tr("Blur"), "", picks!(cfg.look.blur, look.blur; tr("Off") => Blur::Clear, tr("Smooth") => Blur::Smooth, tr("Frosted") => Blur::Frosted));
                 if cfg.look.blur == Blur::Smooth {
                     percent(l, tr("Strength of the blur"), tr("In the middle it is the one of Windows"), cfg.look.blur_strength, Slide::Strength);

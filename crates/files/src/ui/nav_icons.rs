@@ -2,7 +2,7 @@
 //! The shell reads them on a thread of their own, a row shows its glyph until then.
 use super::*;
 use std::sync::{Mutex, OnceLock, mpsc};
-use windows_sys::Win32::UI::Shell::{SHGFI_PIDL, SIID_FOLDER, SIID_SERVERSHARE};
+use windows_sys::Win32::UI::Shell::{SHGFI_PIDL, SIID_DEVICECELLPHONE, SIID_FOLDER, SIID_SERVERSHARE};
 
 /// There when the one-colour signs are wanted.
 const FILE: &str = "nav-signs";
@@ -76,7 +76,7 @@ fn source(path: &Path, home: &Path, onedrive: Option<&Path>) -> Source {
         RECENT | FAVORITES => Source::Glyph,
         MAPDRIVE => Source::Shell(NETWORK.into()),
         THIS_PC => Source::Shell(PC.into()),
-        t if t == crate::sh::PORTABLE => Source::Glyph,
+        t if t == crate::sh::PORTABLE => Source::Stock(SIID_DEVICECELLPHONE),
         t if t.starts_with(r"\\wsl.localhost\") || t.starts_with(r"\\wsl$\") => Source::Shell(LINUX.into()),
         t if t.starts_with(r"\\") => Source::Stock(SIID_SERVERSHARE),
         _ if crate::is_bin(path) => Source::Bin,
@@ -168,12 +168,14 @@ mod tests {
         assert_eq!(of(r"C:\Users\me\Pictures"), Source::Shell(r"C:\Users\me\Pictures".into()));
         assert_eq!((of(RECENT), of(FAVORITES)), (Source::Glyph, Source::Glyph));
         assert_eq!(of(crate::BIN), Source::Bin);
+        assert_eq!(of(crate::sh::PORTABLE), Source::Stock(SIID_DEVICECELLPHONE));
     }
 
     #[test]
     fn the_shell_knows_the_icons_of_the_fixed_rows() {
         for p in [PC, NETWORK] { assert!(place_icon(p) >= 0, "{p}"); } // Home is new in Windows 11
         assert!(stock_icon(SIID_SERVERSHARE) >= 0);
+        assert!(stock_icon(SIID_DEVICECELLPHONE) >= 0);
     }
 
     #[test]

@@ -585,6 +585,7 @@ pub fn screenshot_in_progress() -> bool {
         return true;
     }
     if is_screenshot_tool(foreground()) {
+        crate::keys::snip_tool_seen();
         return true;
     }
     unsafe {

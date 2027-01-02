@@ -247,6 +247,57 @@ impl Marquee {
     }
 }
 
+/// What moves on a slider: the filled part of its line, and the knob. The compositor moves it, so the one who paints the page does not.
+pub struct Knob {
+    pub visual: ContainerVisual,
+    fill: Frame,
+    shade: Frame,
+    knob: Frame,
+    /// The slider, in the coordinates of its page.
+    place: Rect,
+    color: Color,
+}
+impl Knob {
+    /// Half as wide and half as high as the knob is at rest, and while it is held.
+    pub const REST: (f32, f32) = (10.5, 7.0);
+    pub const HELD: (f32, f32) = (14.0, 9.0);
+    /// Room around the slider for a knob that has grown.
+    const AROUND: f32 = 8.0;
+    /// `place`, in pixels.
+    pub fn new(gfx: &Gfx, place: Rect, k: f32, color: Color) -> Result<Knob> {
+        let by = (Self::AROUND * k).round();
+        let visual = gfx.compositor.CreateContainerVisual()?;
+        let size = (place.w + 2.0 * by, place.h + 2.0 * by);
+        visual.SetSize(v2(size.0, size.1))?;
+        visual.SetOffset(v3(place.x - by, place.y - by))?;
+        let one = |c: Color| Frame::new(gfx, size, 0.0, c);
+        let me = Knob { visual, fill: one(color)?, shade: one(Color::BLACK.alpha(0.22))?, knob: one(Color::WHITE)?, place, color };
+        let kids = me.visual.Children()?;
+        for f in [&me.fill, &me.shade, &me.knob] {
+            kids.InsertAtTop(&f.visual)?;
+        }
+        Ok(me)
+    }
+    pub fn is_at(&self, place: Rect) -> bool {
+        self.place == place
+    }
+    pub fn color(&mut self, gfx: &Gfx, color: Color) -> Result<()> {
+        if std::mem::replace(&mut self.color, color) != color { self.fill.color(gfx, color)?; }
+        Ok(())
+    }
+    /// The middle of the knob goes to `x`, counted from the left end of the slider. Without a spring it is there at once.
+    pub fn go(&self, x: f32, k: f32, held: bool, on: Option<Spring>) -> Result<()> {
+        let by = (Self::AROUND * k).round();
+        let (x, y) = (by + x, by + self.place.h / 2.0);
+        let (w, h) = if held { Self::HELD } else { Self::REST };
+        let knob = rect(x - w * k, y - h * k, 2.0 * w * k, 2.0 * h * k);
+        // The line has no end to be seen under the knob, and never goes further than that while it swings.
+        self.fill.go(rect(by, y - 2.0 * k, (x - by).max(4.0 * k), 4.0 * k), 2.0 * k, on.map(|s| Spring::new(s.omega, 1.0)), Duration::ZERO)?;
+        self.shade.go(knob.inset(-0.75 * k, -0.75 * k), (h + 0.75) * k, on, Duration::ZERO)?;
+        self.knob.go(knob, h * k, on, Duration::ZERO)
+    }
+}
+
 /// One line of text that gives way to the next: the old one rises and fades while the new one comes up into its place.
 pub struct Verse {
     pub visual: ContainerVisual,
