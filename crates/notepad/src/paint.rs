@@ -128,7 +128,7 @@ impl App {
         let end = (w - px(WINDOW) - px(40) - side - gap).max(first + px(44));
         let n = self.pages.len().max(1) as i32;
         let room = end - first;
-        let wide = ((room + gap) / n - gap).min(px(240)).max(px(44));
+        let wide = ((room + gap) / n - gap).min(px(240)).max(px(76));
         // More of them than there is room for: the one that is shown is in sight.
         let over = ((self.pages.at() as i32 + 1) * (wide + gap) - gap - room).max(0);
         let mut p = Places { icon, end, ..Default::default() };
@@ -231,13 +231,11 @@ impl App {
                 return if self.bars(&p)[bar].thumb(0).is_some() { what } else { Hot::None };
             }
         }
-        if x >= p.end {
+        if x >= p.end || x < p.icon.right + self.px(8) {
             return Hot::None;
         }
-        let narrow = p.tabs.first().is_some_and(|t| t.right - t.left < self.px(72));
         match (p.closes.iter().position(on), p.tabs.iter().position(on)) {
-            // where there is hardly room for a name, a click is meant for the tab, not for its end
-            (Some(i), _) if !narrow || i == self.pages.at() => Hot::Close(i),
+            (Some(i), _) => Hot::Close(i),
             (_, Some(i)) => Hot::Tab(i),
             _ => Hot::None,
         }
@@ -362,7 +360,7 @@ unsafe fn tabs(app: &mut App, dc: HDC, l: &Places) {
     unsafe {
         let (p, scale, ground) = (pal(), app.dpi as f32 / 96.0, ground());
         let saved = SaveDC(dc);
-        IntersectClipRect(dc, 0, l.add.top, l.end, l.add.bottom);
+        IntersectClipRect(dc, l.icon.right + app.px(8), l.add.top, l.end, l.add.bottom);
         let (n, now) = (app.pages.len(), app.pages.at());
         for (i, r) in l.tabs.iter().enumerate() {
             let (id, name, dirty) = { let t = &app.pages.all()[i]; (t.id, t.name(), t.dirty) };
@@ -374,7 +372,6 @@ unsafe fn tabs(app: &mut App, dc: HDC, l: &Places) {
             let on = app.moves.to(What::On(id), if n == 1 { 1.0 } else { 0.0 }, (i == now) as u8 as f32);
             let lit = app.moves.to(What::Hot(id), 0.0, hot as u8 as f32);
             let cross = app.moves.to(What::Cross(id), 0.0, (app.hot == Hot::Close(i)) as u8 as f32);
-            let narrow = r.right - r.left < app.px(72);
             let (at, room) = (l.closes[i], r.right - l.closes[i].right);
             let r = RECT { left: x.round() as i32, right: (x + w).round() as i32, ..*r };
             let back = mix(mix(ground, p.hover, lit), ice::open(ground), on);
@@ -383,14 +380,9 @@ unsafe fn tabs(app: &mut App, dc: HDC, l: &Places) {
                 ice(dc, r, app.px(11), on.max(FAINT * lit), scale);
             }
             let close = RECT { left: r.right - room - (at.right - at.left), right: r.right - room, ..at };
-            let ends = !narrow || i == now;
-            let before = app.px(if narrow { 8 } else { 14 });
-            let text = RECT { left: r.left + before, right: if ends { close.left - app.px(4) } else { r.right - before }, ..r };
+            let text = RECT { left: r.left + app.px(14), right: close.left - app.px(4), ..r };
             if text.right - text.left > app.px(8) {
                 label(dc, &name, text, app.ui_font, mix(p.dim, p.text, on.max(lit)), DT_LEFT);
-            }
-            if !ends {
-                continue;
             }
             if cross > 0.01 {
                 round(dc, close, mix(back, p.text, 0.15 * cross), app.px(8));

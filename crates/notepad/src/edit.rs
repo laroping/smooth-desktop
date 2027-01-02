@@ -46,6 +46,8 @@ struct Glide {
     to: (f32, f32),
     since: Instant,
 }
+/// Are long lines wrapped, in every field? Then nothing is scrolled across, whatever the bar of Windows still says.
+thread_local!(static WRAPPED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
 thread_local!(static GLIDING: RefCell<Option<Glide>> = const { RefCell::new(None) });
 
 pub(crate) fn library() -> HMODULE {
@@ -116,6 +118,7 @@ impl Edit {
         unsafe { self.send(EM_SETMARGINS, EC_LEFTMARGIN as usize, px as isize) };
     }
     pub unsafe fn wrap(self, on: bool) {
+        WRAPPED.set(on);
         unsafe { self.send(EM_SETTARGETDEVICE, 0, !on as isize) };
     }
     pub unsafe fn zoom(self, percent: i32) {
@@ -294,7 +297,7 @@ impl Edit {
             self.send(EM_GETSCROLLPOS, 0, &raw mut p as isize);
             GetClientRect(self.0, &mut r);
             let most = ((of(SB_HORZ) - r.right).max(0), (of(SB_VERT) - r.bottom).max(0));
-            Scroll { at: (p.x, p.y), most: if GetWindowLongW(self.0, GWL_STYLE) as u32 & WS_HSCROLL == 0 { (0, most.1) } else { most }, page: (r.right, r.bottom) }
+            Scroll { at: (p.x, p.y), most: if WRAPPED.get() { (0, most.1) } else { most }, page: (r.right, r.bottom) }
         }
     }
     /// The first character that is seen, and a way back to it when the lines are others.

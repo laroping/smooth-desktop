@@ -43,6 +43,13 @@ mod tests {
         let no = [(r"C:\Tools\notepad.exe", ""), (r"C:\Program Files\Notepad++\notepad++.exe", ""), ("", ""), (r"C:\Windows2\notepad.exe", ""), (r"C:\Windows\regedit.exe", "")];
         assert!(yes.iter().all(|(e, a)| of_windows(e, a, r"C:\Windows")) && !no.iter().any(|(e, a)| of_windows(e, a, r"C:\Windows")));
     }
+    /// It changes the look for all tests and depends on what this computer opens texts with: `--ignored`, and alone.
+    #[test]
+    #[ignore]
+    fn switched_on_it_takes_what_the_notepad_of_windows_would_open() {
+        winrust_common::home::set_look(|| winrust_common::home::Look { light: false, accent: 0, lang: winrust_common::Lang::En, clear: false, glass: false, tint: 0.6, corners: 1.0, typing_filters: false, flies: false, notepad: true });
+        println!("{:?}", ["a.txt", "a.log", "a.md", "a.png", "a.exe", "a"].map(|f| (f, takes(Path::new(f)), offered(Path::new(f)))));
+    }
     #[test]
     fn nothing_happens_while_it_is_switched_off() {
         assert!(!takes(Path::new(r"C:\a.txt")) && !offered(Path::new(r"C:\a.txt")));

@@ -10,6 +10,8 @@ use windows_sys::Win32::{
 };
 
 const CLASS: &str = "RxAskBox";
+/// The same without the sign of the file manager, for other windows of the program.
+const PLAIN: &str = "RxAskBoxPlain";
 const LEAVE: u32 = 0x02A3; // WM_MOUSELEAVE
 const WIDTH: i32 = 484; // the inside of the window of a running copy
 
@@ -189,7 +191,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
 }
 
 /// Shows the box and waits: (the button, None when it was closed; the checkbox). `h` takes no clicks meanwhile.
-pub(crate) fn show(h: HWND, ask: &Ask) -> (Option<usize>, bool) {
+pub(crate) fn show(h: HWND, ask: &Ask) -> (Option<usize>, bool) { show_as(h, ask, false) }
+pub(crate) fn show_as(h: HWND, ask: &Ask, plain: bool) -> (Option<usize>, bool) {
     unsafe {
         let root = if h.is_null() { h } else { GetAncestor(h, GA_ROOT) };
         // The sizes are kept for each thread, and a question may come from a worker.
@@ -197,9 +200,9 @@ pub(crate) fn show(h: HWND, ask: &Ask) -> (Option<usize>, bool) {
         let owner = if root.is_null() || desk() || IsWindowVisible(root) == 0 { ptr::null_mut() } else { root };
         let fonts = [ui::font(17, 400, ui::ui_face()) as HFONT, ui::font(13, 400, ui::ui_face()) as HFONT];
         let lay = lay(ask, fonts);
-        let (inst, class) = (GetModuleHandleW(ptr::null()), w(CLASS));
-        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: class.as_ptr(), hCursor: LoadCursorW(0 as _, IDC_ARROW), hIcon: LoadIconW(inst, 120 as _), ..std::mem::zeroed() });
-        let (style, ex) = (WS_POPUP | WS_CAPTION | WS_SYSMENU, if owner.is_null() { WS_EX_TOPMOST } else { 0 });
+        let (inst, class) = (GetModuleHandleW(ptr::null()), w(if plain { PLAIN } else { CLASS }));
+        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: class.as_ptr(), hCursor: LoadCursorW(0 as _, IDC_ARROW), hIcon: if plain { ptr::null_mut() } else { LoadIconW(inst, 120 as _) }, ..std::mem::zeroed() });
+        let (style, ex) = (WS_POPUP | WS_CAPTION | WS_SYSMENU, if owner.is_null() { WS_EX_TOPMOST } else { 0 } | if plain { WS_EX_DLGMODALFRAME } else { 0 });
         let mut r = RECT { left: 0, top: 0, right: ui::sc(WIDTH), bottom: lay.height };
         AdjustWindowRectEx(&mut r, style, 0, ex);
         let (ww, wh) = (r.right - r.left, r.bottom - r.top);
