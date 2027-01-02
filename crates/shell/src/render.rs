@@ -49,6 +49,20 @@ pub fn run(args: &[String]) -> Result<()> {
         if let Some(t) = val("find") {
             st.drafts.insert(Field::Find, TextBox::new(t));
         }
+        if let Some(n) = val("hidden").and_then(|v| v.parse::<usize>().ok()) {
+            // So many apps more, all of them hidden, with the lists of them open or not.
+            let names = ["Visual Studio Code", "Spotify", "Event Viewer", "Character Map", "Steps Recorder", "Windows PowerShell ISE", "ODBC Data Sources (64-bit)", "Zoom", "Firefox"];
+            let more: Vec<_> = (0..n).map(|i| os::apps::App { id: format!("hidden{i}"), name: names.get(i).map_or_else(|| format!("App {i}"), |n| n.to_string()), ..Default::default() }).collect();
+            st.cfg.bar.start_hidden = more.iter().map(|a| a.id.clone()).collect();
+            st.cfg.bar.hidden_apps = st.cfg.bar.start_hidden.clone();
+            st.apps.extend(more);
+        }
+        if let Some(ids) = val("hide") {
+            st.cfg.bar.start_hidden.extend(ids.split(',').map(String::from));
+        }
+        if has("unfolded") {
+            st.unfolded = vec![Fold::HiddenBar, Fold::HiddenStart];
+        }
         if has("network") {
             st.cfg.bar.order.retain(|i| !matches!(i, Island::Wallpaper | Island::Github));
             st.cfg.bar.order.insert(0, Island::Network);
@@ -558,7 +572,9 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         }
         if let Some((r, h)) = out.body {
             p.clip(r);
-            p.inner(rect(r.x, r.y, r.w, h), |p| {
+            // `down=300`: scrolled by so much, or to the end.
+            let down = std::env::args().find_map(|a| a.strip_prefix("down=")?.parse::<f32>().ok()).map_or(0.0, |d| d.min(h - r.h).max(0.0));
+            p.inner(rect(r.x, r.y - down, r.w, h), |p| {
                 let mut ui = Ui::new(p, st, ctx);
                 views::body(&mut ui, w);
                 let o = ui.out;

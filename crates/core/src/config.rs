@@ -468,6 +468,8 @@ pub struct Bar {
     pub start_view: StartView,
     pub start_size: StartSize,
     pub start_groups: Vec<StartGroup>,
+    /// Apps that Start leaves out of its list and of the groups. Searching still finds them.
+    pub start_hidden: Vec<String>,
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
     pub all_tray_icons: bool,
@@ -807,6 +809,7 @@ impl Default for Bar {
             start_view: StartView::Grid,
             start_size: StartSize::Normal,
             start_groups: vec![],
+            start_hidden: vec![],
             tray_pins: vec![],
             tray_order: vec![],
             all_tray_icons: false,
@@ -934,6 +937,7 @@ impl Config {
         (b.pins, b.hidden_apps, b.icons) = (was.bar.pins, was.bar.hidden_apps, was.bar.icons);
         (b.tray_pins, b.tray_order) = (was.bar.tray_pins, was.bar.tray_order);
         (b.start_pins, b.start_folders, b.start_groups) = (was.bar.start_pins, was.bar.start_folders, was.bar.start_groups);
+        b.start_hidden = was.bar.start_hidden;
         self.weather = was.weather;
         self.alerts.muted = was.alerts.muted;
         self.games.exes = was.games.exes;
@@ -1143,6 +1147,15 @@ mod tests {
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
         c.restore();
         assert!(c.bar.tray_order == o && !c.bar.app_glow);
+    }
+
+    #[test]
+    fn what_was_hidden_stays_hidden_with_the_default_settings() {
+        assert!(Config::default().bar.start_hidden.is_empty());
+        let mut c = Config::parse("[bar]\nstart_hidden = [\"b\", \"a\"]\nhidden_apps = [\"c\"]\nlabels = true");
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        c.restore();
+        assert_eq!((c.bar.start_hidden, c.bar.hidden_apps), (vec!["b".into(), "a".into()], vec!["c".into()]));
     }
 
     #[test]
