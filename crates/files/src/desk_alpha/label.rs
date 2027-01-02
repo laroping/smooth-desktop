@@ -158,6 +158,9 @@ pub unsafe fn set_live(h: HWND, list: HWND, active: bool, cutouts: Vec<RECT>) {
     }
 }
 
+#[cfg(test)]
+pub fn is_live() -> bool { LIVE_MODE.get() }
+
 pub unsafe fn invalidate_wallpaper(list: HWND) { mark_surface_dirty(); request_render(list); }
 
 pub unsafe fn request_render(list: HWND) {

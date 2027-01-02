@@ -211,6 +211,8 @@ use font::font_family_candidates;
 #[cfg(test)]
 use input::{SuppressPostGuard, desk_list_sub, native_hit, tile_click_selection};
 #[cfg(test)]
+pub use label::is_live;
+#[cfg(test)]
 use label::{drag_ghost_bounds, mark_surface_dirty, surface_extent, surface_is_ready};
 
 #[cfg(test)]
