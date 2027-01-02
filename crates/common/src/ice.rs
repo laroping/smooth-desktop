@@ -20,7 +20,7 @@ pub const FAINT: f32 = 0.55;
 /// The same of the small cross on a tile.
 pub const CROSS: f32 = 0.7;
 /// How much brighter a tile is while it is pressed.
-pub const PRESSED: f32 = 0.16;
+pub const PRESSED: f32 = 0.24;
 
 /// How much white lies on an edge that looks into the direction `x`, `y` (of length 1).
 fn gloss(x: f32, y: f32) -> f32 {

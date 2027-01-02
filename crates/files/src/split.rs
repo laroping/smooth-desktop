@@ -198,9 +198,7 @@ pub(crate) unsafe fn front(h: HWND) {
 pub(crate) unsafe fn on_message(h: HWND, wp: WPARAM, lp: LPARAM) {
     match wp {
         HELLO if HALF.get() == 0 && !is_half() => {
-            let mut r: RECT = std::mem::zeroed();
-            GetClientRect(h, &mut r);
-            winrust_common::xfade::divides(h, part(r.right, sc(GAP), sc(LEAST), SHARE.get()), true);
+            winrust_common::xfade::divides(h, true);
             HALF.set(lp);
             lay_again();
             ShowWindow(lp as HWND, SW_SHOWNA);
@@ -223,7 +221,7 @@ pub(crate) unsafe fn on_message(h: HWND, wp: WPARAM, lp: LPARAM) {
             tab_select(h, lp as usize);
         }
         LEAVE => {
-            if let Some(g) = gap() { winrust_common::xfade::divides(h, g.left, false); }
+            if gap().is_some() { winrust_common::xfade::divides(h, false); }
             let_go();
             lay_again();
         }

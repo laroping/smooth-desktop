@@ -280,16 +280,31 @@ pub(crate) fn hv(key: i32, on: bool) -> f32 {
     ease(v)
 }
 
-/// 1.0 right after a click, easing to 0 over 320 ms. No flash when Windows' animation effects are off.
+/// 1.0 right after a click and for a moment, then easing to 0. It begins with the first image: what a click opens may take the time before.
+/// No flash when Windows' animation effects are off.
 pub(crate) fn press_t(key: i32) -> f32 {
     if !winrust_common::motion::enabled() {
         return 0.0;
     }
-    let (k, t0) = PRESS.get();
-    let t = now().saturating_sub(t0) as f32 / 320.0;
-    if k != key || t >= 1.0 { return 0.0; }
-    BUSY.set(true);
+    const LATE: u64 = 400;
+    thread_local!(static SEEN: Cell<((i32, u64), u64)> = const { Cell::new(((i32::MIN, 0), 0)) });
+    let (press, now) = (PRESS.get(), now());
+    if press.0 != key { return 0.0; }
+    if SEEN.get().0 != press { SEEN.set((press, now.min(press.1 + LATE))); }
+    let t = press_left(now.saturating_sub(SEEN.get().1));
+    if t > 0.0 { BUSY.set(true); }
+    t
+}
+
+fn press_left(ms: u64) -> f32 {
+    let (holds, fades) = (90.0, 330.0);
+    let t = ((ms as f32 - holds) / fades).clamp(0.0, 1.0);
     (1.0 - t) * (1.0 - t)
+}
+#[test]
+fn a_press_is_held_and_then_fades() {
+    assert_eq!((press_left(0), press_left(80), press_left(420), press_left(9999)), (1.0, 1.0, 0.0, 0.0));
+    assert!(press_left(200) > press_left(300));
 }
 
 /// Starts a paint pass of another child window that shares the hover / press easing (details pane).

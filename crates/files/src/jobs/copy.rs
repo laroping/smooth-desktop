@@ -124,6 +124,16 @@ fn remove_copied(root: &Path, dst: &Path, under: &Under, entries: &[Entry], left
     left.len() == before
 }
 
+/// The window of ours that is in front, if one is.
+fn front() -> *mut std::ffi::c_void {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    unsafe {
+        let (h, mut p) = (GetForegroundWindow(), 0);
+        GetWindowThreadProcessId(h, &mut p);
+        if p == std::process::id() { h } else { std::ptr::null_mut() }
+    }
+}
+
 pub(super) fn finish_move_with(tops: &[(PathBuf, PathBuf)], entries: &[Entry], p: &Progress, mut wait: impl FnMut() -> bool) -> Result<Copied, MoveError> {
     let mut left = Vec::new();
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
@@ -144,7 +154,9 @@ pub(super) fn finish_move_with(tops: &[(PathBuf, PathBuf)], entries: &[Entry], p
     if !denied.is_empty() && !cancelled {
         // It is copied, and from where it was only an administrator can take it away.
         crate::sh::init();
-        let _ = crate::sh::erase_as_admin(unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() }, &denied);
+        foreground_io();
+        let h = front();
+        if asking(|| crate::sh::agreed(h, &denied[0])) { let _ = crate::sh::erase_as_admin(h, &denied, true); }
         left.retain(|(path, _)| crate::exact::symlink_metadata(path).is_ok());
         for (src, dst) in tops {
             if !moved.iter().any(|m| m.0 == *src) && crate::exact::symlink_metadata(src).is_err() { moved.push((src.clone(), dst.clone())); }

@@ -179,8 +179,8 @@ impl App {
         }
         p.line = RECT { left: 0, top: (h - px(BELOW)).max(y), right: w, bottom: h.max(y) };
         p.sheet = RECT { left: 0, top: y, right: w, bottom: p.line.top };
-        // with what a line has above its letters, as far from the top as they are from the side
-        let y = (y + px(12)).min(p.line.top);
+        // what is marked begins as far from the top as from the side
+        let y = (y + px(14)).min(p.line.top);
         let (right, end) = ((w - px(BAR)).max(1), (p.line.top - px(BAR)).max(y + 1));
         p.text = RECT { left: 0, top: y, right, bottom: end };
         p.down = RECT { left: right, top: p.sheet.top, right: w, bottom: end };

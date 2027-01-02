@@ -15,9 +15,9 @@ const TIME: f32 = 260.0;
 const SINCE: *const u16 = windows_sys::core::w!("SmoothFadeSince");
 const ON_IT: *const u16 = windows_sys::core::w!("SmoothFade");
 
-/// Where the window is divided, for `divides`: twice that, and one more if it comes together again.
-const AT: *const u16 = windows_sys::core::w!("SmoothFadeAt");
-const WIPE: f32 = 340.0;
+const WIPE: f32 = 420.0;
+/// How wide the edge of the old picture is while it goes, in units of the interface: it has none that one could see.
+const SOFT: f32 = 200.0;
 /// Until a new half has something to show.
 const WAITS: u64 = 50;
 
@@ -31,12 +31,11 @@ fn left(ms: u64) -> f32 {
 /// # Safety
 /// `h` is a window of the calling thread, which runs a message loop.
 pub unsafe fn over(h: HWND) { lay(h, None) }
-/// The same where a window gets a second half, from `at` (in its client area) to its right edge, or loses it: the half is uncovered from the
-/// right, or covered again, while the rest dissolves.
+/// The same where a window gets a second half, or loses it: what is new comes over it from the right, or goes back there.
 /// # Safety
 /// As `over`.
-pub unsafe fn divides(h: HWND, at: i32, comes: bool) { lay(h, Some((at, comes))) }
-unsafe fn lay(h: HWND, wipe: Option<(i32, bool)>) {
+pub unsafe fn divides(h: HWND, comes: bool) { lay(h, Some(comes)) }
+unsafe fn lay(h: HWND, wipe: Option<bool>) {
     // One is on its way already: the picture on it is the right one.
     if !crate::motion::enabled() || IsWindowVisible(h) == 0 || IsIconic(h) != 0 || !GetPropW(h, ON_IT).is_null() { return; }
     let (mut all, mut seen) = (RECT::default(), RECT::default());
@@ -48,15 +47,20 @@ unsafe fn lay(h: HWND, wipe: Option<(i32, bool)>) {
     const SS_BITMAP: u32 = 0xE;
     let o = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, windows_sys::core::w!("STATIC"), ptr::null(), WS_POPUP | SS_BITMAP, seen.left, seen.top, w, t, h, ptr::null_mut(), ptr::null_mut(), ptr::null());
     if o.is_null() { DeleteObject(picture); return; }
-    SendMessageW(o, STM_SETIMAGE, IMAGE_BITMAP as usize, picture as isize);
+    if let Some(comes) = wipe {
+        let Some(new) = Wipe::new(picture, w, t, comes, SOFT * GetDpiForWindow(h).max(96) as f32 / 96.0) else { DestroyWindow(o); return };
+        new.show(o, 0.0);
+        WIPES.with_borrow_mut(|all| all.push((o as isize, new)));
+    } else {
+        SendMessageW(o, STM_SETIMAGE, IMAGE_BITMAP as usize, picture as isize);
+    }
     if IsZoomed(h) == 0 {
         let d = (16 * GetDpiForWindow(h).max(96) / 96) as i32;
         SetWindowRgn(o, CreateRoundRectRgn(0, 0, w + 1, t + 1, d, d), 0);
     }
     SetPropW(o, SINCE, (GetTickCount64() + if wipe.is_some() { WAITS } else { 0 } | 1) as _);
-    if let Some((at, comes)) = wipe { SetPropW(o, AT, (at.max(1) as usize * 2 + usize::from(!comes)) as _); }
     SetPropW(h, ON_IT, o);
-    SetLayeredWindowAttributes(o, 0, 255, LWA_ALPHA);
+    if wipe.is_none() { SetLayeredWindowAttributes(o, 0, 255, LWA_ALPHA); }
     ShowWindow(o, SW_SHOWNOACTIVATE);
     UpdateWindow(o);
     if SetWindowSubclass(o, Some(steps), 1, 0) == 0 { return end(o); }
@@ -101,40 +105,71 @@ unsafe fn shoot(h: HWND, all: &RECT, seen: &RECT) -> Option<HBITMAP> {
 unsafe fn step(o: HWND) {
     KillTimer(o, 1);
     let ms = GetTickCount64().saturating_sub(GetPropW(o, SINCE) as u64);
-    let at = GetPropW(o, AT) as usize;
-    if ms as f32 >= if at > 0 { WIPE } else { TIME } { return end(o); }
-    if at > 0 {
-        let (mut r, t) = (RECT::default(), ms as f32 / WIPE);
-        GetClientRect(o, &mut r);
-        let (from, comes) = ((at / 2) as i32, at & 1 == 0);
-        let far = from + ((r.right - from) as f32 * uncovered(t, comes)).round() as i32;
-        let d = (16 * GetDpiForWindow(o).max(96) / 96) as i32;
-        let (all, part) = (CreateRoundRectRgn(0, 0, r.right + 1, r.bottom + 1, d, d), if comes { CreateRectRgn(0, 0, far, r.bottom) } else { CreateRectRgn(0, 0, from, r.bottom) });
-        if !comes {
-            let rest = CreateRectRgn(far, 0, r.right, r.bottom);
-            CombineRgn(part, part, rest, RGN_OR);
-            DeleteObject(rest);
-        }
-        CombineRgn(all, all, part, RGN_AND);
-        DeleteObject(part);
-        SetWindowRgn(o, all, 1);
-        SetLayeredWindowAttributes(o, 0, (((1.0 - t) / 0.55).min(1.0) * 255.0) as u8, LWA_ALPHA);
-    } else {
-        SetLayeredWindowAttributes(o, 0, (left(ms) * 255.0) as u8, LWA_ALPHA);
-    }
+    let wipe = WIPES.with_borrow(|all| all.iter().find(|w| w.0 == o as isize).map(|(_, w)| {
+        let t = ms as f32 / WIPE;
+        if t < 1.0 { w.show(o, t); }
+        t < 1.0
+    }));
+    if !wipe.unwrap_or((ms as f32) < TIME) { return end(o); }
+    if wipe.is_none() { SetLayeredWindowAttributes(o, 0, (left(ms) * 255.0) as u8, LWA_ALPHA); }
     crate::frames::next(o, 1);
 }
-/// How far from where the window is divided the old picture reaches: all of it at 1.
-fn uncovered(t: f32, comes: bool) -> f32 {
-    let far = 1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3);
-    if comes { 1.0 - far } else { far }
+
+thread_local!(static WIPES: std::cell::RefCell<Vec<(isize, Wipe)>> = const { std::cell::RefCell::new(vec![]) });
+/// The old picture of a window that gets a second half, or loses it, and what is left of it in this moment.
+struct Wipe { old: Vec<u32>, size: (i32, i32), comes: bool, soft: f32, dc: HDC, bmp: HBITMAP, was: HGDIOBJ, bits: *mut u32 }
+impl Wipe {
+    /// It takes `picture`.
+    unsafe fn new(picture: HBITMAP, w: i32, h: i32, comes: bool, soft: f32) -> Option<Self> {
+        let mut info: BITMAPINFO = std::mem::zeroed();
+        info.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
+        let mut old = vec![0u32; (w * h) as usize];
+        let (dc, mut bits) = (CreateCompatibleDC(ptr::null_mut()), ptr::null_mut());
+        let read = GetDIBits(dc, picture, 0, h as u32, old.as_mut_ptr().cast(), &mut info, DIB_RGB_COLORS) == h;
+        DeleteObject(picture);
+        let bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, ptr::null_mut(), 0);
+        if !read || bmp.is_null() {
+            if !bmp.is_null() { DeleteObject(bmp); }
+            DeleteDC(dc);
+            return None;
+        }
+        let was = SelectObject(dc, bmp);
+        Some(Wipe { old, size: (w, h), comes, soft, dc, bmp, was, bits: bits.cast() })
+    }
+    unsafe fn show(&self, o: HWND, t: f32) {
+        let (w, h) = self.size;
+        let kept: Vec<u32> = (0..w).map(|x| (stays(x, w, self.soft, t, self.comes) * 256.0).round() as u32).collect();
+        GdiFlush();
+        let out = std::slice::from_raw_parts_mut(self.bits, self.old.len());
+        for (to, from) in out.chunks_exact_mut(w as usize).zip(self.old.chunks_exact(w as usize)) {
+            for ((to, from), k) in to.iter_mut().zip(from).zip(&kept) {
+                let (two, one) = ((from & 0x00FF_00FF) * k >> 8 & 0x00FF_00FF, (from >> 8 & 0xFF) * k & 0xFF00);
+                *to = (255 * k >> 8) << 24 | two | one;
+            }
+        }
+        let (size, from) = (SIZE { cx: w, cy: h }, POINT { x: 0, y: 0 });
+        let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+        UpdateLayeredWindow(o, ptr::null_mut(), ptr::null(), &size, self.dc, &from, 0, &blend, ULW_ALPHA);
+    }
+}
+impl Drop for Wipe {
+    fn drop(&mut self) { unsafe { SelectObject(self.dc, self.was); DeleteObject(self.bmp); DeleteDC(self.dc); } }
+}
+/// How much of the old picture is left in the column `x` of `w`. What is new comes over the whole window from the right, like a light that
+/// moves over it, and goes the way it came: so nowhere but in that light two texts lie on each other.
+fn stays(x: i32, w: i32, soft: f32, t: f32, comes: bool) -> f32 {
+    let smooth = |v: f32| { let v = v.clamp(0.0, 1.0); v * v * (3.0 - 2.0 * v) };
+    // off gently, and long in coming to rest
+    let t = 1.0 - (1.0 - smooth(t)).powf(1.5);
+    let (x, far) = (x as f32, w as f32 + soft);
+    if comes { smooth((far * (1.0 - t) - x) / soft) } else { smooth((x + soft - far * t) / soft) }
 }
 unsafe fn end(o: HWND) {
     KillTimer(o, 1);
     let h = GetWindow(o, GW_OWNER);
     if !h.is_null() { RemovePropW(h, ON_IT); }
     RemovePropW(o, SINCE);
-    RemovePropW(o, AT);
+    WIPES.with_borrow_mut(|all| all.retain(|w| w.0 != o as isize));
     let picture = SendMessageW(o, STM_SETIMAGE, IMAGE_BITMAP as usize, 0);
     DestroyWindow(o);
     if picture != 0 { DeleteObject(picture as _); }
@@ -145,9 +180,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_half_is_uncovered_from_the_right_and_covered_again() {
-        assert_eq!((uncovered(0.0, true), uncovered(1.0, true), uncovered(0.0, false), uncovered(1.0, false)), (1.0, 0.0, 0.0, 1.0));
-        assert!(uncovered(0.3, true) > uncovered(0.5, true));
+    fn a_half_comes_from_the_right_without_an_edge_and_goes_there_again() {
+        for comes in [true, false] {
+            let at = |x, t| stays(x, 1000, 200.0, t, comes);
+            for x in [0, 499, 500, 999] { assert_eq!((at(x, 0.0), at(x, 1.0)), (1.0, 0.0), "{x} {comes}"); }
+            assert!((0..998).all(|x| (at(x, 0.5) - at(x + 1, 0.5)).abs() < 0.02), "no edge");
+            assert!((0..50).all(|i| (0..1000).step_by(50).all(|x| at(x, i as f32 / 50.0) >= at(x, (i + 1) as f32 / 50.0))));
+            assert!(at(960, 0.4) < at(40, 0.4) || !comes);
+            assert!(at(960, 0.4) > at(40, 0.4) || comes);
+        }
     }
     #[test]
     fn it_dissolves_evenly_and_ends() {

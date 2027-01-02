@@ -112,11 +112,17 @@ unsafe fn tell(h: HWND, wanted: bool) -> bool {
             thread_local!(static HEARS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
             if !HEARS.replace(true) { SetWindowsHookExW(WH_CBT, Some(minimises), null_mut(), windows_sys::Win32::System::Threading::GetCurrentThreadId()); }
         }
+        sees_through(h, wanted && done) && wanted && done
+    }
+}
+/// Whether what `h` paints counts with its alpha.
+unsafe fn sees_through(h: HWND, on: bool) -> bool {
+    unsafe {
         let empty = CreateRectRgn(0, 0, -1, -1);
-        let how = DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION, fEnable: i32::from(wanted && done), hRgnBlur: empty, fTransitionOnMaximized: 0 };
-        let glass = DwmEnableBlurBehindWindow(h, &how) >= 0 && wanted && done;
+        let how = DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION, fEnable: i32::from(on), hRgnBlur: empty, fTransitionOnMaximized: 0 };
+        let done = DwmEnableBlurBehindWindow(h, &how) >= 0;
         DeleteObject(empty as _);
-        glass
+        done
     }
 }
 /// A window of this thread is about to be minimised, by whomever: by its button, by the bar, or with all the others. Later Windows
@@ -191,6 +197,8 @@ unsafe fn dress(h: HWND) -> bool {
         if !set(38, if how >= 2 { 3 } else { 1 }) || how < 2 && !blur(h, 2 + u32::from(how)) { return false; }
         let all = MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };
         if DwmExtendFrameIntoClientArea(h, &all) < 0 { set(38, 1); blur(h, 0); return false; }
+        // And its own pixels count with their alpha. Without this they lie on black, however much glass there is.
+        sees_through(h, true);
         set(35, -1); // no colour of its own for the title bar
         set(34, -2); // and no line around it
         true
@@ -356,7 +364,9 @@ unsafe extern "system" fn field_step(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: u
         // It draws at once at many of these, without asking for it first. Those that only ask it something change nothing.
         let quiet = matches!(m, WM_NCHITTEST | WM_SETCURSOR | WM_GETTEXT | WM_GETTEXTLENGTH | WM_GETFONT | WM_GETDLGCODE | WM_ERASEBKGND | WM_KEYUP | WM_NCPAINT | WM_GETOBJECT)
             || m == WM_MOUSEMOVE && w & 1 == 0 || (0xB0..0x100).contains(&m) && !matches!(m, 0xB1 | 0xB7 | 0xC2 | 0xC7);
-        if !quiet && on(h) { laid(h); }
+        // What it is about to paint may be wiped already: that would be seen for an image. It paints in a moment, and then it is laid.
+        let soon = m != WM_PAINT && GetUpdateRect(h, null_mut(), 0) != 0;
+        if !quiet && !soon && on(h) { laid(h); }
         done
     }
 }

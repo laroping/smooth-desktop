@@ -40,7 +40,10 @@ fn question(paths: &[PathBuf]) -> String {
 pub(super) fn confirm(h: HWND, paths: &[PathBuf]) -> Option<bool> {
     if !on() { return Some(false); }
     let title = t!("Удаление файлов", "Delete File", ar: "حذف الملف", ja: "ファイルの削除", pt: "Excluir arquivo", zh: "删除文件", es: "Eliminar archivo", de: "Datei löschen", fr: "Supprimer le fichier", tr: "Dosyayı sil", tw: "刪除檔案", ko: "파일 삭제", uk: "Видалення файлу", pl: "Usuwanie pliku");
-    let yes = ask_box::message(h, &question(paths), title, MB_YESNO) == IDYES;
+    let mut text = question(paths);
+    // said here, so that nothing of ours comes between this and the question of Windows
+    if paths.iter().any(|p| sh::guarded(p)) { text += "\n"; text += sh::needed(); }
+    let yes = ask_box::message(h, &text, title, MB_YESNO) == IDYES;
     yes.then_some(true)
 }
 

@@ -1,7 +1,7 @@
 use std::{ffi::c_void, os::windows::ffi::OsStrExt, path::{Path, PathBuf}};
 use windows::{core::*, Win32::{Foundation::*, System::{Com::*, DataExchange::RegisterClipboardFormatW, Ole::*, SystemServices::MODIFIERKEYS_FLAGS}, UI::Shell::*}};
 use winrust_common::t;
-use super::{Op, Outcome, DeleteResult, Deleted, DeleteSink, failed, finish, perform, is_portable, portable::known, clip::{Pidls, preferred_drop_effect}, rename_sink::{self, RenameSink, Report}};
+use super::{admin::{self, Into as New}, Op, Outcome, DeleteResult, Deleted, DeleteSink, failed, finish, perform, is_portable, portable::known, clip::{Pidls, preferred_drop_effect}, rename_sink::{self, RenameSink, Report}};
 
 pub(super) fn wide(p: &PathBuf) -> Vec<u16> { p.as_os_str().encode_wide().chain([0]).collect() }
 
@@ -145,12 +145,24 @@ pub(crate) fn tracked_fileop(h: *mut c_void, op: Op, from: &[PathBuf], to: &Path
 /// `job`: our progress window has it, else that of Windows. `pairs`: each source with the folder it goes into, in place of
 /// `from`; the user has answered for every name that is taken there, so Windows asks nothing.
 pub(crate) fn fileop_with(h: *mut c_void, op: Op, from: &[PathBuf], to: &PathBuf, tracker: Option<&crate::undo::copies::Tracker>, job: Option<&crate::jobs::ShellJob>, pairs: Option<&[(PathBuf, PathBuf)]>) -> Outcome {
+    let moves = matches!(op, Op::Move);
+    let (none, all): (&[PathBuf], _) = (&[], from);
+    let way = match pairs {
+        // what is there already is replaced
+        Some(pairs) => {
+            let old: Vec<PathBuf> = pairs.iter().filter_map(|(p, d)| Some(d.join(p.file_name()?))).filter(|p| p.symlink_metadata().is_ok()).collect();
+            admin::way(h, job.is_some(), pairs.iter().map(|(p, d)| New(d, p.is_dir())), old.iter().chain(pairs.iter().filter(|_| moves).map(|p| &p.0)))
+        }
+        None if matches!(op, Op::Erase) => admin::way(h, job.is_some(), [], all),
+        None => admin::way(h, job.is_some(), from.iter().map(|p| New(to, p.is_dir())), if moves { all } else { none }),
+    };
+    let Some(more) = way else { return Outcome::Cancelled };
     unsafe {
         let run = || -> Result<IFileOperation> {
             let fo: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
             fo.SetOwnerWindow(HWND(h))?;
             if let Some(j) = job { fo.SetProgressDialog(&j.dialog())?; }
-            fo.SetOperationFlags(match op {
+            fo.SetOperationFlags(more | match op {
                 Op::Erase => FILEOPERATION_FLAGS(0), // no undo and no FOF_NOCONFIRMATION: Windows' "delete permanently?" box
                 _ if pairs.is_some() => FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR | FOF_NOCONFIRMATION,
                 _ => FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR,
@@ -203,11 +215,12 @@ pub(crate) fn fileop_with(h: *mut c_void, op: Op, from: &[PathBuf], to: &PathBuf
 /// Moves one item to an exact destination path through the shell. Using the destination's name directly avoids
 /// a staging move under the source's current name, which may already exist in the destination folder.
 pub fn move_as(h: *mut c_void, from: &Path, to: &Path) -> Outcome {
+    let Some(more) = admin::way(h, false, to.parent().map(|d| New(d, from.is_dir())), [&from.to_path_buf()]) else { return Outcome::Cancelled };
     unsafe {
         let run = || -> Result<IFileOperation> {
             let fo: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
             fo.SetOwnerWindow(HWND(h))?;
-            fo.SetOperationFlags(FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR)?;
+            fo.SetOperationFlags(more | FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR)?;
             let dest = item(&to.parent().ok_or_else(Error::empty)?.to_path_buf())?;
             let name = to.file_name().ok_or_else(Error::empty)?;
             let name: Vec<u16> = name.encode_wide().chain([0]).collect();
@@ -227,11 +240,12 @@ pub fn copy_as(h: *mut c_void, from: &Path, to: &Path) -> Outcome {
 }
 
 pub(crate) fn tracked_copy_as(h: *mut c_void, from: &Path, to: &Path, tracker: Option<&crate::undo::copies::Tracker>) -> Outcome {
+    let Some(more) = admin::way(h, false, to.parent().map(|d| New(d, from.is_dir())), []) else { return Outcome::Cancelled };
     unsafe {
         let run = || -> Result<IFileOperation> {
             let fo: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
             fo.SetOwnerWindow(HWND(h))?;
-            fo.SetOperationFlags(FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR)?;
+            fo.SetOperationFlags(more | FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR)?;
             let dest = item(&to.parent().ok_or_else(Error::empty)?.to_path_buf())?;
             let name = to.file_name().ok_or_else(Error::empty)?;
             let name: Vec<u16> = name.encode_wide().chain([0]).collect();
@@ -246,13 +260,13 @@ pub(crate) fn tracked_copy_as(h: *mut c_void, from: &Path, to: &Path, tracker: O
 }
 
 /// Deletes for good what this program may not delete, with the question of Windows for an administrator. The user has agreed to the deleting
-/// itself already. What is left afterwards was not deleted.
-pub(crate) fn erase_as_admin(h: *mut c_void, paths: &[PathBuf]) -> Outcome {
+/// itself already, and nothing else is asked; `sure` is only false where nobody is needed. What is left afterwards was not deleted.
+pub(crate) fn erase_as_admin(h: *mut c_void, paths: &[PathBuf], sure: bool) -> Outcome {
     unsafe {
         let run = || -> Result<IFileOperation> {
             let fo: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
             fo.SetOwnerWindow(HWND(h))?;
-            fo.SetOperationFlags(FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOFX_SHOWELEVATIONPROMPT)?;
+            fo.SetOperationFlags(FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOFX_SHOWELEVATIONPROMPT | if sure { FOFX_REQUIREELEVATION } else { FILEOPERATION_FLAGS(0) })?;
             for p in paths { fo.DeleteItem(&item(p)?, None)?; }
             Ok(fo)
         };
@@ -261,6 +275,27 @@ pub(crate) fn erase_as_admin(h: *mut c_void, paths: &[PathBuf]) -> Outcome {
             Err(e) => failed(e),
         }
     }
+}
+
+/// The same into the Recycle Bin, all at once, so that an administrator is asked for only once. `asked` as below.
+pub(crate) fn recycle_as_admin(h: *mut c_void, paths: &[PathBuf], asked: bool) -> DeleteResult {
+    let outcome = unsafe {
+        let run = || -> Result<IFileOperation> {
+            let fo: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+            fo.SetOwnerWindow(HWND(h))?;
+            let quiet = if asked { FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING } else { FILEOPERATION_FLAGS(0) };
+            fo.SetOperationFlags(FOF_ALLOWUNDO | FOF_SILENT | FOF_NOERRORUI | FOFX_SHOWELEVATIONPROMPT | FOFX_REQUIREELEVATION | quiet)?;
+            for p in paths { fo.DeleteItem(&item(p)?, None)?; }
+            Ok(fo)
+        };
+        match run() { Ok(fo) => perform(fo), Err(e) => failed(e) }
+    };
+    // What an administrator did is only seen by what is there afterwards.
+    let deleted: Vec<PathBuf> = paths.iter().filter(|p| p.symlink_metadata().is_err()).cloned().collect();
+    let outcome = if deleted.len() == paths.len() { Outcome::Done } else {
+        match outcome { Outcome::Done => failed(Error::from_hresult(E_ACCESSDENIED)), other => other }
+    };
+    DeleteResult { outcome, new_paths: vec![], deleted, locked: None }
 }
 
 /// Delete to the Recycle Bin with a progress sink, so the undo record knows exactly which items succeeded and
@@ -331,13 +366,14 @@ pub(super) fn rename_with(h: *mut c_void, from: &PathBuf, new: &str, flags: FILE
         && extension::change_extension(from, new) {
         return (Outcome::Done, Some(new.to_string()));
     }
+    let Some(more) = admin::way(h, false, from.parent().map(|d| New(d, from.is_dir())), [from]) else { return (Outcome::Cancelled, None) };
     let report = Report::default();
     let sink: IFileOperationProgressSink = RenameSink(report.clone()).into();
     unsafe {
         let run = || -> Result<IFileOperation> {
             let fo: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
             fo.SetOwnerWindow(HWND(h))?;
-            fo.SetOperationFlags(flags)?;
+            fo.SetOperationFlags(flags | more)?;
             fo.RenameItem(&item(from)?, PCWSTR(wide(&PathBuf::from(new)).as_ptr()), &sink)?;
             Ok(fo)
         };

@@ -18,7 +18,7 @@ impl From<String> for JobError {
     fn from(message: String) -> Self { Self { message, invalidate_undo: false } }
 }
 
-pub(super) fn begin(h: isize, what: String) -> Option<Arc<Progress>> { begin_with(h, what, false) }
+pub(super) fn begin(h: isize, what: String) -> Option<Arc<Progress>> { begin_with(h, what, true) }
 
 /// `later`: the window comes up only when the job takes a moment.
 pub(super) fn begin_with(h: isize, what: String, later: bool) -> Option<Arc<Progress>> {

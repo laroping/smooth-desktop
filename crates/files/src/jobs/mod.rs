@@ -219,6 +219,14 @@ pub fn paused() -> bool {
     JOB.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|p| p.is_paused())
 }
 
+/// Asks something for the running job: the time that takes is not that of the job, and its window does not come up behind it.
+pub(crate) fn asking<T>(ask: impl FnOnce() -> T) -> T {
+    set_paused(true);
+    let r = ask();
+    set_paused(false);
+    r
+}
+
 /// Pauses or resumes the running job.
 pub fn set_paused(on: bool) {
     let j = JOB.lock().unwrap_or_else(|e| e.into_inner());

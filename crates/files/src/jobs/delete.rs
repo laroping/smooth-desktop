@@ -74,7 +74,8 @@ pub fn delete(h: isize, from: Vec<PathBuf>) -> bool {
         let denied = for_admin(&errors);
         if !denied.is_empty() && !p.cancelled() {
             crate::sh::init();
-            let said = crate::sh::erase_as_admin(h as _, &denied);
+            foreground_io();
+            let said = crate::sh::erase_as_admin(h as _, &denied, true);
             errors.retain(|(path, _)| crate::exact::symlink_metadata(path).is_ok());
             // The user knows that it was not deleted: it was their answer.
             if matches!(said, crate::sh::Outcome::Cancelled) { errors.retain(|(path, _)| !denied.iter().any(|d| path.starts_with(d))); }
@@ -124,7 +125,21 @@ impl Recycled {
 // cancellation. A skipped item is not a successful MOVE for an OLE drag source.
 fn recycle_queue(h: isize, from: &[PathBuf], asked: bool, p: &Arc<Progress>) -> Recycled {
     crate::sh::init();
-    recycle_with(from, p, |src| crate::sh::delete_recycle(h as *mut _, src, asked, p.clone()))
+    let (guarded, free): (Vec<PathBuf>, Vec<PathBuf>) = outermost(from).into_iter().partition(|p| crate::sh::guarded(p));
+    if guarded.is_empty() { return recycle_with(from, p, |src| crate::sh::delete_recycle(h as *mut _, src, asked, p.clone())); }
+    // All of these first, and at once: one question for an administrator, and nothing is half done if the answer is no.
+    p.total_files.store((guarded.len() + free.len()) as u64, Relaxed);
+    p.set_current(&guarded[0]);
+    let first = if asked || asking(|| crate::sh::agreed(h as _, &guarded[0])) { crate::sh::recycle_as_admin(h as _, &guarded, asked) } else {
+        crate::sh::DeleteResult { outcome: crate::sh::Outcome::Cancelled, new_paths: vec![], deleted: vec![], locked: None }
+    };
+    let fresh = if first.deleted.is_empty() { vec![] } else { crate::recycle::list_for(&first.deleted) };
+    if matches!(first.outcome, crate::sh::Outcome::Cancelled) { p.cancel.store(true, Relaxed); }
+    if !matches!(first.outcome, crate::sh::Outcome::Done) { return Recycled { outcome: first.outcome, fresh, deleted: first.deleted }; }
+    let mut all = recycle_with(&free, p, |src| crate::sh::delete_recycle(h as *mut _, src, asked, p.clone()));
+    all.fresh.splice(0..0, fresh);
+    all.deleted.splice(0..0, first.deleted);
+    all
 }
 
 pub(super) fn recycle_with(from: &[PathBuf], p: &Progress, mut delete: impl FnMut(&PathBuf) -> crate::sh::DeleteResult) -> Recycled {
@@ -192,7 +207,11 @@ pub(crate) fn undo_copies(h: isize, items: &[CopyRecord]) -> (Recycled, std::col
     let mut skipped = std::collections::HashSet::new();
     let result = modal(h, |p| {
         crate::sh::init();
-        recycle_copies(items, p, &mut skipped, |src| crate::sh::delete_recycle(h as _, src, false, p.clone()))
+        recycle_copies(items, p, &mut skipped, |src| {
+            if !crate::sh::guarded(src) { return crate::sh::delete_recycle(h as _, src, false, p.clone()); }
+            if asking(|| crate::sh::agreed(h as _, src)) { return crate::sh::recycle_as_admin(h as _, std::slice::from_ref(src), true); }
+            crate::sh::DeleteResult { outcome: crate::sh::Outcome::Cancelled, new_paths: vec![], deleted: vec![], locked: None }
+        })
     });
     (result, skipped)
 }
@@ -272,7 +291,7 @@ mod copy_tests {
         assert!(for_admin(&[no(r"b\kept", Other), no("b", DirectoryNotEmpty)]).is_empty());
         // and the same way of deleting, where nobody has to be asked
         crate::sh::init();
-        let said = crate::sh::erase_as_admin(std::ptr::null_mut(), &all);
+        let said = crate::sh::erase_as_admin(std::ptr::null_mut(), &all, false);
         assert!(matches!(said, Outcome::Done), "{}", if let Outcome::Failed(e) = &said { e } else { "cancelled" });
         assert!(!d.join("a").exists() && !d.join(r"b\x").exists() && d.join(r"b\kept").exists());
         fs::remove_dir_all(d).unwrap();

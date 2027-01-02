@@ -200,7 +200,9 @@ impl Caret {
             }
             self.painted.set(Some(stamp));
         }
-        let mut at = POINT { x: self.at.get().round() as i32, y: y + trim };
+        // Before the first letter it stands beside it: on it, that letter would blink with it, and above all that of a hint.
+        let beside = if !self.lines && to <= 1 && !moves { size.0 } else { 0 };
+        let mut at = POINT { x: self.at.get().round() as i32 - beside, y: y + trim };
         // The window around the field does not cut off what has been scrolled out of it.
         let mut seen = windows_sys::Win32::Foundation::RECT::default();
         GetClientRect(h, &mut seen);

@@ -21,10 +21,7 @@ impl ShellJob {
     pub(crate) fn failed(&mut self) { self.failed = true; }
     /// The time a question takes is not that of the job, and the window does not come up behind it.
     pub(crate) fn asking<T>(&self, ask: impl FnOnce() -> T) -> T {
-        super::set_paused(true);
-        let r = ask();
-        super::set_paused(false);
-        r
+        super::asking(ask)
     }
 }
 impl Drop for ShellJob {

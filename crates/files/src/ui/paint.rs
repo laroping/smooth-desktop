@@ -120,7 +120,7 @@ pub(crate) unsafe fn glow(dc: HDC, key: i32, r: RECT, base: u32, to: u32, rad: i
     let (t, p) = (hv(key, on), press_t(key));
     if t > 0.01 || p > 0.0 {
         fill(dc, r, pressed(mix(base, to, t), 0.45 * p, p), rad);
-        ice(dc, r, rad, FAINT * t.max(p));
+        ice(dc, r, rad, FAINT * t.max(p) + (1.0 - FAINT) * p);
     }
 }
 
@@ -279,7 +279,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
             if open.max(over).max(p) > 0.01 {
                 let rest = mix(mix(pal().bg, pal().hover, over), lit(), open);
                 fill(dc, side, pressed(mix(rest, pal().text, 0.05 * over * open), 0.0, p), sc(8));
-                ice(dc, side, sc(8), open.max(FAINT * over.max(p)));
+                ice(dc, side, sc(8), open.max(FAINT * over).max(p));
             }
         } else {
             let side_base = if side_on { mix(pal().bg, pal().accent, 0.16) } else { pal().bg };
